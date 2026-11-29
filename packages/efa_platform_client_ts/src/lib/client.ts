@@ -1,3 +1,4 @@
+import { ErrorInfo } from "efa-error-ts";
 import { AccountApiError } from "./errors";
 import type { AuthTokenPair, PlatformAccountInfo } from "./types";
 
@@ -193,8 +194,10 @@ async function toAccountApiError(response: Response): Promise<AccountApiError> {
 
     let code: string | null = null;
     let message: string | null = null;
+    let errorInfo: ErrorInfo | undefined;
     try {
         const json: unknown = await response.json();
+        errorInfo = ErrorInfo.tryParse(json);
         if (typeof json === "object" && json !== null) {
             const envelope = json as { error?: unknown; message?: unknown };
             if (typeof envelope.error === "string") code = envelope.error;
@@ -203,5 +206,12 @@ async function toAccountApiError(response: Response): Promise<AccountApiError> {
     } catch {
         // Non-JSON error body; fall through with null code/message.
     }
-    return new AccountApiError(response.status, code, message ?? undefined, retryAfterSec);
+    return new AccountApiError(
+        response.status,
+        code,
+        message ?? undefined,
+        retryAfterSec,
+        false,
+        errorInfo ?? null,
+    );
 }

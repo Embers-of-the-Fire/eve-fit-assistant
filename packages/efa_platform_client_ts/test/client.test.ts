@@ -1,3 +1,4 @@
+import { ErrorIds } from "efa-error-ts";
 import { describe, expect, it, vi } from "vitest";
 import { AccountApiClient } from "../src/lib/client";
 import { AccountApiError } from "../src/lib/errors";
@@ -60,17 +61,21 @@ describe("AccountApiClient", () => {
     });
 
     it("maps the error envelope and Retry-After header", async () => {
-        const fetchFn = vi
-            .fn()
-            .mockImplementation(() =>
-                Promise.resolve(
-                    jsonResponse(
-                        429,
-                        { error: "rate_limited", message: "slow down" },
-                        { "Retry-After": "42" },
-                    ),
+        const fetchFn = vi.fn().mockImplementation(() =>
+            Promise.resolve(
+                jsonResponse(
+                    429,
+                    {
+                        error: "rate_limited",
+                        message: "slow down",
+                        error_id: ErrorIds.platformAccountRateLimited,
+                        tag: "platform.account.rate-limited",
+                        attributes: { retry_after_seconds: 42 },
+                    },
+                    { "Retry-After": "42" },
                 ),
-            );
+            ),
+        );
         const client = new AccountApiClient(ORIGIN, fetchFn);
         const error = await client.login("a@b.c", "password123").catch((e: unknown) => e);
         expect(error).toBeInstanceOf(AccountApiError);
@@ -78,6 +83,8 @@ describe("AccountApiClient", () => {
         expect(apiError.statusCode).toBe(429);
         expect(apiError.code).toBe("rate_limited");
         expect(apiError.retryAfterSec).toBe(42);
+        expect(apiError.errorInfo?.id).toBe(ErrorIds.platformAccountRateLimited);
+        expect(apiError.errorInfo?.attributes.retry_after_seconds).toBe(42);
         expect(apiError.isInvalidToken).toBe(false);
         expect(apiError.transportFailure).toBe(false);
     });

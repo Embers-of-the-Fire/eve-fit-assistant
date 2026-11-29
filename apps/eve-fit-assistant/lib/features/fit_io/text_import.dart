@@ -1,4 +1,5 @@
 import "package:efa_constant/eve.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_fit/efa_fit.dart";
 import "package:efa_proto/fit.pb.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
@@ -25,10 +26,11 @@ enum FitTextImportErrorCode {
 }
 
 class FitTextImportException implements Exception {
-  const FitTextImportException(this.code, {this.detail});
+  const FitTextImportException(this.code, {this.detail, this.info});
 
   final FitTextImportErrorCode code;
   final String? detail;
+  final ErrorInfo? info;
 
   @override
   String toString() => "FitTextImportException($code, detail: $detail)";
@@ -62,7 +64,10 @@ class FitTextImporter {
       return _parseEft(text);
     }
 
-    throw const FitTextImportException(FitTextImportErrorCode.unsupportedFormat);
+    throw FitTextImportException(
+      FitTextImportErrorCode.unsupportedFormat,
+      info: Errors.fitImportFormatError(),
+    );
   }
 
   FitStorage _parseNative(String text) {
@@ -99,6 +104,7 @@ class FitTextImporter {
         EftFormatErrorCode.unknownType => FitTextImportException(
           FitTextImportErrorCode.unknownType,
           detail: error.detail,
+          info: Errors.fitImportUnknownType(typeName: error.detail ?? "?"),
         ),
         EftFormatErrorCode.unavailableShip => FitTextImportException(
           FitTextImportErrorCode.unavailableShip,

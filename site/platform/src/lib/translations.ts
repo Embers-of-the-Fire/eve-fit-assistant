@@ -1,4 +1,7 @@
 export const en = {
+    errorDetailsAction: "Error details",
+    errorHideDetailsAction: "Hide error details",
+    errorManualEntry: "Manual entry",
     "notFound.title": "Page not found",
     "notFound.desc": "The page you are looking for does not exist.",
     "nav.fits": "Fits",
@@ -171,6 +174,9 @@ export type Locale = "en" | "zh";
 export type TranslationKey = keyof typeof en;
 
 export const zh: Record<TranslationKey, string> = {
+    errorDetailsAction: "错误详情",
+    errorHideDetailsAction: "隐藏错误详情",
+    errorManualEntry: "手册条目",
     "notFound.title": "页面不存在",
     "notFound.desc": "您访问的页面不存在。",
     "nav.fits": "配置",

@@ -14,6 +14,7 @@ the matching generator:
 - Rust bridge: `./x generate rust`;
 - Dart: `./x generate dart` or `melos run app:gen`;
 - localization: `./x generate l10n`;
+- error registry: `./x generate errors` (freshness check: `./x generate errors --check`);
 - dogma units: `./x generate values dogma-units`.
 
 ## Language Rules

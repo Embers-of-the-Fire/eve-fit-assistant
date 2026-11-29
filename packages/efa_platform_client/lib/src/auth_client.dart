@@ -1,6 +1,7 @@
 import "dart:convert";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 
 import "package:efa_platform_client/src/dio_options.dart";
 
@@ -76,11 +77,18 @@ class PlatformAccountInfo {
 /// HTTP failure from the auth API; [code] is the worker's error-envelope code
 /// (`invalid_credentials`, `otp_invalid`, `email_taken`, ...) when present.
 class AccountApiException implements Exception {
-  const AccountApiException(this.statusCode, [this.code, this.message, this.retryAfterSec]);
+  const AccountApiException(
+    this.statusCode, [
+    this.code,
+    this.message,
+    this.retryAfterSec,
+    this.errorInfo,
+  ]);
 
   final int? statusCode;
   final String? code;
   final String? message;
+  final ErrorInfo? errorInfo;
 
   /// Value of the `Retry-After` header on `429 rate_limited` responses.
   final int? retryAfterSec;
@@ -231,10 +239,11 @@ class AccountApiClient {
       body?.error,
       body?.message ?? e.message,
       retryAfter,
+      body?.errorInfo,
     );
   }
 
-  ({String? error, String? message})? _decodeErrorBody(Object? data) {
+  ({String? error, String? message, ErrorInfo? errorInfo})? _decodeErrorBody(Object? data) {
     final Map<String, dynamic> json;
     if (data is Map<String, dynamic>) {
       json = data;
@@ -247,6 +256,12 @@ class AccountApiClient {
     } else {
       return null;
     }
-    return (error: json["error"] as String?, message: json["message"] as String?);
+    final legacyError = json["error"];
+    final legacyMessage = json["message"];
+    return (
+      error: legacyError is String ? legacyError : null,
+      message: legacyMessage is String ? legacyMessage : null,
+      errorInfo: ErrorInfo.tryParse(json),
+    );
   }
 }

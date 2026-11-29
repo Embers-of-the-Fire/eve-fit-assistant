@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
@@ -6,6 +7,10 @@ import "package:flutter/material.dart";
 String accountErrorMessage(BuildContext context, Object error) {
   final l10n = context.l10n;
   if (error is AccountApiException) {
+    final info = error.errorInfo;
+    if (info != null) {
+      return resolveErrorContent(info, locale: context.locale.languageCode).short;
+    }
     return switch (error.code) {
       "invalid_credentials" => l10n.accountErrorInvalidCredentials,
       "email_taken" => l10n.accountErrorEmailTaken,

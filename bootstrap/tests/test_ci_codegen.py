@@ -28,7 +28,16 @@ def test_efa_constant_generates_dart_tools():
 
 def test_app_closure_resolves_full_step_set():
     steps = set(steps_for_packages(["eve_fit_assistant"]))
-    assert steps == {"protobuf", "frb", "dart_tools", "build_runner", "l10n", "acl", "app_assets"}
+    assert steps == {
+        "protobuf",
+        "frb",
+        "dart_tools",
+        "build_runner",
+        "l10n",
+        "acl",
+        "app_assets",
+        "errors",
+    }
 
 
 def test_build_runner_runs_after_dart_tools():
@@ -64,7 +73,7 @@ def test_step_level_dependencies_are_included():
     # build_runner requires the FRB bridge, protobuf outputs, and the custom
     # Dart codegen outputs.
     steps = resolve_steps(["build_runner"])
-    assert set(steps) == {"build_runner", "frb", "protobuf", "dart_tools"}
+    assert set(steps) == {"build_runner", "frb", "protobuf", "dart_tools", "errors"}
     assert steps.index("build_runner") > steps.index("frb")
     assert steps.index("build_runner") > steps.index("protobuf")
     assert steps.index("build_runner") > steps.index("dart_tools")
@@ -107,5 +116,6 @@ def test_all_steps_excludes_local_only_steps():
         "build_runner",
         "l10n",
         "acl",
+        "errors",
         "app_assets",
     }

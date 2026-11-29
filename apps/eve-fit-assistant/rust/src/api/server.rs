@@ -3,6 +3,7 @@ use std::sync::Arc;
 use eve_fit_os::{calculate::calculate, protobuf::Database};
 use flutter_rust_bridge::frb;
 
+use crate::api::error::NativeError;
 use crate::api::{output::Ship, storage::FitStorage, validation::ValidationIssue};
 
 /// A raw dogma attribute value of a type in the active engine data.
@@ -181,15 +182,20 @@ impl FitEngineData {
     /// `.pb2` files is the most expensive step on the whole engine path and
     /// must not block the browser event loop.
     #[frb]
-    pub fn init(path: FitEnginePath) -> anyhow::Result<Self> {
+    pub fn init(path: FitEnginePath) -> Result<Self, NativeError> {
+        let database = Database::init_from_files(
+            &path.types,
+            &path.dogma_attributes,
+            &path.dogma_effects,
+            &path.type_dogma,
+            &path.buff_collections,
+        )
+        .map_err(|error| {
+            log::error!("failed to initialize native fit engine from files: {error:#}");
+            NativeError::engine_initialization_failed("files")
+        })?;
         Ok(Self {
-            database: Arc::new(Database::init_from_files(
-                &path.types,
-                &path.dogma_attributes,
-                &path.dogma_effects,
-                &path.type_dogma,
-                &path.buff_collections,
-            )?),
+            database: Arc::new(database),
         })
     }
 
@@ -209,15 +215,20 @@ impl FitEngineData {
         dogma_effects: Vec<u8>,
         type_dogma: Vec<u8>,
         buff_collections: Vec<u8>,
-    ) -> anyhow::Result<Self> {
+    ) -> Result<Self, NativeError> {
+        let database = Database::init_from_bytes(
+            &dogma_attributes,
+            &dogma_effects,
+            &type_dogma,
+            &types,
+            &buff_collections,
+        )
+        .map_err(|error| {
+            log::error!("failed to initialize native fit engine from bytes: {error:#}");
+            NativeError::engine_initialization_failed("bytes")
+        })?;
         Ok(Self {
-            database: Arc::new(Database::init_from_bytes(
-                &dogma_attributes,
-                &dogma_effects,
-                &type_dogma,
-                &types,
-                &buff_collections,
-            )?),
+            database: Arc::new(database),
         })
     }
 }

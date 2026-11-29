@@ -1,3 +1,5 @@
+import type { ErrorInfo } from "efa-error-ts";
+
 /**
  * Error types of the platform client.
  */
@@ -23,6 +25,8 @@ export class AccountApiError extends Error {
      * response and must not be reported as connectivity problems.
      */
     readonly transportFailure: boolean;
+    /** Typed registry payload when the service supplied one. */
+    readonly errorInfo: ErrorInfo | null;
 
     constructor(
         statusCode: number | null,
@@ -30,6 +34,7 @@ export class AccountApiError extends Error {
         message?: string,
         retryAfterSec?: number | null,
         transportFailure = false,
+        errorInfo: ErrorInfo | null = null,
     ) {
         super(message ?? code ?? "account API error");
         this.name = "AccountApiError";
@@ -37,6 +42,7 @@ export class AccountApiError extends Error {
         this.code = code;
         this.retryAfterSec = retryAfterSec ?? null;
         this.transportFailure = transportFailure;
+        this.errorInfo = errorInfo;
     }
 
     get isInvalidToken(): boolean {

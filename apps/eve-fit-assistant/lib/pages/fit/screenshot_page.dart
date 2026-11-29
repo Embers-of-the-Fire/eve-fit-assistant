@@ -20,7 +20,7 @@ class _FitScreenshotPageState extends ConsumerState<FitScreenshotPage> {
     final emulated = emulatorState.when(
       notInitialized: () => null,
       emulating: (previous) => null,
-      error: (message, previous) => null,
+      error: (message, previous, errorInfo) => null,
       emulated: (output) => output,
     );
     final shipInfo = fitState.isInitialized
@@ -57,7 +57,10 @@ class _FitScreenshotPageState extends ConsumerState<FitScreenshotPage> {
           message: localizeFitErrorMessage(
             context.l10n,
             emulatorState.errorMessageKey ?? FitErrorMessageKey.fitStatsUnavailable,
+            info: emulatorState.errorInfo,
+            locale: context.locale.languageCode,
           ),
+          errorInfo: emulatorState.errorInfo,
           actions: [
             FilledButton.icon(
               onPressed: ref.read(fitEmulatorServiceProvider(widget.fitId).notifier).retry,

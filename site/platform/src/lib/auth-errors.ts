@@ -1,5 +1,6 @@
+import { Errors, resolveErrorContent } from "efa-error-ts";
 import { AccountApiError } from "efa-platform-client-ts";
-import { t } from "./i18n.svelte";
+import { locale, t } from "./i18n.svelte";
 import type { TranslationKey } from "./translations";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -24,12 +25,17 @@ export function isValidAccountCode(code: string): boolean {
 /** Maps an auth flow failure to a localized, user-facing message. */
 export function accountErrorMessage(error: unknown): string {
     if (error instanceof AccountApiError) {
+        if (error.errorInfo !== null) {
+            return resolveErrorContent(error.errorInfo, locale.current).short;
+        }
         const key = ERROR_KEY_BY_CODE[error.code ?? ""];
         if (key !== undefined) return t(key);
         // Only true transport failures (the request never reached the server)
         // warrant the network message; status-less local parsing failures of a
         // received response fall through to the generic message.
-        if (error.transportFailure) return t("account.error.network");
+        if (error.transportFailure) {
+            return resolveErrorContent(Errors.networkUnavailable(), locale.current).short;
+        }
     }
     return t("account.error.generic");
 }

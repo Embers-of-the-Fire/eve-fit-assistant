@@ -5,6 +5,7 @@
 // past OTP cooldowns run under vitest's fake timers restricted to Date.
 
 import { env } from "cloudflare:workers";
+import { ErrorIds } from "efa-error-ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OTP_DAILY_SEND_LIMIT, OTP_VERIFY_RESEND_COOLDOWN_SEC } from "../../src/auth/otp.ts";
 import { RESET_EMAIL_WINDOW_SEC } from "../../src/auth/router.ts";
@@ -271,7 +272,14 @@ describe("signup and verify-email", () => {
         }
         const denied = await ctx.signup("user6@example.com");
         expect(denied.status).toBe(429);
-        expect(((await denied.json()) as { error: string }).error).toBe("rate_limited");
+        const deniedBody = (await denied.json()) as {
+            error: string;
+            error_id: number;
+            attributes: { retry_after_seconds: number };
+        };
+        expect(deniedBody.error).toBe("rate_limited");
+        expect(deniedBody.error_id).toBe(ErrorIds.platformAccountRateLimited);
+        expect(deniedBody.attributes.retry_after_seconds).toBeGreaterThan(0);
         expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0);
         // A different IP is unaffected.
         expect((await ctx.signup("user6@example.com", { ip: "198.51.100.7" })).status).toBe(201);
@@ -422,7 +430,9 @@ describe("login", () => {
 
         const wrong = await ctx.login(email, "wrong-password");
         expect(wrong.status).toBe(401);
-        expect(((await wrong.json()) as { error: string }).error).toBe("invalid_credentials");
+        const wrongBody = (await wrong.json()) as { error: string; error_id: number };
+        expect(wrongBody.error).toBe("invalid_credentials");
+        expect(wrongBody.error_id).toBe(ErrorIds.platformAccountInvalidCredentials);
 
         const unknown = await ctx.login("ghost@example.com", PASSWORD);
         expect(unknown.status).toBe(401);

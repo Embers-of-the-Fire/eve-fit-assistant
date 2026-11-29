@@ -11,6 +11,7 @@ workspace:
   - packages/efa_compat
   - packages/efa_component
   - packages/efa_constant
+  - packages/efa_error/dart
   - packages/efa_fit
   - packages/efa_fit_snapshot
   - packages/efa_platform_client
@@ -69,6 +70,7 @@ melos:
           - efa_compat
           - efa_component
           - efa_constant
+          - efa_error
           - efa_fit
           - efa_fit_snapshot
           - efa_platform_client
@@ -83,6 +85,7 @@ melos:
           - efa_compat
           - efa_component
           - efa_constant
+          - efa_error
           - efa_fit
           - efa_fit_snapshot
           - efa_platform_client
@@ -97,6 +100,7 @@ melos:
           - efa_compat
           - efa_component
           - efa_constant
+          - efa_error
           - efa_fit
           - efa_fit_snapshot
           - efa_platform_client
@@ -111,6 +115,7 @@ melos:
           - efa_compat
           - efa_component
           - efa_constant
+          - efa_error
           - efa_fit
           - efa_fit_snapshot
           - efa_platform_client
@@ -137,6 +142,7 @@ melos:
           - efa_acl
           - efa_fit
           - efa_component
+          - efa_error
           - efa_fit_snapshot
           - efa_platform_client
     pkg:l10n:

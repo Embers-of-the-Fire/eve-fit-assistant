@@ -1,0 +1,16 @@
+id: 12002
+tag: fit.import.unknown-type
+severity: error
+attributes:
+  type_name:
+    type: string
+    description:
+      en: The unresolved type name from the imported fit.
+      zh: 导入配装中无法解析的物品名称。
+content:
+  en:
+    title: Unknown item type
+    short: "The fit contains an unknown item: {type_name}. Update the game data and try again."
+  zh:
+    title: 未知物品类型
+    short: "配装包含未知物品：{type_name}。请更新游戏数据后重试。"

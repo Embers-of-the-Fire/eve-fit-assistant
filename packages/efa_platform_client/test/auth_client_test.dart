@@ -5,6 +5,7 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/src/auth_client.dart";
 import "package:efa_platform_client/src/jwt.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -275,7 +276,13 @@ void main() {
     test("429 captures the Retry-After header", () async {
       final client = _clientWith(
         (options) async => _json(
-          {"error": "rate_limited", "message": "too many requests"},
+          {
+            "error": "rate_limited",
+            "message": "too many requests",
+            "error_id": ErrorIds.platformAccountRateLimited,
+            "tag": "platform.account.rate-limited",
+            "attributes": {"retry_after_seconds": 42},
+          },
           429,
           {
             "retry-after": ["42"],
@@ -289,7 +296,13 @@ void main() {
           isA<AccountApiException>()
               .having((e) => e.statusCode, "statusCode", 429)
               .having((e) => e.code, "code", "rate_limited")
-              .having((e) => e.retryAfterSec, "retryAfterSec", 42),
+              .having((e) => e.retryAfterSec, "retryAfterSec", 42)
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.platformAccountRateLimited)
+              .having(
+                (e) => e.errorInfo?.attributes["retry_after_seconds"],
+                "retry_after_seconds",
+                42,
+              ),
         ),
       );
     });

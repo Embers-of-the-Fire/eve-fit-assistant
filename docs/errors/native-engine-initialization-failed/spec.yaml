@@ -1,0 +1,16 @@
+id: 20001
+tag: native.engine.initialization-failed
+severity: error
+attributes:
+  source:
+    type: string
+    description:
+      en: The native initialization input kind, either files or bytes.
+      zh: 原生初始化输入类型，为文件或字节数据。
+content:
+  en:
+    title: Fitting engine unavailable
+    short: The native fitting engine could not read its game data. Update the data and retry.
+  zh:
+    title: 配装引擎不可用
+    short: 原生配装引擎无法读取游戏数据。请更新数据后重试。

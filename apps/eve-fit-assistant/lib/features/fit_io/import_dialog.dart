@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
 import "package:eve_fit_assistant/features/fit_io/text_import.dart";
 import "package:eve_fit_assistant/features/killmail_import/killmail_import_dialog.dart";
@@ -130,21 +131,28 @@ class _FitImportDialogState extends ConsumerState<FitImportDialog> {
     }
   }
 
-  String _localizeImportError(FitTextImportException error) => switch (error.code) {
-    FitTextImportErrorCode.emptyInput => context.l10n.fitImportErrorEmpty,
-    FitTextImportErrorCode.unsupportedFormat => context.l10n.fitImportErrorUnsupportedFormat,
-    FitTextImportErrorCode.unsupportedFittingLink =>
-      context.l10n.fitImportErrorUnsupportedFittingLink,
-    FitTextImportErrorCode.unsupportedNativeVersion =>
-      context.l10n.fitImportErrorUnsupportedNativeVersion,
-    FitTextImportErrorCode.invalidNativePayload => context.l10n.fitImportErrorInvalidNativePayload,
-    FitTextImportErrorCode.invalidEft => context.l10n.fitImportErrorInvalidEft,
-    FitTextImportErrorCode.unknownType => context.l10n.fitImportErrorUnknownType(
-      typeName: error.detail ?? "?",
-    ),
-    FitTextImportErrorCode.unavailableShip => context.l10n.fitImportErrorUnavailableShip(
-      shipName: error.detail ?? "?",
-    ),
-    FitTextImportErrorCode.unavailableData => context.l10n.fitImportErrorUnavailableData,
-  };
+  String _localizeImportError(FitTextImportException error) {
+    final info = error.info;
+    if (info != null) {
+      return resolveErrorContent(info, locale: context.locale.languageCode).short;
+    }
+    return switch (error.code) {
+      FitTextImportErrorCode.emptyInput => context.l10n.fitImportErrorEmpty,
+      FitTextImportErrorCode.unsupportedFormat => context.l10n.fitImportErrorUnsupportedFormat,
+      FitTextImportErrorCode.unsupportedFittingLink =>
+        context.l10n.fitImportErrorUnsupportedFittingLink,
+      FitTextImportErrorCode.unsupportedNativeVersion =>
+        context.l10n.fitImportErrorUnsupportedNativeVersion,
+      FitTextImportErrorCode.invalidNativePayload =>
+        context.l10n.fitImportErrorInvalidNativePayload,
+      FitTextImportErrorCode.invalidEft => context.l10n.fitImportErrorInvalidEft,
+      FitTextImportErrorCode.unknownType => context.l10n.fitImportErrorUnknownType(
+        typeName: error.detail ?? "?",
+      ),
+      FitTextImportErrorCode.unavailableShip => context.l10n.fitImportErrorUnavailableShip(
+        shipName: error.detail ?? "?",
+      ),
+      FitTextImportErrorCode.unavailableData => context.l10n.fitImportErrorUnavailableData,
+    };
+  }
 }

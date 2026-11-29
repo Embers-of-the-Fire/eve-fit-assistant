@@ -4,6 +4,7 @@
 // state lives in the AUTH_OTP / AUTH_RATE_LIMIT Durable Objects; AUTH_KV
 // holds the short-lived rotation stash and the resolved-ACL cache.
 
+import { type ErrorInfo, Errors } from "efa-error-ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getUserAcl } from "./acl.ts";
@@ -69,6 +70,25 @@ function errorJson(
     headers?: Record<string, string>,
 ): Response {
     return Response.json({ error: code, message }, { status, headers });
+}
+
+function registeredErrorJson(
+    info: ErrorInfo,
+    status: ErrorStatus,
+    code: string,
+    message: string,
+    headers?: Record<string, string>,
+): Response {
+    return Response.json(
+        {
+            error: code,
+            message,
+            error_id: info.id,
+            tag: info.tag,
+            attributes: info.attributes,
+        },
+        { status, headers },
+    );
 }
 
 // D1 (and node:sqlite in tests) reports key violations only in the message.
@@ -190,9 +210,15 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         if (outcome.allowed) {
             return null;
         }
-        return errorJson(429, "rate_limited", "too many requests", {
-            "Retry-After": String(outcome.retryAfterSec),
-        });
+        return registeredErrorJson(
+            Errors.platformAccountRateLimited({ retryAfterSeconds: outcome.retryAfterSec }),
+            429,
+            "rate_limited",
+            "too many requests",
+            {
+                "Retry-After": String(outcome.retryAfterSec),
+            },
+        );
     }
 
     type OtpSendOutcome = "sent" | "cooldown" | "limited" | "failed";
@@ -515,7 +541,12 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         const user = await getUserByEmail(c.env.FIT_DB, email);
         if (!user) {
             await verifyPassword(password, DUMMY_PASSWORD_HASH);
-            return errorJson(401, "invalid_credentials", "invalid email or password");
+            return registeredErrorJson(
+                Errors.platformAccountInvalidCredentials(),
+                401,
+                "invalid_credentials",
+                "invalid email or password",
+            );
         }
         if (user.status === "pending") {
             // Best-effort verification nudge; cooldown and caps apply silently.
@@ -523,7 +554,12 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
             return errorJson(403, "email_unverified", "email address is not verified");
         }
         if (!(await verifyPassword(password, user.password_hash))) {
-            return errorJson(401, "invalid_credentials", "invalid email or password");
+            return registeredErrorJson(
+                Errors.platformAccountInvalidCredentials(),
+                401,
+                "invalid_credentials",
+                "invalid email or password",
+            );
         }
         // The quota counts failed attempts only, so refund the hit taken
         // above: a correct password must never consume the budget.
