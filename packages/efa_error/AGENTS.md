@@ -7,6 +7,11 @@ Scope: `packages/efa_error/` and the source registry in `docs/errors/`.
 - Numeric IDs are the sole identity and must be unique. Tags are metadata only;
   duplicate tags are valid and must never cause deduplication.
 - Keep the Dart and TypeScript runtimes framework-independent.
+- Errno is `E` plus the unpadded decimal ErrorID. `formatErrno`/`format_errno` own that
+  conversion; feature code must never hand-format or pad errno.
+- Dart and TypeScript `formatInlineError` own the mandatory `[E<id>] <localized short>` shape
+  for non-dialog inline displays. Keep resolution and prefixing in these shared helpers rather
+  than duplicating them in apps or sites.
 - Regenerate with `./x generate errors`; use `./x generate errors --check` for
   the freshness gate.
 

@@ -5,8 +5,8 @@ import "package:flutter/material.dart";
 /// Shared full-page/panel presentation for a registered application error.
 ///
 /// Feature code supplies recovery actions; the registry supplies content and
-/// identity. Inline forms may use [resolveErrorContent] directly when a panel
-/// would be too heavy.
+/// identity. Inline forms must use [formatInlineError] when a panel would be
+/// too heavy.
 class AppErrorView extends StatefulWidget {
   const AppErrorView({required this.error, this.actions = const [], super.key});
 

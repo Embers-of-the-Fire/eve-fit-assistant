@@ -31,6 +31,15 @@ page.
 - The canonical `/share/fit/raw` landing page must not decode fit payloads; it validates
   the envelope shape and forwards to an app target.
 
+## Error Output
+
+- Follow [Error Registry](../../docs/dev/error-registry.md) and
+  [error presentation](../../docs/dev/style/global/errors.md). New expected user-facing
+  failures must use a registered `ErrorInfo`, not a new unregistered message.
+- Every non-dialog inline display of a registered error must call `formatInlineError` and show
+  `[E<id>] <localized short>` with the unpadded decimal ID. Do not render `.short` directly or
+  build `[E...]` manually. Use `ErrorNotice` for compact registered-error notices.
+
 ## Docs
 
 - Fit deep links and sharing: [docs/dev/app-links.md](../../docs/dev/app-links.md)

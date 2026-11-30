@@ -19,6 +19,16 @@ void main() {
     );
   });
 
+  test("errno and inline messages preserve the unpadded numeric ID", () {
+    final error = Errors.fitImportUnknownType(typeName: "Unknown module");
+    const unknown = ErrorInfo(id: 4294967295, tag: "future.unknown");
+
+    expect(formatErrno(ErrorIds.unexpected), "E1000");
+    expect(formatErrno(ErrorIds.fitImportUnknownType), "E12002");
+    expect(formatInlineError(error), startsWith("[E12002] The fit contains"));
+    expect(formatInlineError(unknown), startsWith("[E4294967295] "));
+  });
+
   test("unknown IDs use fallback content without losing the original ID", () {
     const error = ErrorInfo(id: 4294967295, tag: "future.unknown");
 

@@ -25,6 +25,22 @@ before editing a subtree (more local instructions take precedence over this file
   constraints.
 - Match the nearest existing surface before inventing a new pattern.
 
+## Error Output
+
+- Before adding or changing user-facing errors, read
+  [docs/dev/error-registry.md](docs/dev/error-registry.md) and
+  [docs/dev/style/global/errors.md](docs/dev/style/global/errors.md).
+- New expected user-facing failures must have a registered numeric ErrorID and use `ErrorInfo`.
+  Do not introduce new raw, unregistered error messages; unrelated legacy mappings may remain
+  until their incremental migration.
+- Errno is `E` plus the unpadded decimal ErrorID (`E1000`, `E12002`). Use only the shared
+  `formatErrno`/`format_errno` converters; never hand-format or pad errno.
+- **Every non-dialog inline display of a registered error must use `formatInlineError`** and
+  begin `[E<id>] `, for example `[E12002] Foo bar: baz`. Never render only `.short`, manually
+  prepend an errno, or remove the prefix. This includes field errors, inline banners, and
+  compact notices. Dialogs and full-page/panel states keep identity in their details instead.
+- Keep numeric `id` as the sole wire and registry identity. Errno is presentation only.
+
 ## Top-Level Organization
 
 | Area | Scoped guide |

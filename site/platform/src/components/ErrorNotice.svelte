@@ -1,5 +1,5 @@
 <script lang="ts">
-import { type ErrorInfo, resolveErrorContent } from "efa-error-ts";
+import { type ErrorInfo, formatInlineError, resolveErrorContent } from "efa-error-ts";
 import { locale, t } from "../lib/i18n.svelte";
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
 const { error }: Props = $props();
 let showDetails = $state(false);
 const content = $derived(resolveErrorContent(error, locale.current));
+const inlineMessage = $derived(formatInlineError(error, locale.current));
 </script>
 
 <div
@@ -16,7 +17,7 @@ const content = $derived(resolveErrorContent(error, locale.current));
     class="mb-4 rounded border border-console-danger/50 bg-console-danger/10 px-3 py-2 text-sm text-console-danger"
 >
     <p class="font-semibold">{content.title}</p>
-    <p class="mt-1">{content.short}</p>
+    <p class="mt-1">{inlineMessage}</p>
     <button
         type="button"
         class="mt-2 text-xs underline underline-offset-2"

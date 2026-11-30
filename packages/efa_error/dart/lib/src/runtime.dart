@@ -131,6 +131,17 @@ final class ResolvedErrorContent {
   String get manualId => definition.manualId;
 }
 
+/// Formats an ErrorID as its display errno: `E` plus the unpadded decimal ID.
+String formatErrno(int id) => "E$id";
+
+/// Builds the required non-dialog inline presentation for a registered error.
+///
+/// Unknown IDs retain their original errno while using generic fallback content.
+String formatInlineError(ErrorInfo error, {String locale = "en"}) {
+  final content = resolveErrorContent(error, locale: locale);
+  return "[${formatErrno(error.id)}] ${content.short}";
+}
+
 /// Resolves central registry content without depending on Flutter localization.
 ResolvedErrorContent resolveErrorContent(
   ErrorInfo error, {

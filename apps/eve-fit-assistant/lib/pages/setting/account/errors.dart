@@ -9,7 +9,7 @@ String accountErrorMessage(BuildContext context, Object error) {
   if (error is AccountApiException) {
     final info = error.errorInfo;
     if (info != null) {
-      return resolveErrorContent(info, locale: context.locale.languageCode).short;
+      return formatInlineError(info, locale: context.locale.languageCode);
     }
     return switch (error.code) {
       "invalid_credentials" => l10n.accountErrorInvalidCredentials,

@@ -15,6 +15,19 @@ bindings, bilingual application content, and pages in the central manual registr
 - Do not register every internal exception. Keep internal domain errors as needed and map
   expected failures to ErrorInfo at FRB, HTTP, storage, or UI boundaries.
 
+## Errno Convention
+
+`errno` is the user-facing display form of an ErrorID: uppercase `E` followed immediately by
+the **unpadded base-10 numeric ID**. For example, ID `1000` is `E1000`, ID `12002` is `E12002`,
+and unknown ID `4294967295` is `E4294967295`. Brackets and the following space are added only
+when building an inline message: `[E12002] The fit contains an unknown item: ...`.
+
+- Errno is derived presentation, not a second identity. Registry lookup, manual URLs, and wire
+  envelopes continue to use the numeric `id`; do not add an errno string to the payload.
+- Use `formatErrno` in Dart and TypeScript or `format_errno` in Rust. Never pad IDs, parse errno
+  back into an identity, or hand-assemble errno strings at feature call sites.
+- Unknown IDs keep their original errno even though their text comes from the generic fallback.
+
 ## Source Layout
 
 ```text
@@ -118,6 +131,22 @@ produce separate documents because document identity is the numeric ID.
 ## Presentation
 
 Use `resolveErrorContent` in framework-independent code. Full app/panel errors use
-`AppErrorView`; the platform web UI uses `ErrorNotice`. Compact inline forms may render the
-resolved short description directly. Feature code chooses placement and recovery actions;
-registry content stays identical across those surfaces.
+`AppErrorView`; the platform web UI uses `ErrorNotice`.
+
+**Every non-dialog inline display of a registered error must contain errno.** Use
+`formatInlineError(error, locale: locale)` in Dart or `formatInlineError(error, locale)` in
+TypeScript instead of resolving `.short` at the call site. The helper produces:
+
+```text
+[E12002] The fit contains an unknown item: Example. Update the game data and try again.
+```
+
+This rule covers field errors, inline banners, and compact inline notices. Do not manually
+prepend `[E...]`, omit it, or construct a localized inline message through another path. Unknown
+IDs use the same shape with their original ID and generic fallback text. Dialogs and
+full-page/panel states keep the ErrorID in technical details and do not need an inline prefix.
+
+Feature code chooses placement and recovery actions; registry content stays identical across
+those surfaces. Existing unregistered legacy errors may retain their behavior until migrated,
+but new expected user-facing failures must be registered rather than introducing new non-errno
+output.

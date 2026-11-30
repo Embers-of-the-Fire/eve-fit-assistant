@@ -19,6 +19,15 @@ are scoped by worker type.
   mocks (node:sqlite D1 shims, in-memory KV/DO doubles). Not all JS/TS workers define a test
   script — `email-filter` and `issue-redirect` ship none.
 
+## Error Output
+
+- Follow [Error Registry](../docs/dev/error-registry.md). Expected service failures must use
+  registry `ErrorInfo` factories and numeric-ID envelopes; a raw legacy message is diagnostic
+  compatibility data, not a substitute for ErrorInfo.
+- Errno (`E` plus the unpadded decimal ID) is derived by clients for presentation. Do not add a
+  formatted errno wire field or hand-build `[E...]` messages in a worker. Client non-dialog
+  inline displays must use the shared `formatInlineError` helper.
+
 ## Docs
 
 - Builds and tests (JS/TS test pipeline): [docs/dev/build-and-test.md](../docs/dev/build-and-test.md)

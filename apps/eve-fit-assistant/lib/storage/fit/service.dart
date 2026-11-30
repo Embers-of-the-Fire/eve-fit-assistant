@@ -45,7 +45,7 @@ String localizeFitErrorMessage(
   ErrorInfo? info,
   String locale = "en",
 }) {
-  if (info != null) return resolveErrorContent(info, locale: locale).short;
+  if (info != null) return formatInlineError(info, locale: locale);
   return switch (key) {
     FitErrorMessageKey.fitLoadFailed => l10n.fitPageBrokenMessage,
     FitErrorMessageKey.fitLoadMissing => l10n.fitPageMissingMessage,

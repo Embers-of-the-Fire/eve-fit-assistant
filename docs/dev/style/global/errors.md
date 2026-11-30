@@ -3,8 +3,10 @@
 Use the central [Error Registry](../../error-registry.md) for expected cross-component and
 user-documented failures.
 
-- Resolve content by ErrorID, never by a server message or tag. Tags and IDs belong in the
+- Resolve content by ErrorID, never by a server message or tag. Tags belong in the
   technical-details area, not in the primary user message.
+- Errno is uppercase `E` plus the unpadded decimal ErrorID, such as `E1000` or `E12002`. Obtain
+  it from `formatErrno` (Dart/TypeScript) or `format_errno` (Rust); never hand-format or pad it.
 - Say what happened and what the user can do next. Use the registry's bilingual title and
   plain-text short description; do not copy its Markdown manual body into compact UI.
 - Choose the smallest suitable surface: field text for correction, snackbar for completed or
@@ -14,7 +16,13 @@ user-documented failures.
   retry operation. Full manual guidance belongs under the generated `reference/errors/<id>`
   entry.
 - Use `AppErrorView` in Flutter and `ErrorNotice` in the platform site for full registered-error
-  presentations. Compact forms may resolve the short content directly.
+  presentations. Every non-dialog inline display must instead build its message with
+  `formatInlineError`: `[E12002] Foo bar: baz`. This includes field errors, inline banners, and
+  compact notices. Never render the resolved short content alone or concatenate the prefix by
+  hand. Unknown IDs retain their original errno and use fallback text.
+- Dialogs and full-page/panel states keep the ErrorID in technical details rather than requiring
+  an inline prefix. Existing unregistered legacy messages may remain until migration; new
+  expected user-facing failures must use the registry instead of adding non-errno output.
 - Pair semantic color with icon and text. Use `colorScheme.error` in the app and
   `console-danger` in the platform site; do not introduce another error palette.
 - Technical details expose the numeric ID, tag, declared safe attributes, and central manual ID.

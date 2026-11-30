@@ -102,6 +102,17 @@ export interface ResolvedErrorContent {
     readonly manualId: string;
 }
 
+/** Formats an ErrorID as its display errno: `E` plus the unpadded decimal ID. */
+export function formatErrno(id: number): string {
+    return `E${id}`;
+}
+
+/** Builds the required non-dialog inline presentation for a registered error. */
+export function formatInlineError(error: ErrorInfo, locale: ErrorLocale = "en"): string {
+    const content = resolveErrorContent(error, locale);
+    return `[${formatErrno(error.id)}] ${content.short}`;
+}
+
 /** Resolves central registry content without depending on a web framework. */
 export function resolveErrorContent(
     error: ErrorInfo,

@@ -1,6 +1,7 @@
 use efa_error::ErrorId;
 use efa_error::ErrorInfo;
 use efa_error::factories;
+use efa_error::format_errno;
 
 #[test]
 fn generated_factory_uses_numeric_identity_and_typed_attributes() {
@@ -13,6 +14,13 @@ fn generated_factory_uses_numeric_identity_and_typed_attributes() {
     assert_eq!(error.id, ErrorId::FitImportUnknownType as u32);
     assert_eq!(error.tag, "fit.import.unknown-type");
     assert_eq!(error.attributes["type_name"], "Unknown module");
+}
+
+#[test]
+fn errno_uses_unpadded_decimal_identity() {
+    assert_eq!(format_errno(1000), "E1000");
+    assert_eq!(format_errno(12002), "E12002");
+    assert_eq!(format_errno(u32::MAX), "E4294967295");
 }
 
 #[test]

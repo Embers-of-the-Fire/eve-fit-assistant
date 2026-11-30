@@ -134,7 +134,7 @@ class _FitImportDialogState extends ConsumerState<FitImportDialog> {
   String _localizeImportError(FitTextImportException error) {
     final info = error.info;
     if (info != null) {
-      return resolveErrorContent(info, locale: context.locale.languageCode).short;
+      return formatInlineError(info, locale: context.locale.languageCode);
     }
     return switch (error.code) {
       FitTextImportErrorCode.emptyInput => context.l10n.fitImportErrorEmpty,

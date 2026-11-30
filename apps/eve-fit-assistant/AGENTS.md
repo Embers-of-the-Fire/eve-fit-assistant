@@ -14,6 +14,15 @@ Scope: the Flutter application, its Rust FRB bridge (`rust/`), the `efa-chat` Ru
   generator; localization changes require `./x generate l10n`.
 - Mixed Dart+Rust changes must also pass the repository-wide `./x lint`.
 
+## Error Output
+
+- Follow [Error Registry](../../docs/dev/error-registry.md) and
+  [error presentation](../../docs/dev/style/global/errors.md). New expected user-facing
+  failures must use a registered `ErrorInfo`, not a new unregistered message.
+- Every non-dialog inline display of a registered error must call `formatInlineError` and show
+  `[E<id>] <localized short>` with the unpadded decimal ID. Do not render `.short` directly or
+  build `[E...]` manually. Dialogs and full-page/panel states use `AppErrorView` details.
+
 ## Docs
 
 - Storage and data flow: [docs/dev/app-storage.md](../../docs/dev/app-storage.md)

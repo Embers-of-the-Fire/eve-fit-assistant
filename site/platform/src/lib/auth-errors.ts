@@ -1,4 +1,4 @@
-import { Errors, resolveErrorContent } from "efa-error-ts";
+import { Errors, formatInlineError } from "efa-error-ts";
 import { AccountApiError } from "efa-platform-client-ts";
 import { locale, t } from "./i18n.svelte";
 import type { TranslationKey } from "./translations";
@@ -26,7 +26,7 @@ export function isValidAccountCode(code: string): boolean {
 export function accountErrorMessage(error: unknown): string {
     if (error instanceof AccountApiError) {
         if (error.errorInfo !== null) {
-            return resolveErrorContent(error.errorInfo, locale.current).short;
+            return formatInlineError(error.errorInfo, locale.current);
         }
         const key = ERROR_KEY_BY_CODE[error.code ?? ""];
         if (key !== undefined) return t(key);
@@ -34,7 +34,7 @@ export function accountErrorMessage(error: unknown): string {
         // warrant the network message; status-less local parsing failures of a
         // received response fall through to the generic message.
         if (error.transportFailure) {
-            return resolveErrorContent(Errors.networkUnavailable(), locale.current).short;
+            return formatInlineError(Errors.networkUnavailable(), locale.current);
         }
     }
     return t("account.error.generic");

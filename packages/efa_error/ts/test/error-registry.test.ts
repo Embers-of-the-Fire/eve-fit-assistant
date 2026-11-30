@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ErrorIds, ErrorInfo, Errors, errorDefinitions, resolveErrorContent } from "../src/index";
+import {
+    ErrorIds,
+    ErrorInfo,
+    Errors,
+    errorDefinitions,
+    formatErrno,
+    formatInlineError,
+    resolveErrorContent,
+} from "../src/index";
 
 describe("error registry", () => {
     it("keeps numeric IDs unique and sorted", () => {
@@ -35,6 +43,16 @@ describe("error registry", () => {
         expect(canonical?.attributes).toEqual({ retry_after_seconds: 30 });
         expect(additive?.id).toBe(ErrorIds.platformAccountRateLimited);
         expect(resolveErrorContent(additive!).short).toContain("30 seconds");
+    });
+
+    it("formats errno and inline messages with the original unpadded ID", () => {
+        const error = Errors.fitImportUnknownType({ typeName: "Unknown module" });
+        const unknown = new ErrorInfo(4294967295, "future.unknown");
+
+        expect(formatErrno(ErrorIds.unexpected)).toBe("E1000");
+        expect(formatErrno(ErrorIds.fitImportUnknownType)).toBe("E12002");
+        expect(formatInlineError(error)).toMatch(/^\[E12002\] The fit contains/);
+        expect(formatInlineError(unknown)).toMatch(/^\[E4294967295\] /);
     });
 
     it("preserves unknown IDs while resolving fallback content", () => {

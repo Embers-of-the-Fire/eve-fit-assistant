@@ -15,6 +15,11 @@ pub enum ErrorSeverity {
     Error,
 }
 
+/// Formats an ErrorID as its display errno: `E` plus the unpadded decimal ID.
+pub fn format_errno(id: u32) -> String {
+    format!("E{id}")
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct ErrorDefinition {
     pub id: u32,
