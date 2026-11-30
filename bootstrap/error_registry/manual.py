@@ -64,12 +64,15 @@ def load_error_folder() -> ManualFolderNode | None:
         name=dict(FOLDER_NAME),
         description=dict(FOLDER_DESCRIPTION),
     )
-    for order, definition in enumerate(load_registry(ERROR_SOURCE_ROOT).definitions):
+    definitions = sorted(
+        load_registry(ERROR_SOURCE_ROOT).definitions, key=lambda definition: definition.id
+    )
+    for order, definition in enumerate(definitions):
         localizations = {}
         for locale in ("en", "zh"):
             localizations[locale] = ManualDocLocalization(
                 locale=locale,
-                title=definition.content[locale].title,
+                title=f"[E{definition.id}] {definition.content[locale].title}",
                 summary=_documentation_summary(definition.documentation[locale]),
                 body_markdown=render_documentation(definition, locale),
                 content_hash=content_file_hash(definition.manual_id, locale),

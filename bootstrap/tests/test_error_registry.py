@@ -110,8 +110,8 @@ def test_emitters_generate_id_lookup_and_typed_factories() -> None:
 
 def test_error_documents_join_central_manual_registry(tmp_path: Path) -> None:
     error_root = tmp_path / "errors"
-    _write_error(error_root, "first-error", 100)
-    _write_error(error_root, "second-error", 101)
+    _write_error(error_root, "first-error", 1000)
+    _write_error(error_root, "second-error", 999)
     manual_root = tmp_path / "manual"
     reference = manual_root / "reference"
     reference.mkdir(parents=True)
@@ -128,6 +128,15 @@ def test_error_documents_join_central_manual_registry(tmp_path: Path) -> None:
 
     errors = root.folders[0].folders[0]
     assert errors.id == "reference/errors"
-    assert [doc.id for doc in errors.docs] == ["reference/errors/100", "reference/errors/101"]
+    assert [doc.id for doc in errors.docs] == ["reference/errors/999", "reference/errors/1000"]
+    assert [doc.order for doc in errors.docs] == [0, 1]
+    assert [doc.localizations["en"].title for doc in errors.docs] == [
+        "[E999] Error title",
+        "[E1000] Error title",
+    ]
+    assert [doc.localizations["zh"].title for doc in errors.docs] == [
+        "[E999] 错误标题",
+        "[E1000] 错误标题",
+    ]
     assert len(errors.docs) == 2
-    assert "**ErrorID:** `100`" in errors.docs[0].localizations["en"].body_markdown
+    assert "**ErrorID:** `999`" in errors.docs[0].localizations["en"].body_markdown
