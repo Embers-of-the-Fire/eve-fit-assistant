@@ -1184,6 +1184,25 @@
   "fitListActionExport": "导出",
   "fitListActionShare": "分享",
   "fitListActionImport": "导入",
+  "fitListDuplicatedFitName": "{name} 副本",
+  "@fitListDuplicatedFitName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fitListDuplicateError": "无法复制 {name}：{message}",
+  "@fitListDuplicateError": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
   "fitImportDialogTitle": "导入配置",
   "fitImportDialogDescription": "请在下方粘贴配置文本。当前导入流程支持 EFA 原生编码和 EFT 文本。",
   "fitImportInputLabel": "配置文本",
