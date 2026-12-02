@@ -10,9 +10,9 @@ import "../../test_helpers.dart";
 TileAction _action(String label, void Function() onInvoke) =>
     TileAction(onPressed: (_) => onInvoke(), backgroundColor: Colors.grey, label: label);
 
-Widget _slidableTile(List<TileAction> actions) => Scaffold(
+Widget _slidableTile(List<TileAction> actions, {bool alwaysOverflow = false}) => Scaffold(
   body: Slidable(
-    startActionPane: buildTileActionPane(actions),
+    startActionPane: buildTileActionPane(actions, alwaysOverflow: alwaysOverflow),
     child: const ListTile(title: Text("tile")),
   ),
 );
@@ -31,6 +31,28 @@ void main() {
     expect(find.text("A"), findsOneWidget);
     expect(find.text("B"), findsOneWidget);
     expect(find.byIcon(Icons.more_vert), findsNothing);
+  });
+
+  testWidgets("alwaysOverflow folds two actions and keeps the first visible", (tester) async {
+    await tester.pumpWidget(
+      testApp(
+        _slidableTile(
+          [_action("A", () {}), _action("B", () {})],
+          alwaysOverflow: true,
+        ),
+      ),
+    );
+
+    await _openStartPane(tester);
+
+    expect(find.text("A"), findsOneWidget);
+    expect(find.text("B"), findsNothing);
+    expect(find.byIcon(Icons.more_vert), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+
+    expect(find.text("B"), findsOneWidget);
   });
 
   testWidgets("three actions fold into overflow menu that invokes the selection", (tester) async {

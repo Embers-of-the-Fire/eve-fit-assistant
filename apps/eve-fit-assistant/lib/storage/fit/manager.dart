@@ -155,6 +155,26 @@ class FitManager extends _$FitManager {
     ref.invalidate(fitHistoryProvider(fitId));
   }
 
+  Future<FitMetadata> duplicateFit(String fitId, {required String name}) async {
+    final store = ref.read(fitsDocStoreProvider);
+    final text = await store.read("$fitId.json");
+    if (text == null) {
+      throw StateError("Fit file does not exist: $fitId");
+    }
+
+    final source = decodeFitStorage(jsonDecode(text) as Map<String, dynamic>).fit;
+    final metadata = source.metadata.copyWith(
+      fitId: generateFitId(),
+      name: name,
+      lastModified: DateTime.now().millisecondsSinceEpoch,
+    );
+    final fit = pruneDynamicRegistry(source.copyWith(metadata: metadata));
+
+    await store.write("${fit.metadata.fitId}.json", jsonEncode(encodeFitStorage(fit)));
+    ref.read(fitRegistryManagerProvider.notifier).updateFit(metadata);
+    return metadata;
+  }
+
   Future<FitMetadata> importFit(FitStorage importedFit) async {
     final ship = ref.watch(
       repoCollectionProvider.select((c) => c?.getShip(importedFit.body.shipTypeId)),

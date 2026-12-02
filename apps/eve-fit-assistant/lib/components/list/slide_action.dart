@@ -49,15 +49,19 @@ class TileAction {
 
 /// Builds an [ActionPane] for one side of a tile.
 ///
-/// Up to [_kMaxVisibleActions] actions are shown as-is. With more actions one
-/// action stays visible and the rest fold into a dropdown overflow button.
-/// The pinned visible action is the first one unless [overflowFirst] is set
-/// (used by the end pane), in which case the last action — conventionally the
-/// most fundamental one, e.g. remove — stays pinned at the outer edge while
-/// the overflow button stays adjacent to the tile.
-ActionPane? buildTileActionPane(List<TileAction> actions, {bool overflowFirst = false}) {
+/// Up to [_kMaxVisibleActions] actions are shown as-is unless [alwaysOverflow]
+/// is set. With more actions one action stays visible and the rest fold into a
+/// dropdown overflow button. The pinned visible action is the first one unless
+/// [overflowFirst] is set (used by the end pane), in which case the last action
+/// — conventionally the most fundamental one, e.g. remove — stays pinned at the
+/// outer edge while the overflow button stays adjacent to the tile.
+ActionPane? buildTileActionPane(
+  List<TileAction> actions, {
+  bool overflowFirst = false,
+  bool alwaysOverflow = false,
+}) {
   if (actions.isEmpty) return null;
-  if (actions.length <= _kMaxVisibleActions) {
+  if (actions.length == 1 || (!alwaysOverflow && actions.length <= _kMaxVisibleActions)) {
     return ActionPane(
       extentRatio: _kActionExtentRatio * actions.length,
       motion: const StretchMotion(),

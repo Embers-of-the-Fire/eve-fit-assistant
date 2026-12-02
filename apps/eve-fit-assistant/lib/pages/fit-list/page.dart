@@ -2,6 +2,8 @@ import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/icon/eve_icon.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
+import "package:eve_fit_assistant/components/list/slide_action.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/fit_io/export_dialog.dart";
 import "package:eve_fit_assistant/features/fit_io/share_dialog.dart";
 import "package:eve_fit_assistant/features/fit_io/share_operation.dart";
@@ -101,87 +103,125 @@ class _FitListTile extends ConsumerWidget {
     // the post:create permission (fail-closed while the ACL resolves).
     final canShare = ref.watch(fitShareEligibilityProvider);
 
+    final startActions = <TileAction>[
+      TileAction(
+        onPressed: (_) => _duplicate(context, ref),
+        backgroundColor: Colors.grey.shade200,
+        foregroundColor: Colors.black,
+        icon: Icons.copy,
+        label: context.l10n.copy,
+      ),
+      TileAction(
+        onPressed: (_) => showFitExportDialog(context, fitId: metadata.fitId),
+        backgroundColor: context.theme.colorScheme.secondaryContainer,
+        foregroundColor: context.theme.colorScheme.onSecondaryContainer,
+        icon: Icons.ios_share_outlined,
+        label: context.l10n.fitListActionExport,
+      ),
+      if (canShare)
+        TileAction(
+          onPressed: (_) => showFitShareDialog(context, fitId: metadata.fitId),
+          backgroundColor: context.theme.colorScheme.tertiaryContainer,
+          foregroundColor: context.theme.colorScheme.onTertiaryContainer,
+          icon: Icons.share_outlined,
+          label: context.l10n.fitListActionShare,
+        ),
+    ];
+    final endActions = <TileAction>[
+      TileAction(
+        onPressed: (_) async {
+          // Deletion stays behind a confirmation step so swipe gestures do
+          // not remove local fit files by accident.
+          final result = await showConfirmDialog(
+            context,
+            title: context.l10n.fitCreationPageDialogDeleteFitTitle,
+            content: Text(
+              context.l10n.fitCreationPageDialogDeleteFitContent(fitName: metadata.name),
+            ),
+          );
+          if (!result) return;
+          await ref.read(fitManagerProvider.notifier).deleteFit(metadata.fitId);
+        },
+        backgroundColor: context.theme.colorScheme.error,
+        foregroundColor: context.theme.colorScheme.onError,
+        icon: Icons.delete_forever,
+        label: context.l10n.delete,
+        group: "destructive",
+      ),
+    ];
+
     return Slidable(
       key: ValueKey(metadata.fitId),
-      startActionPane: ActionPane(
-        extentRatio: canShare ? 0.36 : 0.18,
-        motion: const StretchMotion(),
-        children: [
-          SlidableAction(
-            onPressed: (_) => showFitExportDialog(context, fitId: metadata.fitId),
-            backgroundColor: context.theme.colorScheme.secondaryContainer,
-            foregroundColor: context.theme.colorScheme.onSecondaryContainer,
-            icon: Icons.ios_share_outlined,
-            label: context.l10n.fitListActionExport,
-          ),
-          if (canShare)
-            SlidableAction(
-              onPressed: (_) => showFitShareDialog(context, fitId: metadata.fitId),
-              backgroundColor: context.theme.colorScheme.tertiaryContainer,
-              foregroundColor: context.theme.colorScheme.onTertiaryContainer,
-              icon: Icons.share_outlined,
-              label: context.l10n.fitListActionShare,
-            ),
-        ],
-      ),
-      endActionPane: ActionPane(
-        extentRatio: 0.18,
-        motion: const StretchMotion(),
-        children: [
-          SlidableAction(
-            onPressed: (_) async {
-              // Deletion stays behind a confirmation step so swipe gestures do
-              // not remove local fit files by accident.
-              final result = await showConfirmDialog(
-                context,
-                title: context.l10n.fitCreationPageDialogDeleteFitTitle,
-                content: Text(
-                  context.l10n.fitCreationPageDialogDeleteFitContent(fitName: metadata.name),
-                ),
-              );
-              if (!result) return;
-              await ref.read(fitManagerProvider.notifier).deleteFit(metadata.fitId);
-            },
-            backgroundColor: context.theme.colorScheme.error,
-            foregroundColor: context.theme.colorScheme.onError,
-            icon: Icons.delete_forever,
-            label: context.l10n.delete,
-          ),
-        ],
-      ),
-      child: ListTile(
-        leading: typeInfo == null
-            ? const Icon(Icons.help_outline)
-            : EveIcon(icon: typeInfo.icon, overlayIcon: metaGroupIcon),
-        title: Text(metadata.name),
-        trailing: compatibilityNotice == null
-            ? null
-            : Tooltip(
-                message: compatibilityNotice.message,
-                child: Icon(Icons.warning_amber_rounded, color: context.theme.colorScheme.tertiary),
-              ),
-        subtitle: Row(
-          children: [
-            Expanded(child: TypeNameText(typeId: metadata.shipTypeId)),
-            if (compatibilityNotice != null) ...[
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  compatibilityNotice.label,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.theme.textTheme.bodySmall?.copyWith(
+      startActionPane: buildTileActionPane(startActions, alwaysOverflow: true),
+      endActionPane: buildTileActionPane(endActions, overflowFirst: true),
+      child: TileSecondaryActionRegion(
+        actions: [...startActions, ...endActions],
+        child: ListTile(
+          leading: typeInfo == null
+              ? const Icon(Icons.help_outline)
+              : EveIcon(icon: typeInfo.icon, overlayIcon: metaGroupIcon),
+          title: Text(metadata.name),
+          trailing: compatibilityNotice == null
+              ? null
+              : Tooltip(
+                  message: compatibilityNotice.message,
+                  child: Icon(
+                    Icons.warning_amber_rounded,
                     color: context.theme.colorScheme.tertiary,
                   ),
                 ),
-              ),
+          subtitle: Row(
+            children: [
+              Expanded(child: TypeNameText(typeId: metadata.shipTypeId)),
+              if (compatibilityNotice != null) ...[
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    compatibilityNotice.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.theme.textTheme.bodySmall?.copyWith(
+                      color: context.theme.colorScheme.tertiary,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 12),
+              Text(lastModified),
             ],
-            const SizedBox(width: 12),
-            Text(lastModified),
-          ],
+          ),
+          onTap: () => context.router.push(FitRoute(fitId: metadata.fitId)),
+          onLongPress: () => showItemDetailPage(context, typeId: metadata.shipTypeId),
         ),
-        onTap: () => context.router.push(FitRoute(fitId: metadata.fitId)),
-        onLongPress: () => showItemDetailPage(context, typeId: metadata.shipTypeId),
       ),
     );
+  }
+
+  Future<void> _duplicate(BuildContext context, WidgetRef ref) async {
+    final FitMetadata duplicated;
+    try {
+      duplicated = await ref
+          .read(fitManagerProvider.notifier)
+          .duplicateFit(
+            metadata.fitId,
+            name: context.l10n.fitListDuplicatedFitName(name: metadata.name),
+          );
+    } on Object catch (errorValue, stackTrace) {
+      error("Failed to duplicate fit ${metadata.fitId}", error: errorValue, stackTrace: stackTrace);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.l10n.fitListDuplicateError(
+                name: metadata.name,
+                message: errorValue.toString(),
+              ),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    await context.router.push(FitRoute(fitId: duplicated.fitId));
   }
 }

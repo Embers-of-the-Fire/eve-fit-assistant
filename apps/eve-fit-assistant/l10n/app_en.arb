@@ -584,6 +584,8 @@
   "fitListActionExport": "Export",
   "fitListActionShare": "Share",
   "fitListActionImport": "Import",
+  "fitListDuplicatedFitName": "{name} Copy",
+  "fitListDuplicateError": "Could not duplicate {name}: {message}",
   "fitImportDialogTitle": "Import fit",
   "fitImportDialogDescription": "Paste exported fit text below. App-native EFA codes and EFT text are supported in this first import flow.",
   "fitImportInputLabel": "Fit text",
