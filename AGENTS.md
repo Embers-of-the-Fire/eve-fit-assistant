@@ -18,6 +18,19 @@ before editing a subtree (more local instructions take precedence over this file
 - After edits, run the relevant formatter and linter; use `./x lint` for mixed-language or
   uncertain changes.
 
+## Security
+
+- Do not expose secrets. To check whether a file exists, use `test -e "$file"`.
+  To inspect non-secret content, a local filter may read the file but must not output,
+  log, or transfer secret values. Output only known non-secret fields.
+  If safe filtering cannot be guaranteed, ask for sanitized content.
+- You **MUST NOT** access live environment unless explicitly required. This includes but
+  is not limited to `wrangler`. Note that accessing `gh` cli is not included, which is only
+  restricted by the no-write rule.
+  **FOR EXPLICIT REQUIREMENT** it refers to direct speaking, like "use wrangler to locate my project".
+  **IMPLICIT** usages like "update the build of worker" is not accounted - you shall never
+  run commands in this context.
+
 ## UI Work
 
 - Before changing a user-facing surface, start at
