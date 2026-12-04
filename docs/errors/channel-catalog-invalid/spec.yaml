@@ -1,0 +1,10 @@
+id: 22001
+tag: app.storage.channel-catalog-invalid
+severity: error
+content:
+  en:
+    title: Channel data is invalid
+    short: The channel data could not be read. Try again later.
+  zh:
+    title: 频道数据无效
+    short: 无法读取频道数据。请稍后重试。

@@ -1,0 +1,10 @@
+id: 24028
+tag: report.copy-contact-failed
+severity: error
+content:
+  en:
+    title: Contact could not be copied
+    short: The report contact could not be copied to the clipboard. Check clipboard access and try again.
+  zh:
+    title: 无法复制联系方式
+    short: 无法将反馈联系方式复制到剪贴板。请检查剪贴板访问权限后重试。

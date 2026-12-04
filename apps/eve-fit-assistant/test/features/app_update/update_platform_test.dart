@@ -1,6 +1,6 @@
 import "package:efa_proto/release_index.pb.dart";
-import "package:fixnum/fixnum.dart";
 import "package:eve_fit_assistant/features/app_update/platform/update_platform.dart";
+import "package:fixnum/fixnum.dart";
 import "package:flutter_test/flutter_test.dart";
 
 AndroidArtifactVariant _androidVariant(String name) =>

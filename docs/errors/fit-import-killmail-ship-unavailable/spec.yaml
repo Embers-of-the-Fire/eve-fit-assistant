@@ -1,0 +1,16 @@
+id: 12017
+tag: fit.import.killmail.ship-unavailable
+severity: error
+attributes:
+  ship_type_id:
+    type: uint32
+    description:
+      en: The EVE type ID of the victim ship that the game data does not contain.
+      zh: 当前游戏数据不含有的遇难舰船的 EVE 类型 ID。
+content:
+  en:
+    title: Ship not in game data
+    short: "The current game data does not contain ship type {ship_type_id}. Update the game data and try again."
+  zh:
+    title: 游戏数据中没有该舰船
+    short: "当前游戏数据中没有舰船类型 {ship_type_id}。请更新游戏数据后重试。"

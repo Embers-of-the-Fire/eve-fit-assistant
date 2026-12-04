@@ -8,12 +8,14 @@ use efa_chat::core::agent::ChatAgent;
 use efa_chat::core::config::{
     ChatProviderConfig, ChatProviderKind, PromptLanguage, ProxyConfig, ProxyRouting,
 };
+use efa_chat::core::error::{ChatError, ConfigField};
 use efa_chat::core::event::ChatEvent;
 use efa_chat::tools::fit::{ActiveFit, FitCallbacks, FitToolFuture};
 use efa_chat::tools::manual::{ManualCorpus, ManualDocText};
 use flutter_rust_bridge::frb;
 use futures::channel::oneshot;
 
+use crate::api::error::NativeError;
 use crate::api::server::FitEngineData;
 use crate::api::storage::FitStorage;
 use crate::frb_generated::StreamSink;
@@ -138,6 +140,60 @@ pub struct ChatManualDoc {
     pub body: String,
 }
 
+/// Canonical provider token used in structured error attributes; mirrors the
+/// attribute descriptions in `docs/errors/chat-*/spec.yaml`.
+fn provider_tag(provider: ChatProvider) -> &'static str {
+    match provider {
+        ChatProvider::OpenAiCompatible => "openai",
+        ChatProvider::Anthropic => "anthropic",
+        ChatProvider::DeepSeek => "deepseek",
+    }
+}
+
+/// Canonical token for the optional `field` attribute of the
+/// `chat.config.invalid` errors.
+fn config_field_tag(field: ConfigField) -> &'static str {
+    match field {
+        ConfigField::ApiKey => "api_key",
+        ConfigField::Model => "model",
+        ConfigField::ProxyUrl => "proxy_url",
+    }
+}
+
+/// Map a model-listing domain error to its structured boundary error. The
+/// internal detail stays in the Rust log; the payload carries only the
+/// registry ID and safe canonical attributes (never raw provider text).
+fn map_listing_error(provider: ChatProvider, error: &ChatError) -> NativeError {
+    let provider = provider_tag(provider);
+    match error {
+        ChatError::InvalidConfig { field, .. } => {
+            NativeError::chat_model_listing_config_invalid(provider, Some(config_field_tag(*field)))
+        }
+        // Client-construction failures are setup failures (an unusable proxy
+        // or endpoint configuration), not failed listing requests.
+        ChatError::Client(_) => NativeError::chat_model_listing_config_invalid(provider, None),
+        ChatError::ModelListing(_) | ChatError::Completion(_) | ChatError::Stream(_) => {
+            NativeError::chat_model_listing_failed(provider)
+        }
+    }
+}
+
+/// Map a session domain error (creation, turn preparation, one-shot turn) to
+/// its structured boundary error; see [`map_listing_error`].
+fn map_session_error(provider: ChatProvider, error: &ChatError) -> NativeError {
+    let provider = provider_tag(provider);
+    match error {
+        ChatError::InvalidConfig { field, .. } => {
+            NativeError::chat_session_config_invalid(provider, Some(config_field_tag(*field)))
+        }
+        ChatError::Client(_) => NativeError::chat_session_config_invalid(provider, None),
+        ChatError::Completion(_) => NativeError::chat_completion_failed(provider),
+        ChatError::Stream(_) => NativeError::chat_stream_failed(provider),
+        // Listing errors never surface on a session; fold defensively.
+        ChatError::ModelListing(_) => NativeError::chat_completion_failed(provider),
+    }
+}
+
 /// Events forwarded over the [`StreamSink`] during a streaming turn.
 pub enum ChatStreamEvent {
     TextDelta {
@@ -163,8 +219,11 @@ pub enum ChatStreamEvent {
     Done {
         full_text: String,
     },
+    /// The turn failed; carries the structured boundary error (registry ID,
+    /// tag, and canonical JSON attributes). The internal error chain is only
+    /// logged in Rust, never sent over the bridge.
     Error {
-        message: String,
+        error: NativeError,
     },
 }
 
@@ -349,30 +408,41 @@ async fn drive_turn<F: Future>(future: F) -> F::Output {
 /// predefined model choices. A blank `base_url` selects the provider's
 /// default endpoint. [proxy] is the proxy routing resolved by the Dart host
 /// (see [`ChatConfig::proxy`]).
+///
+/// Expected failures are returned as structured [`NativeError`]s
+/// (`chat.model-listing.*` / `chat.config.invalid`); the internal error chain
+/// is logged in Rust.
 #[frb]
 pub async fn list_available_models(
     provider: ChatProvider,
     api_key: String,
     base_url: String,
     proxy: ChatProxyRouting,
-) -> anyhow::Result<Vec<ChatModelInfo>> {
+) -> Result<Vec<ChatModelInfo>, NativeError> {
     let routing = ProxyRouting::from(proxy);
-    let models = drive_turn(async move {
+    let result = drive_turn(async move {
         efa_chat::core::models::list_models(provider.into(), &api_key, &base_url, &routing).await
     })
-    .await?;
-    Ok(models
-        .into_iter()
-        .map(|m| ChatModelInfo {
-            id: m.id,
-            owned_by: m.owned_by,
-        })
-        .collect())
+    .await;
+    match result {
+        Ok(models) => Ok(models
+            .into_iter()
+            .map(|m| ChatModelInfo {
+                id: m.id,
+                owned_by: m.owned_by,
+            })
+            .collect()),
+        Err(error) => {
+            log::error!("chat model listing failed: {error}");
+            Err(map_listing_error(provider, &error))
+        }
+    }
 }
 
 pub struct ChatSession {
     agent: Mutex<ChatAgent>,
     callbacks: Arc<CallbackRegistry>,
+    provider: ChatProvider,
 }
 
 impl ChatSession {
@@ -381,19 +451,29 @@ impl ChatSession {
     }
 
     #[frb(sync)]
-    pub fn create(config: ChatConfig) -> anyhow::Result<Self> {
+    pub fn create(config: ChatConfig) -> Result<Self, NativeError> {
+        let provider = config.provider;
         let mut provider_config = ChatProviderConfig::new(
             config.provider.into(),
             config.api_key,
             config.base_url,
             config.model,
-        )?
+        )
+        .map_err(|error| {
+            log::error!("chat session creation failed: {error}");
+            map_session_error(provider, &error)
+        })?
         .with_system_prompt(config.system_prompt)
         .with_language(PromptLanguage::from_locale(&config.language));
         provider_config.proxy = ProxyRouting::from(config.proxy);
+        let agent = ChatAgent::new(provider_config).map_err(|error| {
+            log::error!("chat session creation failed: {error}");
+            map_session_error(provider, &error)
+        })?;
         Ok(Self {
-            agent: Mutex::new(ChatAgent::new(provider_config)?),
+            agent: Mutex::new(agent),
             callbacks: Arc::new(CallbackRegistry::new()),
+            provider,
         })
     }
 
@@ -535,31 +615,46 @@ impl ChatSession {
     /// tool that calls back into Dart mid-turn). Turn execution goes through
     /// [`drive_turn`]: the efa-chat tokio runtime on native, a direct await
     /// on the browser event loop on web.
+    ///
+    /// Expected failures are returned as structured [`NativeError`]s
+    /// (`chat.config.invalid` for preparation, `chat.completion.failed` for
+    /// the turn itself); the internal error chain is logged in Rust.
     #[frb]
-    pub async fn prompt(&self, text: String) -> anyhow::Result<String> {
-        let prepared = self.lock_agent().prepare_turn()?;
-        let (output, messages) = drive_turn(async move { prepared.chat(&text).await }).await?;
+    pub async fn prompt(&self, text: String) -> Result<String, NativeError> {
+        let prepared = self.lock_agent().prepare_turn().map_err(|error| {
+            log::error!("chat turn preparation failed: {error}");
+            map_session_error(self.provider, &error)
+        })?;
+        let (output, messages) = drive_turn(async move { prepared.chat(&text).await })
+            .await
+            .map_err(|error| {
+                log::error!("chat completion failed: {error}");
+                map_session_error(self.provider, &error)
+            })?;
         self.lock_agent().commit_chat_turn(messages);
         Ok(output)
     }
 
     /// Streaming completion turn; deltas are pushed to [sink].
     ///
-    /// Errors are reported as [`ChatStreamEvent::Error`] events rather than a
-    /// failed future so the Dart side has a single error channel. The agent
-    /// lock is held only to prepare and commit, never across the turn (see
-    /// [`ChatSession::prompt`]).
+    /// Errors are reported as [`ChatStreamEvent::Error`] events carrying a
+    /// structured [`NativeError`] rather than a failed future so the Dart
+    /// side has a single error channel; the internal error chain is logged
+    /// in Rust. The agent lock is held only to prepare and commit, never
+    /// across the turn (see [`ChatSession::prompt`]).
     #[frb]
     pub async fn stream_prompt(&self, sink: StreamSink<ChatStreamEvent>, text: String) {
         let prepared = match self.lock_agent().prepare_turn() {
             Ok(prepared) => prepared,
-            Err(e) => {
+            Err(error) => {
+                log::error!("chat turn preparation failed: {error}");
                 let _ = sink.add(ChatStreamEvent::Error {
-                    message: e.to_string(),
+                    error: map_session_error(self.provider, &error),
                 });
                 return;
             }
         };
+        let provider = self.provider;
         let turn_text = text.clone();
         let result = drive_turn(async move {
             prepared
@@ -576,7 +671,12 @@ impl ChatSession {
                             ChatStreamEvent::ToolCallEnd { id, result }
                         }
                         ChatEvent::Done(full_text) => ChatStreamEvent::Done { full_text },
-                        ChatEvent::Error(message) => ChatStreamEvent::Error { message },
+                        ChatEvent::Error(message) => {
+                            log::error!("chat stream failed: {message}");
+                            ChatStreamEvent::Error {
+                                error: NativeError::chat_stream_failed(provider_tag(provider)),
+                            }
+                        }
                     };
                     let _ = sink.add(mapped);
                 })
@@ -586,5 +686,161 @@ impl ChatSession {
         if let Ok(accumulated) = result {
             self.lock_agent().commit_stream_turn(&text, &accumulated);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config() -> ChatConfig {
+        ChatConfig {
+            provider: ChatProvider::OpenAiCompatible,
+            api_key: "test-key".into(),
+            base_url: String::new(),
+            model: "gpt-4o-mini".into(),
+            system_prompt: String::new(),
+            language: "en".into(),
+            proxy: ChatProxyRouting::SystemDefault,
+        }
+    }
+
+    fn attributes(error: &NativeError) -> serde_json::Value {
+        serde_json::from_str(&error.attributes_json).unwrap()
+    }
+
+    #[test]
+    fn provider_tags_are_canonical() {
+        assert_eq!(provider_tag(ChatProvider::OpenAiCompatible), "openai");
+        assert_eq!(provider_tag(ChatProvider::Anthropic), "anthropic");
+        assert_eq!(provider_tag(ChatProvider::DeepSeek), "deepseek");
+    }
+
+    #[test]
+    fn config_field_tags_are_canonical() {
+        assert_eq!(config_field_tag(ConfigField::ApiKey), "api_key");
+        assert_eq!(config_field_tag(ConfigField::Model), "model");
+        assert_eq!(config_field_tag(ConfigField::ProxyUrl), "proxy_url");
+    }
+
+    #[test]
+    fn listing_error_mapping_by_variant() {
+        let invalid = ChatError::InvalidConfig {
+            field: ConfigField::ApiKey,
+            message: "api key is empty".into(),
+        };
+        let error = map_listing_error(ChatProvider::DeepSeek, &invalid);
+        assert_eq!(error.id, 20003);
+        assert_eq!(error.tag, "chat.config.invalid");
+        assert_eq!(
+            attributes(&error),
+            serde_json::json!({"provider": "deepseek", "field": "api_key"})
+        );
+
+        let client = ChatError::Client("tls init".into());
+        let error = map_listing_error(ChatProvider::DeepSeek, &client);
+        assert_eq!(error.id, 20003);
+        assert_eq!(
+            attributes(&error),
+            serde_json::json!({"provider": "deepseek"})
+        );
+
+        let listing = ChatError::ModelListing("http 401".into());
+        let error = map_listing_error(ChatProvider::DeepSeek, &listing);
+        assert_eq!(error.id, 20002);
+        assert_eq!(error.tag, "chat.model-listing.failed");
+        assert_eq!(
+            attributes(&error),
+            serde_json::json!({"provider": "deepseek"})
+        );
+    }
+
+    #[test]
+    fn session_error_mapping_by_variant() {
+        let invalid = ChatError::InvalidConfig {
+            field: ConfigField::Model,
+            message: "model must not be empty".into(),
+        };
+        let error = map_session_error(ChatProvider::Anthropic, &invalid);
+        assert_eq!(error.id, 20004);
+        assert_eq!(error.tag, "chat.config.invalid");
+        assert_eq!(
+            attributes(&error),
+            serde_json::json!({"provider": "anthropic", "field": "model"})
+        );
+
+        let client = ChatError::Client("tls init".into());
+        let error = map_session_error(ChatProvider::Anthropic, &client);
+        assert_eq!(error.id, 20004);
+        assert_eq!(
+            attributes(&error),
+            serde_json::json!({"provider": "anthropic"})
+        );
+
+        let completion = ChatError::Completion("http 500".into());
+        let error = map_session_error(ChatProvider::Anthropic, &completion);
+        assert_eq!(error.id, 20005);
+        assert_eq!(error.tag, "chat.completion.failed");
+
+        let stream = ChatError::Stream("connection reset".into());
+        let error = map_session_error(ChatProvider::Anthropic, &stream);
+        assert_eq!(error.id, 20006);
+        assert_eq!(error.tag, "chat.stream.failed");
+    }
+
+    #[test]
+    fn create_rejects_empty_api_key_with_structured_error() {
+        let mut config = test_config();
+        config.api_key = "   ".into();
+        let Err(error) = ChatSession::create(config) else {
+            panic!("empty api key must fail session creation");
+        };
+        assert_eq!(error.id, 20004);
+        assert_eq!(error.tag, "chat.config.invalid");
+        assert_eq!(
+            attributes(&error),
+            serde_json::json!({"provider": "openai", "field": "api_key"})
+        );
+    }
+
+    #[test]
+    fn create_rejects_empty_model_with_structured_error() {
+        let mut config = test_config();
+        config.model = String::new();
+        let Err(error) = ChatSession::create(config) else {
+            panic!("empty model must fail session creation");
+        };
+        assert_eq!(error.id, 20004);
+        assert_eq!(
+            attributes(&error),
+            serde_json::json!({"provider": "openai", "field": "model"})
+        );
+    }
+
+    /// An invalid proxy URL only fails lazily at turn preparation, so session
+    /// creation succeeds and `prompt` returns the structured config error
+    /// before any network access.
+    #[test]
+    fn prompt_prepare_failure_returns_structured_error() {
+        let mut config = test_config();
+        config.proxy = ChatProxyRouting::Proxy {
+            http_url: None,
+            https_url: None,
+            all_url: Some("not a url".into()),
+            bypass: vec![],
+        };
+        let session = ChatSession::create(config).unwrap_or_else(|error| {
+            panic!("session creation must not parse the proxy url: {error}");
+        });
+        let result = efa_chat::runtime().block_on(session.prompt("hello".into()));
+        let Err(error) = result else {
+            panic!("prompt with an invalid proxy url must fail");
+        };
+        assert_eq!(error.id, 20004);
+        assert_eq!(error.tag, "chat.config.invalid");
+        assert_eq!(
+            attributes(&error),
+            serde_json::json!({"provider": "openai", "field": "proxy_url"})
+        );
     }
 }

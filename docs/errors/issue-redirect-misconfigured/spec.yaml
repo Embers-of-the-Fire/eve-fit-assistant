@@ -1,0 +1,11 @@
+id: 33003
+tag: issue.redirect.misconfigured
+severity: error
+http_status: 500
+content:
+  en:
+    title: Report service unavailable
+    short: The report service is not configured correctly. Try again later or contact the site operator.
+  zh:
+    title: 反馈服务不可用
+    short: 反馈服务配置不正确。请稍后重试或联系站点运维人员。

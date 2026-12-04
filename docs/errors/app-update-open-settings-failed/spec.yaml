@@ -1,0 +1,10 @@
+id: 23009
+tag: app.update.open-settings-failed
+severity: error
+content:
+  en:
+    title: Could not open settings
+    short: The system settings page could not be opened. Open the app install permission settings manually and try again.
+  zh:
+    title: 无法打开设置
+    short: 无法打开系统设置页面。请手动打开应用安装权限设置后重试。

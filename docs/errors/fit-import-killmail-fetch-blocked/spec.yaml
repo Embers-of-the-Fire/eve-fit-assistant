@@ -1,0 +1,10 @@
+id: 12013
+tag: fit.import.killmail.fetch-blocked
+severity: error
+content:
+  en:
+    title: Killboard blocked the request
+    short: The killboard blocked the app's request. Copy the killmail JSON from its page and import it as JSON instead.
+  zh:
+    title: 击毁报告站点拦截了请求
+    short: 击毁报告站点拦截了应用的请求。请在该站点页面复制击毁报告 JSON，然后改用粘贴 JSON 导入。

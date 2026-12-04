@@ -1,3 +1,4 @@
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/cache_manager.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
 import "package:eve_fit_assistant/storage/repo/assets.dart";
@@ -5,6 +6,7 @@ import "package:eve_fit_assistant/storage/repo/channel_service.dart";
 import "package:eve_fit_assistant/storage/repo/checkout_registry_service.dart";
 import "package:eve_fit_assistant/storage/repo/checkout_service.dart";
 import "package:eve_fit_assistant/storage/repo/diff.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_registry.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
 import "package:eve_fit_assistant/storage/repo/models/server_meta.dart";
@@ -42,19 +44,19 @@ class RepoService {
 
   /// Fetches available channels from remote and persists locally.
   /// Returns the channel registry with available channels.
-  Future<Either<String, Unit>> discoverChannels() async {
+  Future<Either<RepoFailure, Unit>> discoverChannels() async {
     final result = await channelService.discoverChannels();
     return result.map((_) => unit);
   }
 
   /// Fetches channel head metadata and server index for [channelName].
-  Future<Either<String, Unit>> fetchChannelInfo(String channelName) =>
+  Future<Either<RepoFailure, Unit>> fetchChannelInfo(String channelName) =>
       channelService.fetchChannelInfo(channelName);
 
   /// Fetches and persists all generation-level files for [channelName].
   ///
   /// Best-effort: individual file failures are logged but do not abort the sync.
-  Future<Either<String, Unit>> syncChannelGeneration(
+  Future<Either<RepoFailure, Unit>> syncChannelGeneration(
     String channelName, {
     void Function(int current, int total)? onProgress,
   }) => channelService.syncChannelGeneration(channelName, onProgress: onProgress);
@@ -202,24 +204,26 @@ class RepoService {
   /// The `schema_version.json` marker is intentionally preserved so the active
   /// storage system is unchanged. After this completes the repo is in a
   /// no-setup state; callers must re-initialize the repo lifecycle.
-  Future<Either<String, Unit>> clearAllStorage() async {
-    final failures = <String>[];
+  Future<Either<RepoFailure, Unit>> clearAllStorage() async {
+    var failed = false;
     for (final path in [RepoPaths.assetsPath, RepoPaths.channelsPath, RepoPaths.checkoutsPath]) {
       try {
         await assetStore.store.deleteTree(path);
-      } catch (e) {
-        failures.add(p.basename(path));
+      } catch (e, stackTrace) {
+        warning("Failed to clear repository path ${p.basename(path)}", stackTrace: stackTrace);
+        failed = true;
       }
     }
-    if (failures.isNotEmpty) {
-      return Left("Failed to delete: ${failures.join(", ")}");
+    if (failed) {
+      return Left(RepoErrors.failure(RepoErrors.clearFailed, canRetry: true));
     }
     // Clear the shared HTTP cache so that the next sync re-fetches metadata
     // instead of relying on ETags that referenced now-deleted assets.
     try {
       await RemoteCache.clear();
-    } catch (e) {
-      return Left("Failed to clear HTTP cache: $e");
+    } catch (e, stackTrace) {
+      warning("Failed to clear repository HTTP cache", stackTrace: stackTrace);
+      return Left(RepoErrors.failure(RepoErrors.clearFailed, canRetry: true));
     }
     return const Right(unit);
   }

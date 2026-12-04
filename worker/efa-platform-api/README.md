@@ -62,14 +62,23 @@ The `/platform/auth` mount instead answers CORS only for the platform's own
 web origins (the allowlist in `src/root.ts`: the production and preview site
 origins, the web app origins, and loopback dev origins), so arbitrary sites
 cannot relay the token and email flows through a visitor's browser; clients
-without an `Origin` header (the native app) are unaffected. Errors are JSON
-`{ "error": <code>, "message": <string> }` with status 400 `bad_request`, 401
-`invalid_token` (`unauthorized` is no longer used), 403 `forbidden` (ACL
-permission missing), 404 `not_found`, 500
-`internal`; errors from fit-storage are
-passed through unchanged (e.g. 409 `snapshot_incomplete` — carrying
+without an `Origin` header (the native app) are unaffected. Every expected
+failure is a registered error (see
+[docs/dev/error-registry.md](../../docs/dev/error-registry.md)): the legacy
+`{ "error": <code>, "message": <string> }` fields are preserved and the
+registered identity is added alongside as `error_id`, `tag`, and `attributes`
+(errno `E<error_id>` is derived client-side). Statuses stay 400 `bad_request`
+(31001), 401 `invalid_token` (30010 missing/invalid access token, 30011 stale
+after an account change; `unauthorized` is no longer used), 403 `forbidden`
+(30013 ACL action gate, 31003 resource qualifier check), 404 `not_found`
+(31002, with a `resource` attribute), 500 `internal` (1000
+`common.unexpected`). Errors from fit-storage keep their upstream status and
+are passed through: a failure already carrying a registered numeric identity
+is forwarded unchanged (e.g. 409 `snapshot_incomplete` — carrying
 `latest_snapshot_hash` when a consented fallback candidate exists —, 422
-`validation_failed`).
+`validation_failed` with its `issues`), while a legacy-only failure body is
+enriched additively with 31004 without overriding any existing identity or
+legacy field.
 
 | Endpoint                                        | Auth                                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,0 +1,10 @@
+id: 12021
+tag: fit.link.payload-invalid
+severity: error
+content:
+  en:
+    title: Damaged fit link
+    short: The fit link payload could not be decoded. Ask for a fresh share link and try again.
+  zh:
+    title: 配置链接已损坏
+    short: 无法解析该配置链接的内容。请获取新的分享链接后重试。

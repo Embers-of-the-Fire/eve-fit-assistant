@@ -1,10 +1,13 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
 import "package:eve_fit_assistant/components/wizard/wizard_option_tile.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
 import "package:eve_fit_assistant/features/remote_content/channel_switch.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
@@ -31,7 +34,7 @@ class _ChannelSwitchDialogState extends ConsumerState<ChannelSwitchDialog> {
   // follows the currently stored channel.
   Channel? _selected;
   bool _switching = false;
-  String? _failure;
+  RepoFailure? _failure;
 
   Channel get _current {
     final stored = ref.read(appSettingServiceProvider).remoteContent.channel;
@@ -89,9 +92,7 @@ class _ChannelSwitchDialogState extends ConsumerState<ChannelSwitchDialog> {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      context.l10n.appSettingsPageRemoteContentChannelSwitchFailed(
-                        error: _failure!,
-                      ),
+                      formatInlineError(_failure!.error, locale: context.locale.languageCode),
                       style: context.theme.textTheme.bodySmall?.copyWith(
                         color: context.theme.colorScheme.error,
                       ),
@@ -138,14 +139,15 @@ class _ChannelSwitchDialogState extends ConsumerState<ChannelSwitchDialog> {
     // only surfaces a failure inline, which is safe to skip once disposed.
     // Exceptions from rebind or re-initialization are not converted to error
     // strings by the action, so catch them here to restore the dialog state.
-    final String? failure;
+    final RepoFailure? failure;
     try {
       failure = await ref.read(channelSwitchActionProvider)(target.value);
-    } catch (error) {
+    } catch (error, stackTrace) {
+      warning("Channel switch failed", stackTrace: stackTrace);
       if (!mounted) return;
       setState(() {
         _switching = false;
-        _failure = error.toString();
+        _failure = RepoErrors.failure(Errors.unexpected(), canRetry: true);
       });
       return;
     }

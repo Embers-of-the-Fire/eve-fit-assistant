@@ -1,3 +1,5 @@
+import type { ErrorInfo } from "efa-error-ts";
+
 export type VariantInfo = {
     identifier: string;
     content_hash: string;
@@ -18,6 +20,9 @@ export type PageState = "loading" | "loaded" | "error" | "empty";
 let _state = $state<PageState>("loading");
 let _channels = $state<string[]>([]);
 let _artifacts = $state<Record<string, ArtifactInfo>>({});
+// Registered identity of the last load failure; null while loading, on
+// success, and for legacy responses without an additive identity.
+let _error = $state<ErrorInfo | null>(null);
 // Initialized from the artifacts response's defaultChannel; no local seed.
 let _activeChannel = $state("");
 
@@ -39,6 +44,12 @@ export const downloadState = {
     },
     set artifacts(val: Record<string, ArtifactInfo>) {
         _artifacts = val;
+    },
+    get error() {
+        return _error;
+    },
+    set error(val: ErrorInfo | null) {
+        _error = val;
     },
     get activeChannel() {
         return _activeChannel;

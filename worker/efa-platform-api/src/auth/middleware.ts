@@ -4,7 +4,9 @@
 // handlers never verify tokens manually. Handlers read the claims back with
 // getAuthClaims.
 
+import { Errors } from "efa-error-ts";
 import type { Context, Env, MiddlewareHandler } from "hono";
+import { registeredErrorJson } from "../error-response.ts";
 import { getUserById, type UserRow } from "./store.ts";
 import { type AccessTokenClaims, verifyAccessToken } from "./tokens.ts";
 
@@ -15,12 +17,6 @@ declare module "hono" {
         // The verified account row; set by requireActiveAccount.
         authUser?: UserRow;
     }
-}
-
-// Error envelope identical to the auth sub-app's (see ENDPOINTS.md); kept
-// local so this module does not depend on the router it serves.
-function errorJson(status: 401 | 500, code: string, message: string): Response {
-    return Response.json({ error: code, message }, { status });
 }
 
 export interface RequireAccessTokenOptions<E extends Env> {
@@ -40,13 +36,21 @@ export function requireAccessToken<E extends Env>(
         const secret = typeof options.secret === "function" ? options.secret(c) : options.secret;
         if (!secret) {
             console.error("AUTH_TOKEN_SECRET is not set");
-            return errorJson(500, "internal", "internal server error");
+            return registeredErrorJson(Errors.unexpected(), {
+                status: 500,
+                code: "internal",
+                message: "internal server error",
+            });
         }
         const header = c.req.header("Authorization") ?? "";
         const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : null;
         const claims = token === null ? null : await verifyAccessToken(secret, token);
         if (!claims) {
-            return errorJson(401, "invalid_token", "missing or invalid access token");
+            return registeredErrorJson(Errors.platformAccountAccessTokenInvalid(), {
+                status: 401,
+                code: "invalid_token",
+                message: "missing or invalid access token",
+            });
         }
         c.set("authClaims", claims);
         const rejection = await options.validateClaims?.(c, claims);
@@ -77,7 +81,11 @@ export async function requireActiveAccount<E extends { Bindings: { FIT_DB: D1Dat
 ): Promise<Response | undefined> {
     const user = await getUserById(c.env.FIT_DB, claims.sub);
     if (user?.status !== "active" || user.token_version !== claims.tv) {
-        return errorJson(401, "invalid_token", "missing or invalid access token");
+        return registeredErrorJson(Errors.platformAccountAccessTokenStale(), {
+            status: 401,
+            code: "invalid_token",
+            message: "missing or invalid access token",
+        });
     }
     c.set("authUser", user);
 }

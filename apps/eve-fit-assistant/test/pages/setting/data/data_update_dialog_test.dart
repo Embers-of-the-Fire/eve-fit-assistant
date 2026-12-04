@@ -1,5 +1,11 @@
-import "dart:async";
+@TestOn("vm")
+library;
 
+import "dart:io";
+
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/error_details.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/pages/setting/data/data_update_dialog.dart";
 import "package:eve_fit_assistant/storage/repo/data_update_service.dart";
 import "package:eve_fit_assistant/storage/repo/data_update_status.dart";
@@ -42,6 +48,11 @@ Future<void> _pumpDialog(WidgetTester tester, DataUpdateStatus status) async {
 }
 
 void main() {
+  setUpAll(() {
+    final directory = Directory.systemTemp.createTempSync("efa_data_update_dialog_log_");
+    GlobalLogger.init(directory.path, enableDebugLog: false);
+  });
+
   group("CheckoutDataUpdateOperationDialog", () {
     testWidgets("unknown/checking shows progress indicator", (tester) async {
       await _pumpDialog(tester, const DataUpdateStatus.unknown());
@@ -70,10 +81,10 @@ void main() {
     testWidgets("failed shows error and retry when canRetry", (tester) async {
       await _pumpDialog(
         tester,
-        const DataUpdateStatus.failed(message: "network error", canRetry: true),
+        DataUpdateStatus.failed(error: Errors.networkUnavailable(), canRetry: true),
       );
 
-      expect(find.textContaining("network error"), findsOneWidget);
+      expect(find.byType(AppErrorDetails), findsOneWidget);
       expect(find.text("重试"), findsOneWidget);
     });
 
@@ -100,7 +111,8 @@ void main() {
       await tester.pump();
 
       // After the exception the controller must transition to failed.
-      expect(find.textContaining("remote exploded"), findsOneWidget);
+      expect(find.textContaining("remote exploded"), findsNothing);
+      expect(find.byType(AppErrorDetails), findsOneWidget);
       expect(find.text("重试"), findsOneWidget);
     });
   });

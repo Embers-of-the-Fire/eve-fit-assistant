@@ -1,0 +1,10 @@
+id: 23005
+tag: app.update.download-storage
+severity: error
+content:
+  en:
+    title: Could not save the update
+    short: The update could not be written to device storage. Free up space and try again.
+  zh:
+    title: 无法保存更新
+    short: 无法将更新写入设备存储。请释放存储空间后重试。

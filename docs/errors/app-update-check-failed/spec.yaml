@@ -1,0 +1,10 @@
+id: 23011
+tag: app.update.check-failed
+severity: error
+content:
+  en:
+    title: Update check failed
+    short: The app release information could not be refreshed. Try checking for updates again.
+  zh:
+    title: 更新检查失败
+    short: 无法刷新应用版本信息。请重新检查更新。

@@ -9,11 +9,42 @@ bindings, bilingual application content, and pages in the central manual registr
 - `id` is the sole identity: a non-zero `uint32`, unique across the registry, and never reused.
 - `tag` is searchable diagnostic metadata only. Tags may collide and may change; consumers
   must not dispatch, localize, or link documentation by tag.
+- Allocate a dedicated ID when the failure's origin or call graph is essentially different, even
+  when the user-facing meaning is identical; such entries may intentionally share one tag.
+- Reuse `common.unexpected` (1000) and `common.network.unavailable` (1001) across components only
+  when they are the actual meaning — an otherwise unregistered unexpected failure, or an actual
+  network-unavailable failure. More specific failures get their own IDs in the appropriate group.
 - The source directory slug names generated symbols. It is not a runtime identity.
 - Unknown IDs remain representable. Clients preserve the payload and use the registered
   `common.unexpected` content as a presentation fallback.
 - Do not register every internal exception. Keep internal domain errors as needed and map
   expected failures to ErrorInfo at FRB, HTTP, storage, or UI boundaries.
+
+## Numeric ID Groups
+
+IDs are allocated centrally, one at a time, from the group that matches the failure's origin.
+Groups help humans identify the domain and backtrace origin of an error; they are documentation
+aids only and never a dispatch mechanism. Never branch on a tag or an ID range, and never treat
+an unlisted ID as reserved — allocate it through the central registry before use.
+
+| Range       | Origin group                                                                      |
+| ----------- | --------------------------------------------------------------------------------- |
+| 1000-1001   | Common shared meanings (`common.unexpected`, `common.network.unavailable`)        |
+| 12001-12999 | Fit import, upload, and sharing app origins (server fit storage uses 32001-32099) |
+| 20001-20999 | Native engine, FRB bridge, and chat                                               |
+| 21001-21999 | Remote catalog, generation navigation, and provisioning                           |
+| 22001-22999 | App storage, data update, checkout, channels, and repository                      |
+| 23001-23999 | App self-update                                                                   |
+| 24001-24999 | Character, report, and miscellaneous auxiliary app boundaries                     |
+| 30001-30099 | Platform auth and account                                                         |
+| 31001-31099 | Platform public posts, comments, and ships                                        |
+| 32001-32099 | Rust fit storage service                                                          |
+| 33001-33099 | Issue redirect and report                                                         |
+| 34001-34099 | Data sync                                                                         |
+| 35001-35099 | Release and download                                                              |
+| 36001-36099 | Email filter                                                                      |
+
+Live occupancy is enumerated by the definitions in `docs/errors/` and the generated bindings.
 
 ## Errno Convention
 
@@ -109,6 +140,23 @@ Services migrating from the legacy `{error: string, message}` response may add `
 `tag`, and `attributes` at the top level. Both Dart and TypeScript decoders accept canonical
 and additive envelopes. The numeric ID wins if a tag differs. Raw server messages remain
 legacy diagnostics and are not the authoritative localized UI copy.
+
+During the additive migration, producers keep the legacy fields and response metadata their
+consumers already use: `error` string codes, `message`, HTTP statuses, retry/cache/CORS headers,
+and successful response shapes stay unchanged. Legacy `details`, fit-validation `issues`,
+`latest_snapshot_hash`, and similar arrays remain as sibling fields; registry attributes stay
+safe declared scalars, so never JSON-encode an array into a string attribute. Validation arrays
+either stay legacy fields or have individual entries additively enriched with numeric error
+payloads. WebSocket failure frames carry the same additive numeric payload as HTTP errors.
+Release/download partial per-channel artifact failures keep the legacy string map and add a
+parallel structured map, and plain-text API failure bodies become additive JSON while successful
+file downloads and redirects stay unchanged.
+
+Unexpected 500 and upstream faults emit `ErrorInfo` for `common.unexpected` (1000): log the real
+exception chain and scrub unsafe internal text from the response. Terminal non-HTTP boundaries
+that can only present text — the email filter's SMTP rejection — use the shared TypeScript
+`formatInlineError` with English content instead of hand-building an errno prefix, and no errno
+wire field is added.
 
 FRB expected errors use `Result<T, NativeError>`. The bridge logs its internal `anyhow` chain,
 then exposes `id`, `tag`, and canonical `attributes_json`; Dart reconstructs `ErrorInfo` without

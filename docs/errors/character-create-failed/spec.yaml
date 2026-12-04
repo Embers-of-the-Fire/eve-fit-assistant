@@ -1,0 +1,10 @@
+id: 24023
+tag: character.create-failed
+severity: error
+content:
+  en:
+    title: Character profile could not be created
+    short: The new character profile could not be stored. Check storage access and available space, then try again.
+  zh:
+    title: 无法创建角色档案
+    short: 无法存储新角色档案。请检查存储访问权限和可用空间，然后重试。

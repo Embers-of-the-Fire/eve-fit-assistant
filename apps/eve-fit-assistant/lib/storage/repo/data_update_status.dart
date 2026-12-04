@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:freezed_annotation/freezed_annotation.dart";
 
 part "data_update_status.freezed.dart";
@@ -24,6 +25,9 @@ sealed class DataUpdateStatus with _$DataUpdateStatus {
   const factory DataUpdateStatus.applied({required String newSnapshotHash}) =
       DataUpdateStatusApplied;
 
-  const factory DataUpdateStatus.failed({required String message, required bool canRetry}) =
-      DataUpdateStatusFailed;
+  const factory DataUpdateStatus.failed({
+    required ErrorInfo error,
+    required bool canRetry,
+    @Default(false) bool requiresAppUpdate,
+  }) = DataUpdateStatusFailed;
 }

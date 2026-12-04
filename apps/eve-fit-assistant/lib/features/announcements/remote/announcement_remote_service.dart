@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:dio/dio.dart";
 import "package:dio_cache_interceptor/dio_cache_interceptor.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/announcements/models/models.dart";
 import "package:eve_fit_assistant/features/announcements/remote/body_cache.dart";
@@ -96,12 +97,30 @@ class AnnouncementRemoteService {
         ),
       );
       final content = response.data;
-      if (content == null) return null;
+      if (content == null) {
+        throw const ErrorInfo(id: 24125, tag: "app.announcement.body-load-failed");
+      }
       await AnnouncementBodyCache.put(bodyHash, content);
       return content;
     } on Object catch (e, st) {
       warning("Failed to fetch announcement body $bodyHash: $e", stackTrace: st);
-      return null;
+      if (e is ErrorInfo) rethrow;
+      if (e is DioException && e.type == DioExceptionType.cancel) return null;
+      if (e is DioException) {
+        final structured = ErrorInfo.tryParse(e.response?.data);
+        if (structured != null) throw structured;
+      }
+      if (e is DioException &&
+          (e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.sendTimeout ||
+              e.type == DioExceptionType.receiveTimeout)) {
+        throw Errors.networkUnavailable();
+      }
+      if (e is DioException && e.type == DioExceptionType.badResponse) {
+        throw const ErrorInfo(id: 24125, tag: "app.announcement.body-load-failed");
+      }
+      throw Errors.unexpected();
     }
   }
 

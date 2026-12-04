@@ -1,0 +1,11 @@
+id: 31001
+tag: platform.public.bad-request
+severity: error
+http_status: 400
+content:
+  en:
+    title: Invalid request
+    short: The request is malformed or failed validation. Check the parameters and try again.
+  zh:
+    title: 请求无效
+    short: 请求格式错误或校验未通过。请检查参数后重试。

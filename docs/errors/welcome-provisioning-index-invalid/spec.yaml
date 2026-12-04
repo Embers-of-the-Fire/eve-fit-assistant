@@ -1,0 +1,10 @@
+id: 21012
+tag: welcome.provisioning.index-invalid
+severity: error
+content:
+  en:
+    title: Unreadable setup data
+    short: The welcome wizard could not decode a resource index. Go back and select another server or channel.
+  zh:
+    title: 安装数据无法读取
+    short: 欢迎向导无法解码资源索引。请返回并选择其他服务器或频道。

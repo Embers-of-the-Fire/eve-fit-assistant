@@ -268,4 +268,11 @@ void main() {
     expect(roundTripped.serverId, request.serverId);
     expect(roundTripped.fit.modules, hasLength(request.fit.modules.length));
   });
+
+  test("the data-not-ready exception carries its registered identity", () {
+    const exception = FitUploadNotReadyException();
+    expect(exception.info.id, fitUploadDataNotReadyErrorId);
+    expect(exception.info.id, 12101);
+    expect(exception.info.tag, fitUploadDataNotReadyTag);
+  });
 }

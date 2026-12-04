@@ -1,0 +1,10 @@
+id: 24122
+tag: app.locale-db.download-integrity
+severity: error
+content:
+  en:
+    title: Language database verification failed
+    short: The downloaded language database did not pass integrity verification. Retry the download; if it keeps failing, update the game data.
+  zh:
+    title: 语言数据库校验失败
+    short: 下载的语言数据库未通过完整性校验。请重试下载；若仍失败，请更新游戏数据。

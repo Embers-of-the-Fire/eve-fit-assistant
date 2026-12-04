@@ -1,0 +1,10 @@
+id: 22015
+tag: app.storage.checkout-resource-index-invalid
+severity: error
+content:
+  en:
+    title: Resource data is unavailable
+    short: The resource index is missing or invalid. Refresh channel data and retry.
+  zh:
+    title: 资源数据不可用
+    short: 资源索引缺失或无效。请刷新频道数据后重试。

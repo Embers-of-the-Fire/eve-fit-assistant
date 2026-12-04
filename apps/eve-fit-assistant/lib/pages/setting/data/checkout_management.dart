@@ -2,10 +2,13 @@ import "dart:async";
 import "dart:math" show min;
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/generation_resources.pb.dart";
 import "package:efa_proto/server_index.pb.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
+import "package:eve_fit_assistant/components/error/error_details.dart";
 import "package:eve_fit_assistant/components/layout.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -16,7 +19,6 @@ import "package:eve_fit_assistant/storage/repo/hash.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
 import "package:eve_fit_assistant/storage/repo/models/snapshot_meta.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
-import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
 import "package:eve_fit_assistant/storage/repo/resource_resolution.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -367,11 +369,14 @@ class _CheckoutManagementPageState extends ConsumerState<CheckoutManagementPage>
           context,
         ).showSnackBar(SnackBar(content: Text(l10n.checkoutActivateSuccess(name: displayName))));
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      warning("Failed to activate checkout: $e", stackTrace: stackTrace);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.checkoutActivateFailed(message: e.toString())),
+            content: Text(
+              formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -422,11 +427,14 @@ class _CheckoutManagementPageState extends ConsumerState<CheckoutManagementPage>
           context,
         ).showSnackBar(SnackBar(content: Text(l10n.checkoutDeleteSuccess(name: displayName))));
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      warning("Failed to delete checkout: $e", stackTrace: stackTrace);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.checkoutDeleteFailed(message: e.toString())),
+            content: Text(
+              formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -495,14 +503,14 @@ class _CheckoutCreateSheetState extends ConsumerState<_CheckoutCreateSheet> {
   ServerIndex? _serverIndex;
   String? _generationHash;
   bool _syncing = false;
-  String? _syncError;
+  ErrorInfo? _syncError;
 
   // Selected server
   String? _selectedServerId;
   String? _selectedSnapshotHash;
   ResourceSnapshotMeta? _selectedSnapshotMeta;
   bool _loadingMeta = false;
-  String? _metaError;
+  ErrorInfo? _metaError;
 
   // Metadata cache: snapshotHash -> ResourceSnapshotMeta?
   final Map<String, ResourceSnapshotMeta?> _metaCache = {};
@@ -552,12 +560,16 @@ class _CheckoutCreateSheetState extends ConsumerState<_CheckoutCreateSheet> {
       final channelService = ref.read(channelServiceProvider);
       final syncResult = await channelService.syncChannelGeneration(widget.activeChannel);
       if (syncResult.isLeft()) {
-        setState(() => _syncError = syncResult.getLeft().toNullable());
+        warning("Checkout setup generation sync failed: ${syncResult.getLeft().toNullable()}");
+        setState(() => _syncError = syncResult.getLeft().toNullable()!.error);
         return;
       }
       final discoverResult = await channelService.discoverChannels();
       if (discoverResult.isLeft()) {
-        setState(() => _syncError = discoverResult.getLeft().toNullable());
+        warning(
+          "Checkout setup channel discovery failed: ${discoverResult.getLeft().toNullable()}",
+        );
+        setState(() => _syncError = discoverResult.getLeft().toNullable()!.error);
         return;
       }
       await _readLocalGenData();
@@ -591,10 +603,11 @@ class _CheckoutCreateSheetState extends ConsumerState<_CheckoutCreateSheet> {
         setState(() => _selectedSnapshotMeta = meta);
       } else {
         final err = result.getLeft().toNullable()!;
-        setState(() => _metaError = err is CatalogNetworkError ? err.message : err.toString());
+        setState(() => _metaError = err.error);
       }
-    } catch (e) {
-      setState(() => _metaError = e.toString());
+    } catch (e, stackTrace) {
+      warning("Checkout snapshot metadata failed: $e", stackTrace: stackTrace);
+      setState(() => _metaError = Errors.unexpected());
     } finally {
       setState(() => _loadingMeta = false);
     }
@@ -681,7 +694,10 @@ class _CheckoutCreateSheetState extends ConsumerState<_CheckoutCreateSheet> {
             color: Colors.red.shade50,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Text(_syncError!, style: TextStyle(color: Colors.red.shade800)),
+          child: Text(
+            formatInlineError(_syncError!, locale: context.locale.languageCode),
+            style: TextStyle(color: Colors.red.shade800),
+          ),
         ),
         const SizedBox(height: 12),
       ],
@@ -792,7 +808,7 @@ class _CheckoutCreateSheetState extends ConsumerState<_CheckoutCreateSheet> {
                             )
                           else if (_metaError != null)
                             Text(
-                              "${l10n.checkoutCreateMetaFailed}: $_metaError",
+                              formatInlineError(_metaError!, locale: context.locale.languageCode),
                               style: TextStyle(color: Colors.red.shade700, fontSize: 12),
                             )
                           else if (_selectedSnapshotMeta != null) ...[
@@ -911,7 +927,8 @@ class _CreateProgressDialogState extends ConsumerState<_CreateProgressDialog> {
   String _status = "";
   double? _progress;
   bool _failed = false;
-  String? _error;
+  bool _retryable = false;
+  ErrorInfo? _error;
   bool _complete = false;
   bool _partial = false;
   CheckoutProvisioner? _provisioner;
@@ -936,6 +953,13 @@ class _CreateProgressDialogState extends ConsumerState<_CreateProgressDialog> {
   /// are skipped (fetched on first access), excluded resources are never
   /// listed, and the index is validated for the current platform.
   void _startProvisioning() {
+    setState(() {
+      _failed = false;
+      _retryable = false;
+      _error = null;
+      _progress = null;
+      _status = context.l10n.checkoutCreateProgressFetchingIndex;
+    });
     final provisioner = CheckoutProvisioner(
       remoteCatalog: ref.read(remoteCatalogServiceProvider),
       assetStore: ref.read(assetStoreProvider),
@@ -968,7 +992,7 @@ class _CreateProgressDialogState extends ConsumerState<_CreateProgressDialog> {
         });
       case ProvisionerFinalizing():
         setState(() => _status = l10n.checkoutCreateProgressFinalizing);
-      case ProvisionerComplete(:final failedBlobs):
+      case ProvisionerComplete(:final failedBlobs, :final warning):
         // The checkout was already created and auto-activated by the registry
         // (setActive: true is default in addCheckout), so it must be loaded
         // into memory even when some blobs failed — otherwise the next app
@@ -981,7 +1005,7 @@ class _CreateProgressDialogState extends ConsumerState<_CreateProgressDialog> {
             _partial = true;
             _progress = 1;
             _status = l10n.checkoutCreateProgressComplete;
-            _error = l10n.checkoutCreateProgressBlobsFailed(count: failedBlobs.length);
+            _error = warning;
           });
           return;
         }
@@ -998,10 +1022,11 @@ class _CreateProgressDialogState extends ConsumerState<_CreateProgressDialog> {
             ).showSnackBar(SnackBar(content: Text(l10n.checkoutCreateSuccess)));
           }
         });
-      case ProvisionerFatal(:final message):
+      case ProvisionerFatal(:final error, :final retryable):
         setState(() {
           _failed = true;
-          _error = message;
+          _retryable = retryable;
+          _error = error;
         });
     }
   }
@@ -1012,7 +1037,9 @@ class _CreateProgressDialogState extends ConsumerState<_CreateProgressDialog> {
 
     return AlertDialog(
       title: Text(
-        _complete
+        _error != null
+            ? resolveErrorContent(_error!, locale: context.locale.languageCode).title
+            : _complete
             ? l10n.checkoutCreateProgressTitleComplete
             : _partial
             ? l10n.checkoutCreateProgressTitlePartial
@@ -1038,13 +1065,14 @@ class _CreateProgressDialogState extends ConsumerState<_CreateProgressDialog> {
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(
-              _error!,
+              resolveErrorContent(_error!, locale: context.locale.languageCode).short,
               style: TextStyle(
                 color: _partial ? Colors.amber.shade900 : Colors.red.shade700,
                 fontSize: 13,
               ),
               textAlign: TextAlign.center,
             ),
+            AppErrorDetails(error: _error!),
           ],
           if (_partial) ...[
             const SizedBox(height: 12),
@@ -1058,6 +1086,17 @@ class _CreateProgressDialogState extends ConsumerState<_CreateProgressDialog> {
       ),
       actions: (_complete || _failed || _partial)
           ? [
+              if (_failed && _retryable)
+                FilledButton(
+                  onPressed: () async {
+                    await _stateSub?.cancel();
+                    _provisioner
+                      ?..cancel()
+                      ..dispose();
+                    if (mounted) _startProvisioning();
+                  },
+                  child: Text(l10n.fitPageRetryAction),
+                ),
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
                 child: Text(

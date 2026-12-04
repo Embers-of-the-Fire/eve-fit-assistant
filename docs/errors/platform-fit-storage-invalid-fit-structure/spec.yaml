@@ -1,0 +1,11 @@
+id: 32002
+tag: platform.fit-storage.bad-request
+severity: error
+http_status: 400
+content:
+  en:
+    title: Invalid fit structure
+    short: The fit contains invalid slots, items, or values. Fix the fit and try again.
+  zh:
+    title: 配装结构无效
+    short: 配装包含无效的槽位、物品或数值。请修正配装后重试。

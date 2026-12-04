@@ -1,26 +1,13 @@
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/generation_pointer.pb.dart";
 import "package:efa_proto/release_index.pb.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/remote_app_release.dart";
 import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
 import "package:eve_fit_assistant/utils/version.dart";
 import "package:fpdart/fpdart.dart";
-
-sealed class ReleaseSyncError implements Exception {
-  const ReleaseSyncError();
-}
-
-class ReleaseSyncNetworkError extends ReleaseSyncError {
-  const ReleaseSyncNetworkError({required this.message});
-
-  final String message;
-}
-
-class ReleaseSyncVersionParseError extends ReleaseSyncError {
-  const ReleaseSyncVersionParseError({required this.message});
-
-  final String message;
-}
 
 /// Outcome of comparing the installed app version against the remote release
 /// index.
@@ -79,7 +66,7 @@ class ReleaseSyncService {
   ///
   /// Fetches the generation's release pointer, resolves the release snapshot
   /// hash, then delegates to [checkFromSnapshotHash].
-  Future<Either<ReleaseSyncError, Option<RemoteAppRelease>>> check({
+  Future<Either<ErrorInfo, Option<RemoteAppRelease>>> check({
     required String generationHash,
   }) async {
     final resolved = await _resolveSnapshotHash(generationHash);
@@ -90,7 +77,7 @@ class ReleaseSyncService {
   }
 
   /// Checks for a newer release given an already-resolved release snapshot hash.
-  Future<Either<ReleaseSyncError, Option<RemoteAppRelease>>> checkFromSnapshotHash({
+  Future<Either<ErrorInfo, Option<RemoteAppRelease>>> checkFromSnapshotHash({
     required String snapshotHash,
   }) async {
     final compared = await _compareWithRemote(snapshotHash: snapshotHash);
@@ -115,7 +102,7 @@ class ReleaseSyncService {
   /// is newer than the remote release". When [ignoreBugfix] is true, a newer
   /// remote release that only changes the bugfix component (patch for 0.x,
   /// minor/patch from 1.0 onward) is reported as up to date.
-  Future<Either<ReleaseSyncError, ReleaseCheckStatus>> checkStatus({
+  Future<Either<ErrorInfo, ReleaseCheckStatus>> checkStatus({
     required String generationHash,
     bool ignoreBugfix = false,
   }) async {
@@ -128,7 +115,7 @@ class ReleaseSyncService {
   }
 
   /// Full status check given an already-resolved release snapshot hash.
-  Future<Either<ReleaseSyncError, ReleaseCheckStatus>> checkStatusFromSnapshotHash({
+  Future<Either<ErrorInfo, ReleaseCheckStatus>> checkStatusFromSnapshotHash({
     required String snapshotHash,
     bool ignoreBugfix = false,
   }) async {
@@ -154,17 +141,21 @@ class ReleaseSyncService {
 
   /// Resolves the release snapshot hash for [generationHash] by fetching its
   /// generation pointer.
-  Future<Either<ReleaseSyncError, String>> _resolveSnapshotHash(String generationHash) async {
+  Future<Either<ErrorInfo, String>> _resolveSnapshotHash(String generationHash) async {
     final pointerResult = await remoteCatalogService.fetchGenerationPointer(generationHash);
     if (pointerResult.isLeft()) {
-      final err = pointerResult.getLeft().toNullable()!;
-      final msg = err is CatalogNetworkError ? err.message : "Failed to fetch generation pointer";
-      return Left(ReleaseSyncNetworkError(message: msg));
+      return Left(_releaseCatalogError(pointerResult.getLeft().toNullable()!));
     }
-    final pointer = GenerationPointer.fromBuffer(pointerResult.getRight().toNullable()!);
+    final GenerationPointer pointer;
+    try {
+      pointer = GenerationPointer.fromBuffer(pointerResult.getRight().toNullable()!);
+    } catch (error, stackTrace) {
+      warning("Invalid release pointer: $error", stackTrace: stackTrace);
+      return const Left(RepoErrors.releaseIndexInvalid);
+    }
     final snapshotHash = pointer.snapshotHash;
     if (snapshotHash.isEmpty) {
-      return const Left(ReleaseSyncNetworkError(message: "Release pointer has no snapshot hash"));
+      return const Left(RepoErrors.releaseIndexInvalid);
     }
     return Right(snapshotHash);
   }
@@ -176,39 +167,37 @@ class ReleaseSyncService {
   /// as `remote.compareTo(installed)`: positive when the remote is newer, zero
   /// when equal, negative when the installed version is newer, and `null` when
   /// the versions cannot be compared. An unparseable installed or remote
-  /// version instead yields a [ReleaseSyncVersionParseError].
+  /// version instead yields a registered release-metadata error.
   Future<
     Either<
-      ReleaseSyncError,
+      ErrorInfo,
       ({ReleaseIndex index, int? cmp, String installedVersion, int? installedBuild})
     >
   >
   _compareWithRemote({required String snapshotHash}) async {
     final indexResult = await remoteCatalogService.fetchReleaseIndex(snapshotHash);
     if (indexResult.isLeft()) {
-      final err = indexResult.getLeft().toNullable()!;
-      final msg = err is CatalogNetworkError ? err.message : "Failed to fetch release index";
-      return Left(ReleaseSyncNetworkError(message: msg));
+      return Left(_releaseCatalogError(indexResult.getLeft().toNullable()!));
     }
-    final index = ReleaseIndex.fromBuffer(indexResult.getRight().toNullable()!);
+    final ReleaseIndex index;
+    try {
+      index = ReleaseIndex.fromBuffer(indexResult.getRight().toNullable()!);
+    } catch (error, stackTrace) {
+      warning("Invalid release index: $error", stackTrace: stackTrace);
+      return const Left(RepoErrors.releaseIndexInvalid);
+    }
 
     final installedVersionRaw = await currentVersionProvider();
     final installedVersion = _stripBuildMetadata(installedVersionRaw);
     final installedBuild = _buildNumberOf(installedVersionRaw);
 
     if (!_isValidVersion(installedVersion)) {
-      return Left(
-        ReleaseSyncVersionParseError(
-          message: "Installed version is not valid semver: $installedVersion",
-        ),
-      );
+      return const Left(RepoErrors.releaseIndexInvalid);
     }
 
     final remoteVersion = _stripBuildMetadata(index.version);
     if (!_isValidVersion(remoteVersion)) {
-      return Left(
-        ReleaseSyncVersionParseError(message: "Remote version is not valid semver: $remoteVersion"),
-      );
+      return const Left(RepoErrors.releaseIndexInvalid);
     }
 
     final cmp = _compareVersions(remoteVersion, installedVersion);
@@ -319,3 +308,5 @@ String _stripVPrefix(String version) {
 }
 
 int? _parseInt(String s) => int.tryParse(s);
+
+ErrorInfo _releaseCatalogError(CatalogError error) => error.error;

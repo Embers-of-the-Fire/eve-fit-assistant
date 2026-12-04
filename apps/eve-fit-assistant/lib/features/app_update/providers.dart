@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_service.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_status.dart";
 import "package:eve_fit_assistant/features/app_update/models/app_version_state.dart";
@@ -37,6 +38,7 @@ class AppUpdateController extends _$AppUpdateController {
   static const Duration _progressNotifyInterval = Duration(milliseconds: 500);
 
   CancelToken? _cancelToken;
+  String? _stagedApkPath;
   DateTime _lastProgressNotification = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
@@ -75,22 +77,20 @@ class AppUpdateController extends _$AppUpdateController {
 
     final artifacts = release.index.android;
     if (!artifacts.hasGeneral()) {
-      state = const AppUpdateStatus.failed(
-        message: "No Android APK available for this release.",
-        canRetry: false,
-      );
+      state = AppUpdateStatus.failed(error: Errors.appUpdateNoAndroidApk(), canRetry: false);
       return;
     }
 
     final artifactResult = await _service.resolveArtifact(artifacts);
     if (artifactResult.isLeft()) {
       final error = artifactResult.getLeft().toNullable()!;
-      state = AppUpdateStatus.failed(message: error.toString(), canRetry: false);
+      state = AppUpdateStatus.failed(error: error, canRetry: false);
       return;
     }
     final artifact = artifactResult.getRight().toNullable()!;
 
     // A new download supersedes any previously staged install.
+    _stagedApkPath = null;
     await _versionState?.clearPendingInstall();
     ref.read(appUpdateSessionProvider.notifier).activate(release);
 
@@ -115,18 +115,20 @@ class AppUpdateController extends _$AppUpdateController {
     _cancelToken = null;
 
     if (downloadResult.isLeft()) {
-      final error = downloadResult.getLeft().toNullable()!;
-      if (error is AppUpdateCancelledError) {
-        state = const AppUpdateStatus.idle();
-        unawaited(notifications.dismiss());
-        return;
+      final failure = downloadResult.getLeft().toNullable()!;
+      switch (failure) {
+        case AppUpdateCancelled():
+          state = const AppUpdateStatus.idle();
+          unawaited(notifications.dismiss());
+        case AppUpdateFailure(:final info):
+          state = AppUpdateStatus.failed(error: info, canRetry: true);
+          unawaited(notifications.showFailed(error: info));
       }
-      state = AppUpdateStatus.failed(message: error.toString(), canRetry: true);
-      unawaited(notifications.showFailed());
       return;
     }
 
     final apkPath = downloadResult.getRight().toNullable()!;
+    _stagedApkPath = apkPath;
     await _versionState?.setPendingInstall(
       PendingInstall(
         releaseId: release.releaseId,
@@ -156,6 +158,7 @@ class AppUpdateController extends _$AppUpdateController {
   /// gate can prompt for installation without re-downloading.
   void markReadyToInstall(String apkPath) {
     if (isBusy) return;
+    _stagedApkPath = apkPath;
     state = AppUpdateStatus.readyToInstall(apkPath: apkPath);
   }
 
@@ -164,21 +167,18 @@ class AppUpdateController extends _$AppUpdateController {
     if (current is! AppUpdateStatusReadyToInstall) return;
 
     final apkPath = current.apkPath;
-    final canInstall = await _service.canInstall();
-    if (!canInstall) {
-      state = const AppUpdateStatus.failed(
-        message: "Install permission is required to update the app.",
-        canRetry: true,
-        permissionRequired: true,
-      );
-      return;
-    }
-
+    _stagedApkPath = apkPath;
     state = const AppUpdateStatus.installing();
     final result = await _service.install(apkPath);
     if (result.isLeft()) {
       final error = result.getLeft().toNullable()!;
-      state = AppUpdateStatus.failed(message: error.toString(), canRetry: true);
+      state = AppUpdateStatus.failed(
+        error: error,
+        canRetry: true,
+        permissionRequired: error.id == ErrorIds.appUpdateInstallPermission,
+        retryOperation: AppUpdateRetry.install,
+      );
+      unawaited(_notifications.showFailed(error: error));
       return;
     }
 
@@ -189,13 +189,25 @@ class AppUpdateController extends _$AppUpdateController {
     final result = await _service.openInstallPermissionSettings();
     if (result.isLeft()) {
       final error = result.getLeft().toNullable()!;
-      state = AppUpdateStatus.failed(message: error.toString(), canRetry: true);
+      state = AppUpdateStatus.failed(
+        error: error,
+        canRetry: true,
+        permissionRequired: true,
+        retryOperation: AppUpdateRetry.install,
+      );
     }
   }
 
   void retry() {
     final current = state;
     if (current is AppUpdateStatusFailed && !current.canRetry) return;
+    if (current is AppUpdateStatusFailed && current.retryOperation == AppUpdateRetry.install) {
+      final apkPath = _stagedApkPath;
+      if (apkPath == null) return;
+      state = AppUpdateStatus.readyToInstall(apkPath: apkPath);
+      unawaited(install());
+      return;
+    }
     unawaited(download());
   }
 

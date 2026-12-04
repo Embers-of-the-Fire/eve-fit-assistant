@@ -2,9 +2,12 @@
 // policy. Kept free of cloudflare:workers imports so tests can exercise the
 // wiring under plain Node.
 
+import { Errors } from "efa-error-ts";
 import type { Env, Schema } from "hono";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+
+import { registeredErrorJson } from "./error-response.ts";
 
 export const MOUNT_PATH = "/platform/internal";
 export const AUTH_MOUNT_PATH = "/platform/auth";
@@ -45,11 +48,15 @@ export function createRootApp<
         try {
             await next();
         } catch (err) {
+            // The real chain stays in the logs; the response is the safe
+            // shared unexpected failure (common.unexpected), and the
+            // wildcard CORS header below still applies to it.
             console.error("Unhandled error", err);
-            c.res = Response.json(
-                { error: "internal", message: "internal server error" },
-                { status: 500 },
-            );
+            c.res = registeredErrorJson(Errors.unexpected(), {
+                status: 500,
+                code: "internal",
+                message: "internal server error",
+            });
         }
         c.res.headers.set("Access-Control-Allow-Origin", "*");
     });

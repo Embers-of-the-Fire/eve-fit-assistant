@@ -1,0 +1,10 @@
+id: 12011
+tag: fit.import.killmail.invalid-url
+severity: error
+content:
+  en:
+    title: Unrecognized killmail link
+    short: The link is not a supported killboard kill URL. Paste a zKillboard kill link or a killmail ID.
+  zh:
+    title: 无法识别的击毁报告链接
+    short: 该链接不是受支持的击毁报告链接。请粘贴 zKillboard 击毁链接或击毁 ID。

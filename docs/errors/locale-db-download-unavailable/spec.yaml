@@ -1,0 +1,10 @@
+id: 24121
+tag: app.locale-db.download-unavailable
+severity: error
+content:
+  en:
+    title: Language database unavailable
+    short: The selected language's database is not included in the current game data. Update the game data and try again.
+  zh:
+    title: 语言数据库不可用
+    short: 当前游戏数据不包含所选语言的数据库。请更新游戏数据后重试。

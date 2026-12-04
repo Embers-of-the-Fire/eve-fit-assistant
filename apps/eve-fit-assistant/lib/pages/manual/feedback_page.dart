@@ -1,10 +1,13 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
+import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
-import "package:eve_fit_assistant/features/report/report_api.dart";
+import "package:eve_fit_assistant/features/report/errors.dart";
 import "package:eve_fit_assistant/features/report/report_schema.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -219,11 +222,12 @@ class _ManualFeedbackPageState extends ConsumerState<ManualFeedbackPage> {
     } on ReportApiException catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      _showErrorDialog(e.message);
-    } on Object catch (e) {
+      _showErrorDialog(e.error);
+    } on Object catch (e, stackTrace) {
+      error("Manual feedback form submission failed", error: e, stackTrace: stackTrace);
       if (!mounted) return;
       setState(() => _submitting = false);
-      _showErrorDialog("An unexpected error occurred: $e");
+      _showErrorDialog(e is ErrorInfo ? e : Errors.unexpected());
     }
   }
 
@@ -279,47 +283,30 @@ class _ManualFeedbackPageState extends ConsumerState<ManualFeedbackPage> {
     );
   }
 
-  void _showErrorDialog(String message) {
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => AppDialog(
-          title: context.l10n.reportErrorServer,
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(context.l10n.reportErrorNetwork),
-                if (message.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(message, style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => ctx.nav.pop(), child: Text(context.l10n.reportDialogClose)),
-          ],
-        ),
-      ),
-    );
-  }
+  void _showErrorDialog(ErrorInfo error) => unawaited(showAppErrorDialog(context, error: error));
 
   Future<void> _openUrl(Uri uri) async {
     try {
       final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!didLaunch && mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+            ),
+          ),
+        );
       }
-    } on Object {
+    } on Object catch (cause, stackTrace) {
+      error("Failed to open manual feedback link", error: cause, stackTrace: stackTrace);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+            ),
+          ),
+        );
       }
     }
   }

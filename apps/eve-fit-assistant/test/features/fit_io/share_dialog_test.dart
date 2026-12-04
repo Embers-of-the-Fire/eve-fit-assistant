@@ -3,6 +3,7 @@ library;
 
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/logger.dart";
@@ -11,7 +12,9 @@ import "package:eve_fit_assistant/features/fit_io/share_dialog.dart";
 import "package:eve_fit_assistant/features/fit_io/share_operation.dart";
 import "package:eve_fit_assistant/features/fit_io/snapshot_upload_api.dart";
 import "package:eve_fit_assistant/features/fit_io/upload_request.dart";
+import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
+import "package:eve_fit_assistant/storage/fs/doc_store.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_ref.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
@@ -178,13 +181,17 @@ void main() {
     expect(find.text("平台已存在相同配置。"), findsOneWidget);
   });
 
-  testWidgets("shows the mapped error inline when the platform rejects the fit", (tester) async {
+  testWidgets("shows the registered inline error when the platform rejects the fit", (
+    tester,
+  ) async {
     await tester.pumpWidget(
       buildDialog(
         _makeFit(),
         uploadFn:
             (ref, {required fitId, required fit, allowLatestSnapshotFallback = false}) async =>
-                throw const FitUploadException(FitUploadErrorCode.forbidden),
+                throw FitUploadException(
+                  Errors.platformAccountPermissionDenied(action: "post:create"),
+                ),
       ),
     );
     await tester.pumpAndSettle();
@@ -192,7 +199,7 @@ void main() {
     await tester.tap(find.text("分享"));
     await tester.pumpAndSettle();
 
-    expect(find.text("当前账号无权向平台发布配置。"), findsOneWidget);
+    expect(find.text("[E30013] 您的账户没有执行此操作所需的权限。"), findsOneWidget);
     expect(launchedUrls, isEmpty);
     // The dialog stays on the ready view so the user can retry.
     expect(find.text("分享"), findsOneWidget);
@@ -207,10 +214,17 @@ void main() {
           calls++;
           if (!allowLatestSnapshotFallback) {
             throw const FitUploadException(
-              FitUploadErrorCode.snapshotIncomplete,
-              "snapshot not registered: Serenity/hash",
-              null,
-              "aa11",
+              ErrorInfo(
+                id: ErrorIds.platformFitStorageSnapshotIncomplete,
+                tag: "platform.fit-storage.snapshot-incomplete",
+                attributes: {
+                  "server_id": "Serenity",
+                  "snapshot_hash": "hash",
+                  "latest_snapshot_hash": "aa11",
+                },
+              ),
+              legacyCode: "snapshot_incomplete",
+              legacyMessage: "snapshot not registered: Serenity/hash",
             );
           }
           return const FitPostSubmitResult(
@@ -251,7 +265,12 @@ void main() {
         _makeFit(),
         uploadFn:
             (ref, {required fitId, required fit, allowLatestSnapshotFallback = false}) async =>
-                throw const FitUploadException(FitUploadErrorCode.snapshotIncomplete),
+                throw const FitUploadException(
+                  ErrorInfo(
+                    id: ErrorIds.platformFitStorageSnapshotIncomplete,
+                    tag: "platform.fit-storage.snapshot-incomplete",
+                  ),
+                ),
       ),
     );
     await tester.pumpAndSettle();
@@ -259,7 +278,87 @@ void main() {
     await tester.tap(find.text("分享"));
     await tester.pumpAndSettle();
 
-    expect(find.text("平台尚未收录当前数据快照，请稍后重试。"), findsOneWidget);
+    expect(find.text("[E32004] 平台暂未提供请求的游戏数据快照。请稍后重试或选择其他快照。"), findsOneWidget);
     expect(find.text("使用服务器快照"), findsNothing);
   });
+
+  testWidgets("a repeated snapshot-incomplete after consent stays an error", (tester) async {
+    await tester.pumpWidget(
+      buildDialog(
+        _makeFit(),
+        uploadFn:
+            (ref, {required fitId, required fit, allowLatestSnapshotFallback = false}) async =>
+                throw const FitUploadException(
+                  ErrorInfo(
+                    id: ErrorIds.platformFitStorageSnapshotIncomplete,
+                    tag: "platform.fit-storage.snapshot-incomplete",
+                    attributes: {"latest_snapshot_hash": "aa11"},
+                  ),
+                ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text("分享"));
+    await tester.pumpAndSettle();
+    // First rejection becomes the consent prompt, not an error.
+    expect(find.text("使用服务器快照"), findsOneWidget);
+    expect(find.textContaining("[E32004]"), findsNothing);
+
+    await tester.tap(find.text("使用服务器快照"));
+    await tester.pumpAndSettle();
+
+    // The repeated rejection (still carrying a candidate) renders as an
+    // inline error instead of re-offering the consent silently.
+    expect(find.textContaining("[E32004]"), findsOneWidget);
+  });
+
+  testWidgets("shows the registered load failure when the fit cannot be read", (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appSettingServiceProvider.overrideWithValue(
+            const AppSetting(
+              locale: Locale.zh,
+              enableDebugLog: false,
+              shipSelectListDisplayVariant: TypeListDisplayVariant.marketGroup,
+              showCheckoutImpactWarnings: true,
+              typeListReturnBehavior: TypeListReturnBehavior.previousPage,
+              developerMode: false,
+            ),
+          ),
+          fitsDocStoreProvider.overrideWithValue(_ThrowingDocStore()),
+        ],
+        child: testApp(const Scaffold(body: FitShareDialog(fitId: "missing-fit"))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 12102's bindings land with the centralized registry generation; the
+    // identity block is stable either way.
+    await tester.tap(find.text("错误详情"));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("ErrorID 12102"), findsOneWidget);
+    expect(find.textContaining("fit.share.load-failed"), findsOneWidget);
+  });
+}
+
+class _ThrowingDocStore implements DocStore {
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<String?> read(String key) async => throw StateError("disk unreadable");
+
+  @override
+  Future<bool> exists(String key) async => false;
+
+  @override
+  Future<void> write(String key, String value) async {}
+
+  @override
+  Future<void> delete(String key) async {}
+
+  @override
+  Future<List<String>> keys() async => [];
 }

@@ -3,10 +3,12 @@ library;
 
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
+import "package:efa_proto/resource_index.pb.dart";
 import "package:eve_fit_assistant/config/engine_availability.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
-import "package:efa_proto/resource_index.pb.dart";
+import "package:eve_fit_assistant/native/api/error.dart" as native_error;
 import "package:eve_fit_assistant/native/api/output.dart" as native_output;
 import "package:eve_fit_assistant/native/api/server.dart" as native_server;
 import "package:eve_fit_assistant/native/api/storage.dart" as native_storage;
@@ -53,6 +55,11 @@ class _StubFitEngine implements native_server.FitEngine {
 }
 
 class _StubRustLibApi extends RustLibApi {
+  /// When set, engine initialization fails with this error instead of
+  /// returning a stub database, mimicking the FRB `Result<_, NativeError>`
+  /// error channel.
+  Exception? engineInitError;
+
   // Members not overridden below (e.g. the chat API, which this suite never
   // touches) fall through to this forwarder so adding new bridge functions
   // does not break the stub.
@@ -62,7 +69,11 @@ class _StubRustLibApi extends RustLibApi {
   @override
   Future<native_server.FitEngineData> crateApiServerFitEngineDataInit({
     required native_server.FitEnginePath path,
-  }) async => _StubFitEngineData();
+  }) async {
+    final error = engineInitError;
+    if (error != null) throw error;
+    return _StubFitEngineData();
+  }
 
   @override
   Future<native_server.FitEngineData> crateApiServerFitEngineDataInitBytes({
@@ -181,19 +192,22 @@ ResourceIndex _testResourceIndex() {
 ResourceBlobProxy _proxy(ResourceIndex ri) => ResourceBlobProxy(AssetStore(), ri);
 
 late String _tempDir;
+late _StubRustLibApi _stubApi;
 
 ProviderContainer _container({required ResourceBlobProxy? proxy}) =>
     ProviderContainer(overrides: [resourceBlobProxyProvider.overrideWith((ref) async => proxy)]);
 
 void main() {
   setUpAll(() {
-    RustLib.initMock(api: _StubRustLibApi());
+    _stubApi = _StubRustLibApi();
+    RustLib.initMock(api: _stubApi);
     NativeEngineAvailability.setAvailable(value: true);
     final logDir = Directory.systemTemp.createTempSync("efa_engine_log_");
     GlobalLogger.init(logDir.path, enableDebugLog: false);
   });
 
   setUp(() {
+    _stubApi.engineInitError = null;
     _tempDir = Directory.systemTemp.createTempSync("efa_engine_test_").path;
     PathProvider.documentsPath = _tempDir;
     PathProvider.appSupportPath = _tempDir;
@@ -260,6 +274,42 @@ void main() {
       final state = container.read(nativeFitEngineServiceProvider);
       expect(state.debugOnlyDisplayState, contains("error"));
       expect(state.errorMessageKey, FitErrorMessageKey.fitCalculationsUnavailable);
+    });
+
+    test("surfaces a registered NativeError as ErrorInfo on init failure", () async {
+      _stubApi.engineInitError = const native_error.NativeError(
+        id: ErrorIds.nativeEngineInitializationFailed,
+        tag: "native.engine.initialization-failed",
+        attributesJson: '{"source":"files"}',
+      );
+      final container = _container(proxy: _proxy(_testResourceIndex()));
+      addTearDown(container.dispose);
+
+      await container.read(resourceBlobProxyProvider.future);
+      await container.read(nativeFitEngineServiceProvider.notifier).retry();
+
+      final state = container.read(nativeFitEngineServiceProvider);
+      expect(state.debugOnlyDisplayState, contains("error"));
+      expect(state.errorMessageKey, FitErrorMessageKey.fitCalculationsUnavailable);
+      final info = state.errorInfo;
+      expect(info, isNotNull);
+      expect(info!.id, ErrorIds.nativeEngineInitializationFailed);
+      expect(info.tag, "native.engine.initialization-failed");
+      expect(info.attributes, {"source": "files"});
+    });
+
+    test("keeps errorInfo null for unregistered init failures", () async {
+      _stubApi.engineInitError = Exception("blob store exploded");
+      final container = _container(proxy: _proxy(_testResourceIndex()));
+      addTearDown(container.dispose);
+
+      await container.read(resourceBlobProxyProvider.future);
+      await container.read(nativeFitEngineServiceProvider.notifier).retry();
+
+      final state = container.read(nativeFitEngineServiceProvider);
+      expect(state.debugOnlyDisplayState, contains("error"));
+      expect(state.errorMessageKey, FitErrorMessageKey.fitCalculationsUnavailable);
+      expect(state.errorInfo, isNull);
     });
 
     test("retry is no-op when no proxy is available", () async {

@@ -1,0 +1,11 @@
+id: 30003
+tag: platform.account.bad-request
+severity: error
+http_status: 400
+content:
+  en:
+    title: Invalid request
+    short: The request was malformed or failed validation. Check the request fields and try again.
+  zh:
+    title: 请求无效
+    short: 请求格式错误或校验未通过。请检查请求字段后重试。

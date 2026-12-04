@@ -25,12 +25,17 @@ enum FitTextImportErrorCode {
   unavailableData,
 }
 
+/// Expected fit-text import failure.
+///
+/// [code] stays the control-flow identity for callers and tests; [info] is
+/// the registered presentation payload and is always present, so UI surfaces
+/// never fall back to unregistered copy for expected failures.
 class FitTextImportException implements Exception {
-  const FitTextImportException(this.code, {this.detail, this.info});
+  const FitTextImportException(this.code, {required this.info, this.detail});
 
   final FitTextImportErrorCode code;
+  final ErrorInfo info;
   final String? detail;
-  final ErrorInfo? info;
 
   @override
   String toString() => "FitTextImportException($code, detail: $detail)";
@@ -49,7 +54,10 @@ class FitTextImporter {
   Future<FitStorage> parse(String input) async {
     final text = input.trim();
     if (text.isEmpty) {
-      throw const FitTextImportException(FitTextImportErrorCode.emptyInput);
+      throw FitTextImportException(
+        FitTextImportErrorCode.emptyInput,
+        info: Errors.fitImportEmptyInput(),
+      );
     }
 
     if (looksLikeEfaFitTextPayload(text)) {
@@ -57,7 +65,10 @@ class FitTextImporter {
     }
 
     if (text.startsWith("fitting:")) {
-      throw const FitTextImportException(FitTextImportErrorCode.unsupportedFittingLink);
+      throw FitTextImportException(
+        FitTextImportErrorCode.unsupportedFittingLink,
+        info: Errors.fitImportFittingLinkUnsupported(),
+      );
     }
 
     if (text.startsWith("[") && text.contains("]")) {
@@ -75,19 +86,35 @@ class FitTextImporter {
     try {
       payload = decodeEfaFitTextPayload(text);
     } on EfaFitFormatException catch (error) {
+      // The shared codec stays UI-independent; its codes map to registry IDs
+      // here at the consumer boundary.
       if (error.code == EfaFitFormatErrorCode.unsupportedVersion) {
-        throw const FitTextImportException(FitTextImportErrorCode.unsupportedNativeVersion);
+        throw FitTextImportException(
+          FitTextImportErrorCode.unsupportedNativeVersion,
+          info: Errors.fitImportEfaVersionUnsupported(),
+        );
       }
-      throw const FitTextImportException(FitTextImportErrorCode.invalidNativePayload);
+      throw FitTextImportException(
+        FitTextImportErrorCode.invalidNativePayload,
+        info: Errors.fitImportEfaPayloadInvalid(),
+      );
     }
 
     try {
       return decodeNativeFitPayload(payload.json).fit;
     } on FitPersistenceException catch (error) {
       if (error.code == FitPersistenceErrorCode.unsupportedVersion) {
-        throw const FitTextImportException(FitTextImportErrorCode.unsupportedNativeVersion);
+        throw FitTextImportException(
+          FitTextImportErrorCode.unsupportedNativeVersion,
+          info: Errors.fitImportEfaVersionUnsupported(version: error.version),
+          detail: error.message,
+        );
       }
-      throw const FitTextImportException(FitTextImportErrorCode.invalidNativePayload);
+      throw FitTextImportException(
+        FitTextImportErrorCode.invalidNativePayload,
+        info: Errors.fitImportEfaPayloadInvalid(),
+        detail: error.message,
+      );
     }
   }
 
@@ -109,16 +136,22 @@ class FitTextImporter {
         EftFormatErrorCode.unavailableShip => FitTextImportException(
           FitTextImportErrorCode.unavailableShip,
           detail: error.detail,
+          info: Errors.fitImportShipUnavailable(shipName: error.detail ?? "?"),
         ),
-        EftFormatErrorCode.invalid => const FitTextImportException(
+        EftFormatErrorCode.invalid => FitTextImportException(
           FitTextImportErrorCode.invalidEft,
+          info: Errors.fitImportEftInvalid(),
         ),
       };
     }
 
     final ship = collection?.getShip(parsed.shipTypeId);
     if (ship == null) {
-      throw FitTextImportException(FitTextImportErrorCode.unavailableShip, detail: parsed.name);
+      throw FitTextImportException(
+        FitTextImportErrorCode.unavailableShip,
+        detail: parsed.name,
+        info: Errors.fitImportShipUnavailable(shipName: parsed.name),
+      );
     }
 
     var fit = FitStorage.empty(
@@ -193,7 +226,10 @@ class FitTextImporter {
   FitStorage _setModuleAt(FitStorage fit, EftRack rack, int index, FitModuleItem module) {
     IList<Option<FitModuleItem>> updateList(IList<Option<FitModuleItem>> slots) {
       if (index < 0 || index >= slots.length) {
-        throw const FitTextImportException(FitTextImportErrorCode.invalidEft);
+        throw FitTextImportException(
+          FitTextImportErrorCode.invalidEft,
+          info: Errors.fitImportEftInvalid(),
+        );
       }
       return slots.replace(index, some(module));
     }
@@ -270,7 +306,10 @@ class _EftTypeResolver implements EftTypeResolver {
   bool isDrone(int typeId) {
     final type = collection?.getType(typeId);
     if (type == null) {
-      throw const FitTextImportException(FitTextImportErrorCode.unavailableData);
+      throw FitTextImportException(
+        FitTextImportErrorCode.unavailableData,
+        info: Errors.fitImportDataUnavailable(),
+      );
     }
     return type.hasMarketGroupId() && type.marketGroupId == EveConstMarketGroupId.drone;
   }
@@ -279,7 +318,10 @@ class _EftTypeResolver implements EftTypeResolver {
   bool isFighter(int typeId) {
     final type = collection?.getType(typeId);
     if (type == null) {
-      throw const FitTextImportException(FitTextImportErrorCode.unavailableData);
+      throw FitTextImportException(
+        FitTextImportErrorCode.unavailableData,
+        info: Errors.fitImportDataUnavailable(),
+      );
     }
     return EveConstGroupId.fighter.contains(type.groupId);
   }
@@ -287,7 +329,10 @@ class _EftTypeResolver implements EftTypeResolver {
   Slots get _slots {
     final slots = collection?.slots;
     if (slots == null) {
-      throw const FitTextImportException(FitTextImportErrorCode.unavailableData);
+      throw FitTextImportException(
+        FitTextImportErrorCode.unavailableData,
+        info: Errors.fitImportDataUnavailable(),
+      );
     }
     return slots;
   }

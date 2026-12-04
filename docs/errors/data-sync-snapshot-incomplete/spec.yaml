@@ -1,0 +1,31 @@
+id: 34013
+tag: data-sync.snapshot.incomplete
+severity: error
+attributes:
+  server_id:
+    type: string
+    description:
+      en: The server whose snapshot failed the completeness check.
+      zh: 其快照未通过完整性检查的服务器。
+  snapshot_hash:
+    type: string
+    description:
+      en: The snapshot hash that failed the completeness check, lowercase hex.
+      zh: 未通过完整性检查的快照哈希（小写十六进制）。
+  expected:
+    type: uint32
+    description:
+      en: The entry count the uploader declared for the snapshot.
+      zh: 上传方为该快照声明的条目数量。
+  registered:
+    type: uint32
+    description:
+      en: The entry count summed over the snapshot's registered segment links.
+      zh: 该快照已注册分段链接求和得到的条目数量。
+content:
+  en:
+    title: Snapshot incomplete
+    short: The snapshot for {server_id} has {registered} linked entries, but the uploader declared {expected}. Upload and link every segment, then complete again.
+  zh:
+    title: 快照不完整
+    short: 服务器 {server_id} 的快照已链接 {registered} 个条目，但上传方声明为 {expected}。请上传并链接全部分段后重新完成。

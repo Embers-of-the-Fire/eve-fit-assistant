@@ -4,12 +4,13 @@ library;
 import "dart:async";
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
+import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
-import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/features/announcements/repository/announcement_repository.dart"
     show appVersionProvider;
 import "package:eve_fit_assistant/features/app_update/app_update_gate.dart";
@@ -25,10 +26,10 @@ import "package:eve_fit_assistant/storage/fs/file_doc_store.dart";
 import "package:eve_fit_assistant/storage/repo/models/remote_app_release.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart" show availableAppReleaseProvider;
 import "package:eve_fit_assistant/storage/setting/setting.dart";
+import "package:fixnum/fixnum.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:fixnum/fixnum.dart";
 import "package:fpdart/fpdart.dart";
 import "package:mocktail/mocktail.dart";
 
@@ -41,8 +42,8 @@ class _FakeAppUpdateController extends AppUpdateController {
 
   AppUpdateStatus statusAfterDownload;
 
-  var downloadCalls = 0;
-  var installCalls = 0;
+  int downloadCalls = 0;
+  int installCalls = 0;
 
   @override
   AppUpdateStatus build(RemoteAppRelease release) => const AppUpdateStatus.idle();
@@ -117,7 +118,7 @@ AppSetting _setting({required bool silentUpdate}) => AppSetting(
   typeListReturnBehavior: TypeListReturnBehavior.previousPage,
   developerMode: false,
   silentUpdate: silentUpdate,
-  remoteContent: const RemoteContentSetting(enabled: true, channel: "testing"),
+  remoteContent: const RemoteContentSetting(channel: "testing"),
 );
 
 void main() {
@@ -178,6 +179,30 @@ void main() {
     expect(find.byType(AppReleaseUpdateDialog), findsOneWidget);
     expect(find.byType(ConfirmDialog), findsNothing);
     expect(controller.downloadCalls, 0);
+  });
+
+  testWidgets("failed update dialog resolves registry content and technical details", (
+    tester,
+  ) async {
+    final release = _release();
+    final controller = _FakeAppUpdateController(
+      statusAfterDownload: const AppUpdateStatus.readyToInstall(apkPath: "/tmp/update.apk"),
+    );
+    await tester.pumpWidget(
+      buildGate(setting: _setting(silentUpdate: false), release: release, controller: controller),
+    );
+    await tester.pumpAndSettle();
+    final info = Errors.appUpdateDownloadFailed(statusCode: 404);
+    controller.state = AppUpdateStatus.failed(error: info, canRetry: true);
+    await tester.pumpAndSettle();
+    final content = resolveErrorContent(info, locale: "zh");
+    expect(find.text(content.title), findsOneWidget);
+    expect(find.text(formatInlineError(info, locale: "zh")), findsOneWidget);
+    expect(find.text(info.toString()), findsNothing);
+    await tester.tap(find.text("错误详情"));
+    await tester.pumpAndSettle();
+    expect(find.text("ErrorID 23003 · app.update.download-failed"), findsOneWidget);
+    expect(find.text("status_code=404"), findsOneWidget);
   });
 
   testWidgets("default strategy prompts install when the background download finishes", (
@@ -265,7 +290,10 @@ void main() {
   testWidgets("silent download failure surfaces no dialog", (tester) async {
     final release = _release();
     final controller = _FakeAppUpdateController(
-      statusAfterDownload: const AppUpdateStatus.failed(message: "network down", canRetry: true),
+      statusAfterDownload: AppUpdateStatus.failed(
+        error: Errors.networkUnavailable(),
+        canRetry: true,
+      ),
     );
 
     await tester.pumpWidget(
@@ -282,7 +310,10 @@ void main() {
   testWidgets("retrying a failed download re-prompts install for the same release", (tester) async {
     final release = _release();
     final controller = _FakeAppUpdateController(
-      statusAfterDownload: const AppUpdateStatus.failed(message: "network down", canRetry: true),
+      statusAfterDownload: AppUpdateStatus.failed(
+        error: Errors.networkUnavailable(),
+        canRetry: true,
+      ),
     );
 
     await tester.pumpWidget(
@@ -433,7 +464,7 @@ void main() {
     final service = _MockAppUpdateService();
     when(
       () => service.verifyArtifact(staged.path, "hash"),
-    ).thenAnswer((_) async => const Left(AppUpdateVerifyError(message: "hash mismatch")));
+    ).thenAnswer((_) async => Left(Errors.appUpdateVerificationFailed()));
 
     await tester.pumpWidget(
       buildGate(

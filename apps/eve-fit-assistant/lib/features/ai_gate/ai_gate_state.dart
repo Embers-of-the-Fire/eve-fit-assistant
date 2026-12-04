@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:freezed_annotation/freezed_annotation.dart";
 
 part "ai_gate_state.freezed.dart";
@@ -7,8 +8,8 @@ part "ai_gate_state.freezed.dart";
 /// The hub page (and every AI surface wrapped by `AiFeatureGate`) renders
 /// exactly one of these states; the actual feature content is only reachable
 /// in [AiGateReady].
-/// Why an agent database download failed. The gate maps this reason to a
-/// localized message; the raw error text is only written to the logs.
+/// Download reason metadata retained alongside the registry presentation.
+/// Raw error text is only written to the logs.
 enum AiGateDownloadFailureReason {
   /// The fetch failed at the network layer.
   network,
@@ -36,15 +37,18 @@ sealed class AiGateState with _$AiGateState {
       AiGateDownloading;
 
   /// The agent database download failed and can be retried.
-  const factory AiGateState.downloadFailed({required AiGateDownloadFailureReason reason}) =
-      AiGateDownloadFailed;
+  const factory AiGateState.downloadFailed({
+    required AiGateDownloadFailureReason reason,
+    required ErrorInfo error,
+    @Default(true) bool canRetry,
+  }) = AiGateDownloadFailed;
 
   /// AI is enabled but no checkout exists; the user must set up data first.
   const factory AiGateState.dataRequiredNoCheckout() = AiGateDataRequiredNoCheckout;
 
   /// AI is enabled and a checkout exists, but its data predates the agent
   /// database resource; a data update is required.
-  const factory AiGateState.dataRequiredUpdate() = AiGateDataRequiredUpdate;
+  const factory AiGateState.dataRequiredUpdate({ErrorInfo? error}) = AiGateDataRequiredUpdate;
 
   /// AI is enabled and the checkout carries the agent database resource, but
   /// the blob is not downloaded yet.

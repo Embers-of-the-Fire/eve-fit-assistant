@@ -1,3 +1,5 @@
+import { ErrorInfo, Errors } from "efa-error-ts";
+import { AccountApiError, PlatformAuthRequiredError } from "efa-platform-client-ts";
 import type {
     CommentsPage,
     PlatformStats,
@@ -15,10 +17,51 @@ import type {
 // production API origin (see astro.config.mjs).
 const API_ORIGIN = __PLATFORM_API_ORIGIN__;
 
+/** Preserve registry identity from public and typed account boundaries. */
+export function platformErrorInfo(error: unknown): ErrorInfo {
+    if (error instanceof ErrorInfo) return error;
+    if (error instanceof AccountApiError) {
+        return (
+            error.errorInfo ??
+            (error.transportFailure ? Errors.networkUnavailable() : Errors.unexpected())
+        );
+    }
+    if (error instanceof PlatformAuthRequiredError)
+        return Errors.platformAccountAccessTokenInvalid();
+    return Errors.unexpected();
+}
+
+/** Runs one request. Session refresh/retry remains owned by PlatformSession. */
+export async function platformRequest(request: () => Promise<Response>): Promise<Response> {
+    let response: Response;
+    try {
+        response = await request();
+    } catch (error) {
+        if (error instanceof TypeError) throw Errors.networkUnavailable();
+        throw platformErrorInfo(error);
+    }
+    if (!response.ok) {
+        let payload: unknown;
+        try {
+            payload = await response.json();
+        } catch {
+            throw Errors.unexpected();
+        }
+        throw ErrorInfo.tryParse(payload) ?? Errors.unexpected();
+    }
+    return response;
+}
+
+export async function platformJson<T>(response: Response): Promise<T> {
+    try {
+        return (await response.json()) as T;
+    } catch {
+        throw Errors.unexpected();
+    }
+}
+
 async function getJson<T>(url: string): Promise<T> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
-    return (await res.json()) as T;
+    return platformJson<T>(await platformRequest(() => fetch(url)));
 }
 
 export function localizedName(names: Record<string, string>, locale = "en"): string {

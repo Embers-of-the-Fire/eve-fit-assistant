@@ -1,0 +1,11 @@
+id: 35001
+tag: release.misconfigured
+severity: error
+http_status: 500
+content:
+  en:
+    title: Download service unavailable
+    short: The download service is not configured correctly. Try again later or contact the site operator.
+  zh:
+    title: 下载服务不可用
+    short: 下载服务配置不正确。请稍后重试或联系站点运维人员。

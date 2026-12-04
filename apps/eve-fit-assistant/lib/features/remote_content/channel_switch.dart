@@ -1,3 +1,4 @@
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/riverpod.dart";
@@ -20,11 +21,11 @@ part "channel_switch.g.dart";
 /// first re-check of an invalidated consumer already resolves against the new
 /// channel. The singleton [Ref] stays valid after the caller is disposed.
 ///
-/// Returns an error message when discovery or sync fails; in that case the
+/// Returns a registered error when discovery or sync fails; in that case the
 /// switch aborts before re-binding, so checkouts stay on their original
 /// channel (whose local head metadata is still present) and update checks
 /// keep resolving against the previous channel state.
-typedef ChannelSwitchAction = Future<String?> Function(String channel);
+typedef ChannelSwitchAction = Future<RepoFailure?> Function(String channel);
 
 @riverpodSingleton
 ChannelSwitchAction channelSwitchAction(Ref ref) => (channel) async {

@@ -1,5 +1,7 @@
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
@@ -179,29 +181,17 @@ class PlatformLoadMoreFooter extends StatelessWidget {
 
 /// Full-page error state with a retry action.
 class PlatformErrorView extends StatelessWidget {
-  const PlatformErrorView({required this.onRetry, super.key});
+  const PlatformErrorView({required this.error, required this.onRetry, super.key});
 
+  final ErrorInfo error;
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline, size: 56, color: context.theme.colorScheme.error),
-          const SizedBox(height: 12),
-          Text(
-            context.l10n.platformFeedLoadError,
-            style: context.theme.textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(onPressed: onRetry, child: Text(context.l10n.announcementBodyLoadRetry)),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => AppErrorView(
+    error: error,
+    actions: [
+      OutlinedButton(onPressed: onRetry, child: Text(context.l10n.announcementBodyLoadRetry)),
+    ],
   );
 }
 
@@ -242,8 +232,8 @@ class PlatformWindowChips extends StatelessWidget {
 }
 
 /// Shows a snackbar when a load-more request fails.
-void showPlatformLoadMoreError(BuildContext context) {
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(context.l10n.platformFeedLoadError)));
+void showPlatformLoadMoreError(BuildContext context, ErrorInfo error) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(formatInlineError(error, locale: context.locale.languageCode))),
+  );
 }

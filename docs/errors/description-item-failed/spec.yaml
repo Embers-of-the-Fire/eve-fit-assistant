@@ -1,0 +1,10 @@
+id: 24007
+tag: app.description.item-failed
+severity: error
+content:
+  en:
+    title: Referenced item could not be opened
+    short: The item linked from this description could not be opened. Check the installed game data and try again.
+  zh:
+    title: 无法打开引用的物品
+    short: 无法打开此描述中链接的物品。请检查已安装的游戏数据后重试。

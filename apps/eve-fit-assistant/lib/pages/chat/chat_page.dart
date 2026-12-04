@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate.dart";
@@ -10,6 +11,7 @@ import "package:eve_fit_assistant/features/ai_gate/ai_gate_state.dart";
 import "package:eve_fit_assistant/features/chat/api_key_store.dart";
 import "package:eve_fit_assistant/features/chat/chat_controller.dart";
 import "package:eve_fit_assistant/features/chat/chat_feedback_export.dart";
+import "package:eve_fit_assistant/features/chat/errors.dart";
 import "package:eve_fit_assistant/features/chat/model_list.dart";
 import "package:eve_fit_assistant/features/deeplink/deeplink.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -178,7 +180,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         children: [
           Expanded(
             child: Text(
-              context.l10n.chatSendFailed(error: chatState.error!),
+              formatInlineError(chatState.error!, locale: context.locale.languageCode),
               style: context.theme.textTheme.bodySmall?.copyWith(
                 color: context.theme.colorScheme.onErrorContainer,
               ),
@@ -577,15 +579,13 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
 
   Future<void> _fetch() async {
     setState(() => _fetching = true);
-    final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    final locale = context.locale.languageCode;
     try {
       await refreshAvailableModels(ref);
-    } on ChatApiKeyMissingException {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.aiChatApiKeyNotConfigured)));
     } on Object catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.aiChatFetchModelsFailed(error: e.toString()))),
+        SnackBar(content: Text(formatInlineError(chatErrorInfo(e), locale: locale))),
       );
     } finally {
       if (mounted) {

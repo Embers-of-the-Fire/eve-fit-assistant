@@ -1,0 +1,10 @@
+id: 22017
+tag: app.storage.repository-initialization-failed
+severity: error
+content:
+  en:
+    title: Data repository could not start
+    short: The local data repository could not be initialized. Check available storage and retry.
+  zh:
+    title: 数据仓库无法启动
+    short: 无法初始化本地数据仓库。请检查可用存储空间后重试。

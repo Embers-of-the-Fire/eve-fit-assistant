@@ -1,0 +1,10 @@
+id: 22016
+tag: app.storage.repository-registry-corrupt
+severity: error
+content:
+  en:
+    title: Data repository needs attention
+    short: The local checkout registry could not be read. Restore the data or contact support.
+  zh:
+    title: 数据仓库需要处理
+    short: 无法读取本地检出注册表。请恢复数据或联系支持人员。

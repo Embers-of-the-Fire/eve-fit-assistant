@@ -1,0 +1,10 @@
+id: 12003
+tag: fit.import.empty-input
+severity: error
+content:
+  en:
+    title: Nothing to import
+    short: Paste fit text before importing.
+  zh:
+    title: 没有可导入的内容
+    short: 请先粘贴配装文本再导入。

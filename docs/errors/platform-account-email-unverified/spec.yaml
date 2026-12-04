@@ -1,0 +1,11 @@
+id: 30006
+tag: platform.account.email-unverified
+severity: error
+http_status: 403
+content:
+  en:
+    title: Email not verified
+    short: Verify your email address before signing in. A fresh verification code is sent automatically when possible.
+  zh:
+    title: 邮箱未验证
+    short: 请先验证邮箱地址再登录。条件允许时系统会自动发送新的验证码。

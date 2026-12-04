@@ -6,7 +6,16 @@ import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/killmail_import/killboard_server.dart";
 import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
 
-enum KillboardFetchErrorCode { notFound, blocked, fetchFailed, invalidResponse }
+enum KillboardFetchErrorCode {
+  notFound,
+  blocked,
+  fetchFailed,
+
+  /// The killboard could not be reached at all (no HTTP response); mapped to
+  /// the shared `common.network.unavailable` (1001) by the importer.
+  networkUnavailable,
+  invalidResponse,
+}
 
 class KillboardFetchException implements Exception {
   const KillboardFetchException(this.code, {this.detail});
@@ -60,6 +69,10 @@ class KillboardClient {
     } on DioException catch (error) {
       final status = error.response?.statusCode;
       warning("Killmail fetch failed for $uri (HTTP $status): $error");
+      if (error.response == null) {
+        // No HTTP response at all: the killboard could not be reached.
+        throw const KillboardFetchException(KillboardFetchErrorCode.networkUnavailable);
+      }
       if (status == 404) {
         throw KillboardFetchException(KillboardFetchErrorCode.notFound, detail: "$killmailId");
       }

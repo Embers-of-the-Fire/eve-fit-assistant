@@ -10,6 +10,7 @@
         "test": "vitest run"
     },
     "dependencies": {
+        "efa-error-ts": "workspace:*",
         "hono": "^4.13.1",
         "zod": "^4.4.3"
     },

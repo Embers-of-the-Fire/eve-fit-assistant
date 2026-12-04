@@ -3,7 +3,7 @@ import type { ErrorInfo } from "efa-error-ts";
 import { AccountApiError } from "efa-platform-client-ts";
 import { getSession } from "../../lib/auth.svelte";
 import {
-    accountErrorMessage,
+    accountErrorInfo,
     isValidAccountEmail,
     isValidAccountPassword,
 } from "../../lib/auth-errors";
@@ -35,7 +35,10 @@ async function submit() {
         await session.login(email.trim(), password);
         window.location.assign("/account");
     } catch (err) {
-        if (err instanceof AccountApiError && err.isEmailUnverified) {
+        if (
+            err instanceof AccountApiError &&
+            (err.errorInfo?.id === 30006 || err.isEmailUnverified)
+        ) {
             // The server re-sent the code; continue on the verification step.
             // The address travels via sessionStorage so it stays out of the
             // URL (browser history, Referer headers, client analytics).
@@ -43,8 +46,8 @@ async function submit() {
             window.location.assign("/account/register?verify=1");
             return;
         }
-        errorInfo = err instanceof AccountApiError ? err.errorInfo : null;
-        error = errorInfo === null ? accountErrorMessage(err) : null;
+        errorInfo = accountErrorInfo(err);
+        error = null;
     } finally {
         busy = false;
     }

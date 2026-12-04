@@ -44,16 +44,18 @@ fn rack_capacity(layout: &pb::SnapshotShipLayout, slot_type: i32) -> Option<u32>
 /// Structural validation of the upload: 400 on failure.
 pub fn validate_structure(request: &pb::FitUploadRequest) -> Result<(), ApiError> {
     if request.fit_name.is_empty() {
-        return Err(ApiError::bad_request("fit_name must not be empty"));
+        return Err(ApiError::invalid_fit_structure(
+            "fit_name must not be empty",
+        ));
     }
     if request.fit_name.chars().count() > MAX_FIT_NAME_CODE_POINTS {
-        return Err(ApiError::bad_request(format!(
+        return Err(ApiError::invalid_fit_structure(format!(
             "fit_name exceeds {MAX_FIT_NAME_CODE_POINTS} code points"
         )));
     }
     if let Some(description) = &request.description {
         if description.chars().count() > MAX_DESCRIPTION_CODE_POINTS {
-            return Err(ApiError::bad_request(format!(
+            return Err(ApiError::invalid_fit_structure(format!(
                 "description exceeds {MAX_DESCRIPTION_CODE_POINTS} code points"
             )));
         }
@@ -70,35 +72,35 @@ pub fn validate_structure(request: &pb::FitUploadRequest) -> Result<(), ApiError
 
     for module in &state.modules {
         let capacity = rack_capacity(layout, module.slot_type)
-            .ok_or_else(|| ApiError::bad_request("invalid module slot_type"))?;
+            .ok_or_else(|| ApiError::invalid_fit_structure("invalid module slot_type"))?;
         if module.index >= capacity {
-            return Err(ApiError::bad_request(format!(
+            return Err(ApiError::invalid_fit_structure(format!(
                 "module slot index {} out of bounds for slot_type {}",
                 module.index, module.slot_type
             )));
         }
         if !occupied_slots.insert((module.slot_type, module.index)) {
-            return Err(ApiError::bad_request(format!(
+            return Err(ApiError::invalid_fit_structure(format!(
                 "duplicate module at slot_type {} index {}",
                 module.slot_type, module.index
             )));
         }
         if !is_valid_state(module.state) {
-            return Err(ApiError::bad_request("invalid module slot state"));
+            return Err(ApiError::invalid_fit_structure("invalid module slot state"));
         }
         match &module.item {
             Some(pb::fit_module::Item::TypeId(_)) => {}
             Some(pb::fit_module::Item::DynamicId(dynamic_id)) => {
                 if !dynamic_ids.contains(dynamic_id) {
-                    return Err(ApiError::bad_request(format!(
+                    return Err(ApiError::invalid_fit_structure(format!(
                         "dangling dynamic_id reference: {dynamic_id}"
                     )));
                 }
             }
-            None => return Err(ApiError::bad_request("module without an item")),
+            None => return Err(ApiError::invalid_fit_structure("module without an item")),
         }
         if module.slot_type == pb::SlotType::Subsystem as i32 && module.subsystem_type.is_none() {
-            return Err(ApiError::bad_request(
+            return Err(ApiError::invalid_fit_structure(
                 "SUBSYSTEM slot without subsystem_type",
             ));
         }
@@ -106,7 +108,9 @@ pub fn validate_structure(request: &pb::FitUploadRequest) -> Result<(), ApiError
 
     for mode in &state.available_tactical_modes {
         if !pb::tactical_mode::TacticalModeVariant::is_valid(mode.variant) {
-            return Err(ApiError::bad_request("invalid tactical mode variant"));
+            return Err(ApiError::invalid_fit_structure(
+                "invalid tactical mode variant",
+            ));
         }
     }
     if let Some(selected) = state.tactical_mode_type_id {
@@ -115,7 +119,7 @@ pub fn validate_structure(request: &pb::FitUploadRequest) -> Result<(), ApiError
             .iter()
             .any(|mode| mode.type_id == selected)
         {
-            return Err(ApiError::bad_request(
+            return Err(ApiError::invalid_fit_structure(
                 "tactical_mode_type_id not in available_tactical_modes",
             ));
         }
@@ -125,23 +129,23 @@ pub fn validate_structure(request: &pb::FitUploadRequest) -> Result<(), ApiError
     // lists that would overflow it.
     let max_groups = u8::MAX as usize + 1;
     if state.drones.len() > max_groups {
-        return Err(ApiError::bad_request(format!(
+        return Err(ApiError::invalid_fit_structure(format!(
             "drone group count {} exceeds {max_groups}",
             state.drones.len()
         )));
     }
     if state.fighters.len() > max_groups {
-        return Err(ApiError::bad_request(format!(
+        return Err(ApiError::invalid_fit_structure(format!(
             "fighter group count {} exceeds {max_groups}",
             state.fighters.len()
         )));
     }
     for drone in &state.drones {
         if !is_valid_state(drone.state) {
-            return Err(ApiError::bad_request("invalid drone slot state"));
+            return Err(ApiError::invalid_fit_structure("invalid drone slot state"));
         }
         if drone.quantity > MAX_GROUP_QUANTITY {
-            return Err(ApiError::bad_request(format!(
+            return Err(ApiError::invalid_fit_structure(format!(
                 "drone quantity {} exceeds {MAX_GROUP_QUANTITY}",
                 drone.quantity
             )));
@@ -149,39 +153,45 @@ pub fn validate_structure(request: &pb::FitUploadRequest) -> Result<(), ApiError
     }
     for fighter in &state.fighters {
         if !pb::snapshot_fighter::SquadronGroup::is_valid(fighter.group) {
-            return Err(ApiError::bad_request("invalid fighter squadron group"));
+            return Err(ApiError::invalid_fit_structure(
+                "invalid fighter squadron group",
+            ));
         }
         if fighter.quantity > MAX_GROUP_QUANTITY {
-            return Err(ApiError::bad_request(format!(
+            return Err(ApiError::invalid_fit_structure(format!(
                 "fighter quantity {} exceeds {MAX_GROUP_QUANTITY}",
                 fighter.quantity
             )));
         }
         for ability in &fighter.abilities {
             if !pb::snapshot_fighter::Ability::is_valid(*ability) {
-                return Err(ApiError::bad_request("invalid fighter ability"));
+                return Err(ApiError::invalid_fit_structure("invalid fighter ability"));
             }
         }
     }
     for implant in &state.implants {
         if !(1..=10).contains(&implant.slot_index) {
-            return Err(ApiError::bad_request(format!(
+            return Err(ApiError::invalid_fit_structure(format!(
                 "implant slot_index {} not in 1..=10",
                 implant.slot_index
             )));
         }
         if !is_valid_state(implant.state) {
-            return Err(ApiError::bad_request("invalid implant slot state"));
+            return Err(ApiError::invalid_fit_structure(
+                "invalid implant slot state",
+            ));
         }
     }
     for booster in &state.boosters {
         if !is_valid_state(booster.state) {
-            return Err(ApiError::bad_request("invalid booster slot state"));
+            return Err(ApiError::invalid_fit_structure(
+                "invalid booster slot state",
+            ));
         }
     }
     for skill in &state.skills {
         if skill.level > 5 {
-            return Err(ApiError::bad_request(format!(
+            return Err(ApiError::invalid_fit_structure(format!(
                 "skill level {} exceeds 5",
                 skill.level
             )));

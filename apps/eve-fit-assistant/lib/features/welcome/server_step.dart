@@ -1,6 +1,8 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/wizard/wizard.dart";
+import "package:eve_fit_assistant/features/welcome/navigation_error.dart";
 import "package:eve_fit_assistant/storage/repo/generation_nav.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart" show localeProvider;
@@ -128,12 +130,13 @@ class _ServerStepPageState extends ConsumerState<ServerStepPage> {
         WizardAction(label: context.l10n.welcomeBackButton, onPressed: widget.onBack),
         WizardAction(label: context.l10n.welcomeSkipButton, onPressed: widget.onSkip),
       ],
-      content: WizardAsyncContent(
-        value: selectionData,
-        onRetry: () => ref.invalidate(serverSelectionDataProvider(widget.channelName)),
-        errorMessage: context.l10n.welcomeServerError,
-        retryLabel: context.l10n.fitPageRetryAction,
-        builder: (data) => _buildList(context, data, locale, totalSize, onDemandSize),
+      content: selectionData.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (failure, _) => WelcomeNavigationError(
+          failure: failure,
+          onRetry: () => ref.invalidate(serverSelectionDataProvider(widget.channelName)),
+        ),
+        data: (data) => _buildList(context, data, locale, totalSize, onDemandSize),
       ),
     );
   }
@@ -221,6 +224,16 @@ class _ServerStepPageState extends ConsumerState<ServerStepPage> {
 
     return WizardOptionList(
       children: [
+        for (final failure in data.failuresForServer.values)
+          Text(
+            formatInlineError(failure.error, locale: locale),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (data.failuresForServer.values.any((failure) => failure.retryable))
+          TextButton(
+            onPressed: () => ref.invalidate(serverSelectionDataProvider(widget.channelName)),
+            child: Text(context.l10n.fitPageRetryAction),
+          ),
         for (final server in servers)
           WizardOptionTile(
             title: server.displayName(locale),

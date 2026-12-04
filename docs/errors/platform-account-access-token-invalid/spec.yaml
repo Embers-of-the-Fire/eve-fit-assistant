@@ -1,0 +1,11 @@
+id: 30010
+tag: platform.account.invalid-token
+severity: error
+http_status: 401
+content:
+  en:
+    title: Sign-in required
+    short: The access token is missing, invalid, or expired. Sign in again to continue.
+  zh:
+    title: 需要登录
+    short: 访问令牌缺失、无效或已过期。请重新登录以继续使用。

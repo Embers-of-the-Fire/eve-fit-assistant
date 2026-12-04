@@ -5,6 +5,10 @@ user-documented failures.
 
 - Resolve content by ErrorID, never by a server message or tag. Tags belong in the
   technical-details area, not in the primary user message.
+- Allocate IDs centrally by origin: a failure with an essentially different origin or call graph
+  gets its own ID even when the user-facing meaning matches, and 1000/1001 are reused only for
+  actual unexpected or network-unavailable failures. Numeric ID groups are origin aids, never
+  dispatch mechanisms.
 - Errno is uppercase `E` plus the unpadded decimal ErrorID, such as `E1000` or `E12002`. Obtain
   it from `formatErrno` (Dart/TypeScript) or `format_errno` (Rust); never hand-format or pad it.
 - Say what happened and what the user can do next. Use the registry's bilingual title and

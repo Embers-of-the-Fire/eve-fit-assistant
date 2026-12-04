@@ -1,0 +1,10 @@
+id: 23001
+tag: app.update.no-artifact
+severity: error
+content:
+  en:
+    title: No update download available
+    short: No compatible app update download is available for this device.
+  zh:
+    title: 没有可用的更新下载
+    short: 此设备没有兼容的应用更新下载。

@@ -1,0 +1,10 @@
+id: 12101
+tag: fit.upload.data-not-ready
+severity: error
+content:
+  en:
+    title: Data not ready
+    short: The game data snapshot is not ready yet. Wait for the data update to finish and try again.
+  zh:
+    title: 数据尚未就绪
+    short: 游戏数据快照尚未就绪。请等待数据更新完成后重试。

@@ -1,0 +1,21 @@
+id: 34011
+tag: data-sync.register.duplicate-links
+severity: error
+attributes:
+  server_id:
+    type: string
+    description:
+      en: The server whose snapshot the register frame targets.
+      zh: 注册帧目标快照所属的服务器。
+  snapshot_hash:
+    type: string
+    description:
+      en: The snapshot hash the register frame targets, lowercase hex.
+      zh: 注册帧目标快照的哈希（小写十六进制）。
+content:
+  en:
+    title: Duplicate segment links
+    short: A register frame for {server_id} linked the same segment more than once in one family. Deduplicate the frame's links and resend it.
+  zh:
+    title: 分段链接重复
+    short: 发往 {server_id} 的注册帧在同一数据族中重复链接了同一分段。请去除重复链接后重新发送。

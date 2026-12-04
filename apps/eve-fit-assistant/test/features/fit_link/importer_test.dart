@@ -7,11 +7,10 @@ import "dart:typed_data";
 
 import "package:archive/archive.dart";
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_fit/efa_fit.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
-import "package:efa_proto/fit.pb.dart";
 import "package:efa_proto/fit_request.pb.dart";
-import "package:efa_proto/fit_snapshot.pb.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/account/providers.dart";
 import "package:eve_fit_assistant/features/fit_link/importer.dart";
@@ -213,16 +212,23 @@ void main() {
     expect(fitManager.imported, isEmpty);
   });
 
-  test("malformed payloads throw EfaFitFormatException without touching storage", () async {
-    for (final payload in ["EFA:abc", "EFA2:not_base64!!!", "EFA2:aGVsbG8"]) {
-      await expectLater(
-        importer.import(Uri.parse("efa://fit/raw?payload=$payload")),
-        throwsA(isA<EfaFitFormatException>()),
-        reason: payload,
-      );
-    }
-    expect(fitManager.imported, isEmpty);
-  });
+  test(
+    "malformed payloads throw a registered validation failure without touching storage",
+    () async {
+      for (final payload in ["EFA:abc", "EFA2:not_base64!!!", "EFA2:aGVsbG8"]) {
+        await expectLater(
+          importer.import(Uri.parse("efa://fit/raw?payload=$payload")),
+          throwsA(
+            isA<FitLinkImportException>()
+                .having((e) => e.info.id, "info.id", ErrorIds.fitLinkPayloadInvalid)
+                .having((e) => e.isValidationFailure, "isValidationFailure", isTrue),
+          ),
+          reason: payload,
+        );
+      }
+      expect(fitManager.imported, isEmpty);
+    },
+  );
 
   test("unsupported envelope version throws without touching storage", () async {
     final json = utf8.encode(
@@ -233,7 +239,11 @@ void main() {
 
     await expectLater(
       importer.import(Uri.parse("efa://fit/raw?payload=$payload")),
-      throwsA(isA<EfaFitFormatException>()),
+      throwsA(
+        isA<FitLinkImportException>()
+            .having((e) => e.info.id, "info.id", ErrorIds.fitLinkVersionUnsupported)
+            .having((e) => e.isValidationFailure, "isValidationFailure", isTrue),
+      ),
     );
     expect(fitManager.imported, isEmpty);
   });
@@ -282,25 +292,90 @@ void main() {
       expect(fitManager.imported.first.metadata.name, isEmpty);
     });
 
-    test("an unknown fit hash throws FitLinkNotFoundException", () async {
+    test("an unknown fit hash throws a registered not-found failure", () async {
       overrideSession(_fakeSession(null, null));
 
       await expectLater(
         importer.import(Uri.parse("efa://fit/registered?hash=$_fitHash")),
-        throwsA(isA<FitLinkNotFoundException>()),
+        throwsA(
+          isA<FitLinkImportException>()
+              .having((e) => e.info.id, "info.id", ErrorIds.fitLinkNotFound)
+              .having((e) => e.isValidationFailure, "isValidationFailure", isFalse),
+        ),
       );
       expect(fitManager.imported, isEmpty);
     });
 
-    test("a malformed hash is rejected by the parser before any request", () async {
-      overrideSession(_fakeSession(_makeFitState(), _makeSnapshot()));
+    test("a transport failure while fetching the state keeps the shared network ID", () async {
+      Dio createDio() => Dio(BaseOptions())
+        ..httpClientAdapter = _FakeAdapter(
+          (options) async =>
+              throw DioException(requestOptions: options, type: DioExceptionType.connectionError),
+        );
+      overrideSession(
+        PlatformSession(
+          origin: "https://test.invalid",
+          store: _MemorySessionStore(),
+          dioFactory: createDio,
+        ),
+      );
 
       await expectLater(
-        importer.import(Uri.parse("efa://fit/registered?hash=abc")),
-        throwsA(isA<FitLinkNotFoundException>()),
+        importer.import(Uri.parse("efa://fit/registered?hash=$_fitHash")),
+        throwsA(
+          isA<FitLinkImportException>().having(
+            (e) => e.info.id,
+            "info.id",
+            ErrorIds.networkUnavailable,
+          ),
+        ),
       );
       expect(fitManager.imported, isEmpty);
     });
+
+    test(
+      "malformed fit link queries use the registered validation ID before any request",
+      () async {
+        var sessionRequested = false;
+        container = ProviderContainer.test(
+          overrides: [
+            fitManagerProvider.overrideWith(() => fitManager),
+            platformSessionProvider.overrideWith((ref) async {
+              sessionRequested = true;
+              throw StateError("Invalid links must fail before requesting a session");
+            }),
+          ],
+        );
+        importer = FitLinkImporter(container.read(_refCaptureProvider));
+
+        for (final uri in [
+          Uri.parse("efa://fit/registered?hash=abc"),
+          Uri.parse("https://platform.efa-tech.dev/share/fit/registered?hash=abc"),
+          Uri.parse("efa://fit/registered"),
+          Uri.parse("efa://fit/raw"),
+        ]) {
+          await expectLater(
+            importer.import(uri),
+            throwsA(
+              isA<FitLinkImportException>()
+                  .having((e) => e.info.id, "info.id", ErrorIds.fitLinkInvalid)
+                  .having((e) => e.info.id, "numeric ID", 12019)
+                  .having((e) => e.isValidationFailure, "isValidationFailure", isTrue),
+            ),
+          );
+        }
+        await expectLater(
+          importer.importBootUri(Uri.parse("https://app.efa-tech.dev/fit/registered?hash=abc")),
+          throwsA(
+            isA<FitLinkImportException>()
+                .having((e) => e.info.id, "info.id", ErrorIds.fitLinkInvalid)
+                .having((e) => e.isValidationFailure, "isValidationFailure", isTrue),
+          ),
+        );
+        expect(sessionRequested, isFalse);
+        expect(fitManager.imported, isEmpty);
+      },
+    );
 
     test("importRegistered imports by hash without a link URI", () async {
       overrideSession(_fakeSession(_makeFitState(), _makeSnapshot()));
@@ -316,7 +391,11 @@ void main() {
 
       await expectLater(
         importer.importRegistered("abc"),
-        throwsA(isA<FitLinkNotFoundException>()),
+        throwsA(
+          isA<FitLinkImportException>()
+              .having((e) => e.info.id, "info.id", ErrorIds.fitLinkInvalid)
+              .having((e) => e.isValidationFailure, "isValidationFailure", isTrue),
+        ),
       );
       expect(fitManager.imported, isEmpty);
     });

@@ -1,9 +1,11 @@
 import "dart:async";
 
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/features/schema_guard/migration_gate.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
+import "package:eve_fit_assistant/storage/repo/repo_error.dart";
 import "package:eve_fit_assistant/storage/repo/repo_state.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -61,7 +63,7 @@ class _SchemaGuardState extends ConsumerState<SchemaGuard> {
     return switch (state) {
       RepoStateInitializing() => _buildLoading(),
       RepoStateActive(:final entry) => _buildActive(entry),
-      RepoStateError(:final error) => _buildError(ref, error.message),
+      RepoStateError(:final error) => _buildError(ref, error),
       _ => _buildLoading(),
     };
   }
@@ -84,29 +86,22 @@ class _SchemaGuardState extends ConsumerState<SchemaGuard> {
     return widget.builder(entry);
   }
 
-  Widget _buildError(WidgetRef ref, String message) => _appShell(
+  Widget _buildError(WidgetRef ref, RepoError error) => _appShell(
     Builder(
       builder: (context) => Scaffold(
         body: Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 64, color: Colors.red),
-                const SizedBox(height: 16),
-                Text(
-                  context.l10n.repoInitErrorTitle,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(message, style: Theme.of(context).textTheme.bodySmall),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: () => ref.read(repoStateProvider.notifier).initialize(),
-                  child: Text(context.l10n.fitPageRetryAction),
-                ),
-              ],
+            child: AppErrorView(
+              error: error.error,
+              actions: error.canRetry
+                  ? [
+                      FilledButton(
+                        onPressed: () => ref.read(repoStateProvider.notifier).initialize(),
+                        child: Text(context.l10n.fitPageRetryAction),
+                      ),
+                    ]
+                  : const [],
             ),
           ),
         ),

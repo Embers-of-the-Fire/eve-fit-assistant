@@ -35,24 +35,23 @@ AppSetting _setting({String channel = "stable", String cadence = "weekly"}) => A
   remoteContent: RemoteContentSetting(channel: channel, cadence: cadence),
 );
 
-Widget _wrap(Widget tile, {String channel = "stable", String? switchError, List<String>? calls}) =>
-    ProviderScope(
-      overrides: [
-        appSettingServiceProvider.overrideWith(
-          () => _TestAppSettingService(_setting(channel: channel)),
-        ),
-        channelSwitchActionProvider.overrideWithValue((target) async {
-          calls?.add(target);
-          return switchError;
-        }),
-      ],
-      child: MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale("en"),
-        home: Scaffold(body: tile),
-      ),
-    );
+Widget _wrap(Widget tile, {String channel = "stable", List<String>? calls}) => ProviderScope(
+  overrides: [
+    appSettingServiceProvider.overrideWith(
+      () => _TestAppSettingService(_setting(channel: channel)),
+    ),
+    channelSwitchActionProvider.overrideWithValue((target) async {
+      calls?.add(target);
+      return null;
+    }),
+  ],
+  child: MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: const Locale("en"),
+    home: Scaffold(body: tile),
+  ),
+);
 
 Future<void> _selectDropdownItem<T>(WidgetTester tester, String label) async {
   await tester.tap(find.byType(DropdownButton<T>));

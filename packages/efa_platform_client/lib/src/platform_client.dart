@@ -1,8 +1,9 @@
-import "dart:convert";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/src/dio_options.dart";
+import "package:efa_platform_client/src/error_envelope.dart";
 import "package:efa_proto/fit_request.pb.dart";
 import "package:efa_proto/fit_snapshot.pb.dart";
 
@@ -286,15 +287,32 @@ class ThreadSummary {
   final String lastActivityAt;
 }
 
-/// HTTP failure from the platform API; [code] is the worker's error-envelope
-/// code (`bad_request`, `not_found`, ...) when present.
+/// HTTP failure from the platform API.
+///
+/// [errorInfo] is the primary payload: it is decoded from the response's
+/// canonical (`{error: {id, tag, attributes}}`) or additive (`{error: code,
+/// message, error_id, tag, attributes}`) envelope with unknown IDs and
+/// attributes preserved; a transport failure carries
+/// [ErrorIds.networkUnavailable] (1001) and a malformed/unexpected boundary
+/// response [ErrorIds.unexpected] (1000). [code] and [message] are the
+/// legacy `{error, message}` envelope mapping, kept for temporary
+/// legacy-only responses as diagnostic compatibility data; they are not the
+/// authoritative localized UI copy.
 class PlatformApiException implements Exception {
-  const PlatformApiException(this.statusCode, [this.code, this.message]);
+  const PlatformApiException(this.statusCode, [this.code, this.message, this.errorInfo]);
 
   final int? statusCode;
   final String? code;
   final String? message;
 
+  /// Typed registry payload decoded from the response envelope; see the
+  /// class doc for the transport/malformed boundary mapping.
+  final ErrorInfo? errorInfo;
+
+  /// Legacy compatibility predicate: dispatches on the HTTP status and the
+  /// legacy envelope code only (never on tag or message). Kept for the
+  /// null-on-404 read semantics; new code should branch on [errorInfo]'s
+  /// numeric ID instead.
   bool get isNotFound => statusCode == 404 || code == "not_found";
 
   @override
@@ -453,15 +471,11 @@ class PlatformApiClient {
 
   Future<Map<String, dynamic>> _getJson(String path, Map<String, String> queryParameters) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        "$origin$path",
-        queryParameters: queryParameters,
-      );
+      final response = await _dio.get<dynamic>("$origin$path", queryParameters: queryParameters);
       final data = response.data;
-      if (data == null) {
-        throw const PlatformApiException(null, null, "empty response body");
-      }
-      return data;
+      if (data is Map<String, dynamic>) return data;
+      // An empty or non-object success body is a malformed boundary response.
+      throw PlatformApiException(null, null, "empty response body", Errors.unexpected());
     } on DioException catch (e) {
       throw mapPlatformDioException(e);
     }
@@ -475,7 +489,7 @@ class PlatformApiClient {
       );
       final data = response.data;
       if (data == null) {
-        throw const PlatformApiException(null, null, "empty response body");
+        throw PlatformApiException(null, null, "empty response body", Errors.unexpected());
       }
       return data;
     } on DioException catch (e) {
@@ -484,39 +498,19 @@ class PlatformApiClient {
   }
 }
 
-/// Maps a Dio failure to a [PlatformApiException], decoding the worker's
-/// error envelope (`{error, message}`) when present. Connection-level
-/// failures carry no Dio message; the real cause (SocketException,
-/// HandshakeException, ...) lives in `e.error`, so it is kept as the
-/// message to keep the exception diagnosable. Package-internal:
+/// Maps a Dio failure to a [PlatformApiException], decoding the response's
+/// error envelope (canonical, additive, or legacy-only) when present.
+/// Connection-level failures carry no Dio message; the real cause
+/// (SocketException, HandshakeException, ...) lives in `e.error`, so it is
+/// kept as the message to keep the exception diagnosable. Package-internal:
 /// shared by [PlatformApiClient] and the session's authenticated writes.
 PlatformApiException mapPlatformDioException(DioException e) {
-  final body = _decodeErrorBody(e.response?.data);
+  final response = e.response;
+  final envelope = decodePlatformErrorEnvelope(response?.data);
   return PlatformApiException(
-    e.response?.statusCode,
-    body?.error,
-    body?.message ?? e.message ?? e.error?.toString(),
+    response?.statusCode,
+    envelope?.error,
+    envelope?.message ?? e.message ?? e.error?.toString(),
+    resolveBoundaryErrorInfo(hasResponse: response != null, envelope: envelope),
   );
-}
-
-({String? error, String? message})? _decodeErrorBody(Object? data) {
-  final String? text = switch (data) {
-    final Uint8List bytes => utf8.decode(bytes, allowMalformed: true),
-    final List<int> bytes => utf8.decode(bytes, allowMalformed: true),
-    final String text => text,
-    _ => null,
-  };
-  final Map<String, dynamic> json;
-  if (data is Map<String, dynamic>) {
-    json = data;
-  } else if (text != null) {
-    try {
-      json = jsonDecode(text) as Map<String, dynamic>;
-    } on Object {
-      return null;
-    }
-  } else {
-    return null;
-  }
-  return (error: json["error"] as String?, message: json["message"] as String?);
 }

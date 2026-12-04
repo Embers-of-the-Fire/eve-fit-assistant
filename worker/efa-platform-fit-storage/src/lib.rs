@@ -81,7 +81,7 @@ async fn handle_submit(mut req: Request, env: Env) -> Result<Response, ApiError>
     let bytes = req
         .bytes()
         .await
-        .map_err(|e| ApiError::bad_request(format!("failed to read request body: {e}")))?;
+        .map_err(|e| ApiError::malformed_request(format!("failed to read request body: {e}")))?;
     let request = pb::FitUploadRequest::decode(&bytes[..])?;
     engine::validate_structure(&request)?;
     let state = &request.fit;
@@ -224,7 +224,7 @@ async fn handle_by_hash(env: Env, fit_hash: &str) -> Result<Response, ApiError> 
                 .map_err(|e| ApiError::internal(format!("failed to set header: {e}")))?;
             Ok(res)
         }
-        None => Err(ApiError::not_found(format!("unknown fit hash: {fit_hash}"))),
+        None => Err(ApiError::fit_not_found(fit_hash)),
     }
 }
 
@@ -263,7 +263,7 @@ async fn main(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         Ok(res) => Ok(res),
         // Handlers always return Ok; a routing-level error means no route
         // matched.
-        Err(_) => Ok(render_error(ApiError::not_found("unknown route"))),
+        Err(_) => Ok(render_error(ApiError::route_not_found())),
     }
 }
 
@@ -303,11 +303,14 @@ mod tests {
             ApiError::snapshot_incomplete("tranquility", &"bb".repeat(32), Some("aa".repeat(32)));
         let body = err.body();
         assert_eq!(body["error"], "snapshot_incomplete");
+        assert_eq!(body["error_id"], 32004);
+        assert_eq!(body["tag"], "platform.fit-storage.snapshot-incomplete");
         assert_eq!(body["latest_snapshot_hash"], "aa".repeat(32));
 
         let err = ApiError::snapshot_incomplete("tranquility", &"bb".repeat(32), None);
         let body = err.body();
         assert_eq!(body["error"], "snapshot_incomplete");
+        assert_eq!(body["error_id"], 32004);
         assert!(body.get("latest_snapshot_hash").is_none());
     }
 }

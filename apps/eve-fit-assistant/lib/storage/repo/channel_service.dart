@@ -1,12 +1,14 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/generation_pointer.pb.dart";
 import "package:efa_proto/generation_resources.pb.dart";
 import "package:efa_proto/server_history.pb.dart";
 import "package:efa_proto/server_index.pb.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/storage/fs/blob_store.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_head_meta.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_registry.dart";
 import "package:eve_fit_assistant/storage/repo/models/server_meta.dart";
@@ -31,26 +33,23 @@ class ChannelService {
   /// Fetches and persists the channel registry from remote.
   ///
   /// On first launch, uses defaultChannel from the remote.
-  Future<Either<String, ChannelRegistry>> discoverChannels() async {
+  Future<Either<RepoFailure, ChannelRegistry>> discoverChannels() async {
     final result = await remoteCatalogService.fetchChannelRegistry();
     if (result.isLeft()) {
-      final err = result.getLeft().toNullable()!;
-      return Left(switch (err) {
-        CatalogNetworkError() => "Network error fetching channels: ${err.message}",
-        CatalogNotFoundError() => "Channel registry not found: ${err.message}",
-        CatalogParseError() => "Failed to parse channel registry: ${err.message}",
-      });
+      return Left(RepoErrors.catalogFailure(result.getLeft().toNullable()!));
     }
     final remoteRegistry = result.getRight().toNullable()!;
 
     // Write locally
-    await _writeChannelRegistry(remoteRegistry);
+    if (!await _writeChannelRegistry(remoteRegistry)) {
+      return Left(RepoErrors.failure(RepoErrors.channelCatalogWriteFailed, canRetry: true));
+    }
 
     return Right(remoteRegistry);
   }
 
   /// Fetches and persists channel head metadata and server index for [channelName].
-  Future<Either<String, Unit>> fetchChannelInfo(String channelName) async {
+  Future<Either<RepoFailure, Unit>> fetchChannelInfo(String channelName) async {
     // Fetch head metadata
     final headResult = await remoteCatalogService.fetchHeadMeta(channelName);
     if (headResult.isLeft()) {
@@ -58,21 +57,21 @@ class ChannelService {
       if (err is CatalogNotFoundError) {
         return const Right(unit); // Channel not yet initialized on remote
       }
-      return Left(switch (err) {
-        CatalogNetworkError() => "Network error fetching channel info: ${err.message}",
-        CatalogParseError() => "Failed to parse channel info: ${err.message}",
-        CatalogNotFoundError() => "Channel info not found: ${err.message}",
-      });
+      return Left(RepoErrors.catalogFailure(err));
     }
     final head = headResult.getRight().toNullable()!;
 
     // Write local channel head metadata
-    await _writeLocalHeadMeta(channelName, head);
+    if (!await _writeLocalHeadMeta(channelName, head)) {
+      return Left(RepoErrors.failure(RepoErrors.channelCatalogWriteFailed, canRetry: true));
+    }
 
     // Fetch and write server index
     final serverResult = await remoteCatalogService.fetchServerIndex(head.generationHash);
     if (serverResult.isRight()) {
-      await _writeServerIndex(channelName, serverResult.getRight().toNullable()!);
+      if (!await _writeServerIndex(channelName, serverResult.getRight().toNullable()!)) {
+        return Left(RepoErrors.failure(RepoErrors.channelCatalogWriteFailed, canRetry: true));
+      }
     }
 
     return const Right(unit);
@@ -93,7 +92,7 @@ class ChannelService {
   /// - channels/{channel}/resources.pb2   — GenerationResources
   /// - channels/{channel}/releases.pb2    — GenerationPointer (releases)
   /// - channels/{channel}/history.pb2     — ServerHistory (promoted history)
-  Future<Either<String, Unit>> syncChannelGeneration(
+  Future<Either<RepoFailure, Unit>> syncChannelGeneration(
     String channelName, {
     void Function(int current, int total)? onProgress,
   }) async {
@@ -108,11 +107,7 @@ class ChannelService {
         onProgress?.call(totalSteps, totalSteps);
         return const Right(unit); // Channel not yet initialized on remote
       }
-      return Left(switch (err) {
-        CatalogNetworkError() => "Network error fetching channel head meta: ${err.message}",
-        CatalogParseError() => "Failed to parse channel head meta: ${err.message}",
-        CatalogNotFoundError() => "Channel head meta not found: ${err.message}",
-      });
+      return Left(RepoErrors.catalogFailure(err));
     }
     final head = headResult.getRight().toNullable()!;
     final generationHash = head.generationHash;
@@ -154,11 +149,13 @@ class ChannelService {
       );
       step += 1;
       onProgress?.call(step, totalSteps);
-      if (error != null) return Left(error);
+      if (error != null) return Left(RepoErrors.failure(error, canRetry: true));
     }
 
     // Publish the new head only after every generation file persisted.
-    await _writeLocalHeadMeta(channelName, head);
+    if (!await _writeLocalHeadMeta(channelName, head)) {
+      return Left(RepoErrors.failure(RepoErrors.channelCatalogWriteFailed, canRetry: true));
+    }
 
     return const Right(unit);
   }
@@ -304,7 +301,7 @@ class ChannelService {
   ///
   /// Returns an error message when the fetch or the write fails, and null on
   /// success. The caller decides whether the failure aborts the operation.
-  Future<String?> _fetchAndPersistBytes({
+  Future<ErrorInfo?> _fetchAndPersistBytes({
     required Future<Either<CatalogError, Uint8List>> Function() fetcher,
     required String channelName,
     required String path,
@@ -313,34 +310,32 @@ class ChannelService {
     final result = await fetcher();
     if (result.isLeft()) {
       final err = result.getLeft().toNullable()!;
-      return switch (err) {
-        CatalogNetworkError() => "Network error fetching $label for $channelName: ${err.message}",
-        CatalogParseError() => "Failed to parse $label for $channelName: ${err.message}",
-        CatalogNotFoundError() => "$label not found for $channelName: ${err.message}",
-      };
+      return err.error;
     }
     final bytes = result.getRight().toNullable()!;
     try {
       await _store.write(path, bytes);
     } catch (e, stackTrace) {
       warning("Failed to write $label for $channelName: $path", stackTrace: stackTrace);
-      return "Failed to write $label for $channelName";
+      return RepoErrors.channelCatalogWriteFailed;
     }
     return null;
   }
 
-  Future<void> _writeChannelRegistry(ChannelRegistry registry) async {
+  Future<bool> _writeChannelRegistry(ChannelRegistry registry) async {
     try {
       await _store.write(
         RepoPaths.channelRegistryPath,
         Uint8List.fromList(utf8.encode(jsonEncode(registry.toJson()))),
       );
+      return true;
     } catch (e, stackTrace) {
       warning("Failed to write channel registry", stackTrace: stackTrace);
+      return false;
     }
   }
 
-  Future<void> _writeLocalHeadMeta(String channelName, ChannelHeadMeta head) async {
+  Future<bool> _writeLocalHeadMeta(String channelName, ChannelHeadMeta head) async {
     final json = {
       "schemaVersion": 1,
       "generationHash": head.generationHash,
@@ -352,16 +347,20 @@ class ChannelService {
         RepoPaths.channelHeadMetaPath(channelName),
         Uint8List.fromList(utf8.encode(jsonEncode(json))),
       );
+      return true;
     } catch (e, stackTrace) {
       warning("Failed to write local head meta for $channelName", stackTrace: stackTrace);
+      return false;
     }
   }
 
-  Future<void> _writeServerIndex(String channelName, Uint8List bytes) async {
+  Future<bool> _writeServerIndex(String channelName, Uint8List bytes) async {
     try {
       await _store.write(RepoPaths.channelServerIndexPath(channelName), bytes);
+      return true;
     } catch (e, stackTrace) {
       warning("Failed to write server index for $channelName", stackTrace: stackTrace);
+      return false;
     }
   }
 }

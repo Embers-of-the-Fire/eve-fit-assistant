@@ -1,6 +1,7 @@
 import "dart:convert";
 
 import "package:efa_acl/efa_acl.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
@@ -73,31 +74,21 @@ class FitShareOperation {
   }
 }
 
-/// Maps a share failure to a user-facing message.
-String describeFitShareError(AppLocalizations l10n, Object error) => switch (error) {
-  FitUploadNotReadyException() => l10n.fitShareErrorDataNotReady,
-  // The global onAuthRequired handler already pushed the login route.
-  PlatformAuthRequiredException() => l10n.fitShareErrorUnauthorized,
-  final FitUploadException e => switch (e.code) {
-    FitUploadErrorCode.unauthorized => l10n.fitShareErrorUnauthorized,
-    FitUploadErrorCode.forbidden => l10n.fitShareErrorForbidden,
-    FitUploadErrorCode.snapshotIncomplete => l10n.fitShareErrorSnapshotIncomplete,
-    FitUploadErrorCode.validationFailed => l10n.fitShareErrorValidation(
-      message: _describeUploadFailure(e),
-    ),
-    FitUploadErrorCode.unknownType => l10n.fitShareErrorUnknownType(message: e.message ?? ""),
-    FitUploadErrorCode.network => l10n.fitShareErrorNetwork,
-    _ => l10n.fitShareErrorGeneric,
-  },
-  _ => l10n.fitShareErrorGeneric,
-};
+/// Maps a share failure to a user-facing inline message. Registered failures
+/// resolve through [formatInlineError]; raw server messages and serialized
+/// issue arrays never become primary copy. The only legacy branch left is the
+/// client-side auth-required exception, which the platform auth domain owns.
+String describeFitShareError(AppLocalizations l10n, Object error, {String locale = "en"}) =>
+    switch (error) {
+      FitUploadNotReadyException(:final info) => formatInlineError(info, locale: locale),
+      // The global onAuthRequired handler already pushed the login route.
+      PlatformAuthRequiredException() => l10n.fitShareErrorUnauthorized,
+      final FitUploadException e => formatInlineError(e.errorInfo, locale: locale),
+      _ => formatInlineError(Errors.unexpected(), locale: locale),
+    };
 
-String _describeUploadFailure(FitUploadException e) => [
-  if (e.message case final message? when message.isNotEmpty) message,
-  if (e.issues != null) jsonEncode(e.issues),
-].join(" — ");
-
-/// Logging for share failures, mirroring the previous dialog-side behavior.
+/// Logging for share failures: the registered identity plus the legacy
+/// diagnostics (raw server message, issue array) that stay out of the UI.
 void logFitShareFailure(Object error, StackTrace stackTrace) {
   switch (error) {
     case FitUploadNotReadyException():
@@ -105,11 +96,13 @@ void logFitShareFailure(Object error, StackTrace stackTrace) {
     case PlatformAuthRequiredException():
       warning("Fit share aborted: platform sign-in required");
     case final FitUploadException e:
-      if (e.code == FitUploadErrorCode.unexpected) {
+      final info = e.errorInfo;
+      if (info.id == ErrorIds.unexpected) {
         fatal("Fit share failed unexpectedly", error: e, stackTrace: stackTrace);
       } else {
         warning(
-          "Fit share rejected (${e.code.name})${e.message == null ? "" : ": ${e.message}"}"
+          "Fit share rejected (${formatErrno(info.id)} ${info.tag})"
+          "${e.legacyMessage == null ? "" : ": ${e.legacyMessage}"}"
           "${e.issues == null ? "" : "\nissues: ${jsonEncode(e.issues)}"}",
         );
       }

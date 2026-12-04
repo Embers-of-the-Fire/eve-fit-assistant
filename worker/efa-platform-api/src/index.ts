@@ -1,4 +1,5 @@
 import { fromBinary, toJson } from "@bufbuild/protobuf";
+import { Errors } from "efa-error-ts";
 import { FitStoreResponseSchema } from "efa-proto-ts/fit_request_pb";
 import { type FitSnapshot, FitSnapshotSchema } from "efa-proto-ts/fit_snapshot_pb";
 import { Hono } from "hono";
@@ -6,6 +7,7 @@ import { Hono } from "hono";
 import { getAuthClaims, requireAccessToken, requireActiveAccount } from "./auth/middleware.ts";
 import { getAuthPermissions, requirePermission } from "./auth/permission.ts";
 import { type AuthEnv, authApp } from "./auth/router.ts";
+import { registeredErrorJson } from "./error-response.ts";
 import { createRootApp } from "./root.ts";
 
 // Durable Object classes must be exported from the worker entrypoint.
@@ -71,8 +73,85 @@ const POST_DETAIL_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=30
 // Comment lists change more often than post lists; keep the fresh window short.
 const COMMENT_LIST_CACHE_CONTROL = "public, max-age=30, stale-while-revalidate=60";
 
-function errorJson(status: 400 | 401 | 403 | 404 | 500, code: string, message: string): Response {
-    return Response.json({ error: code, message }, { status });
+// Every expected failure on this app is a registered error (see
+// docs/dev/error-registry.md); the legacy `error` code, `message`, status,
+// and cache/CORS headers are preserved additively by the shared helper.
+function badRequest(message: string): Response {
+    return registeredErrorJson(Errors.platformPublicBadRequest(), {
+        status: 400,
+        code: "bad_request",
+        message,
+    });
+}
+
+function notFound(resource: string, message: string): Response {
+    return registeredErrorJson(Errors.platformPublicNotFound({ resource }), {
+        status: 404,
+        code: "not_found",
+        message,
+    });
+}
+
+// Handler-level ACL qualifier denial (the requirePermission middleware
+// performs the action-level gate and answers with its own registered ID).
+function forbidden(action: string): Response {
+    return registeredErrorJson(Errors.platformPublicForbidden({ action }), {
+        status: 403,
+        code: "forbidden",
+        message: "permission denied",
+    });
+}
+
+function internalError(): Response {
+    return registeredErrorJson(Errors.unexpected(), {
+        status: 500,
+        code: "internal",
+        message: "internal server error",
+    });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Pass a fit-storage failure through. A body already carrying a registered
+// numeric identity is forwarded unchanged (its ErrorID, tag, attributes, and
+// legacy fields survive byte-identical); a legacy-only JSON body is enriched
+// additively — every legacy field (`error`, `message`, `issues`,
+// `latest_snapshot_hash`, ...) and the upstream status are preserved, and the
+// enrichment never overrides an existing numeric identity. A non-JSON body
+// is logged and replaced by the safe registered envelope.
+async function storageErrorResponse(stored: Response): Promise<Response> {
+    const bodyText = await stored.text();
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(bodyText);
+    } catch {
+        parsed = undefined;
+    }
+    if (isRecord(parsed) && typeof parsed.error_id === "number") {
+        return new Response(bodyText, {
+            status: stored.status,
+            headers: {
+                "Content-Type": stored.headers.get("Content-Type") ?? "application/json",
+            },
+        });
+    }
+    if (isRecord(parsed)) {
+        return registeredErrorJson(Errors.platformPublicFitStorageRequestFailed(), {
+            status: stored.status,
+            code: typeof parsed.error === "string" ? parsed.error : "internal",
+            message:
+                typeof parsed.message === "string" ? parsed.message : "fit storage request failed",
+            extra: parsed,
+        });
+    }
+    console.error(`fit-storage answered ${stored.status} with a non-JSON error body`, bodyText);
+    return registeredErrorJson(Errors.platformPublicFitStorageRequestFailed(), {
+        status: stored.status,
+        code: "internal",
+        message: "fit storage request failed",
+    });
 }
 
 // Raw protobuf responses. D1 hands BLOB columns back as plain number
@@ -82,7 +161,7 @@ function blobResponse(value: unknown): Response {
     const bytes = normalizeBlob(value);
     if (!bytes || bytes.length === 0) {
         console.error("stored fit snapshot is missing or unreadable");
-        return errorJson(500, "internal", "internal server error");
+        return internalError();
     }
     return new Response(bytes, {
         headers: {
@@ -124,17 +203,14 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
                 );
             } catch (err) {
                 console.error("FIT_STORAGE binding call failed", err);
-                return errorJson(500, "internal", "internal server error");
+                return internalError();
             }
 
-            // Pass the fit-storage error envelope and status through unchanged.
+            // Pass the fit-storage failure through: an already-registered
+            // numeric identity survives unchanged; legacy-only bodies are
+            // enriched additively (see storageErrorResponse).
             if (!stored.ok) {
-                return new Response(stored.body, {
-                    status: stored.status,
-                    headers: {
-                        "Content-Type": stored.headers.get("Content-Type") ?? "application/json",
-                    },
-                });
+                return storageErrorResponse(stored);
             }
 
             const storeResult = fromBinary(
@@ -162,7 +238,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
                       .first<{ snapshot: unknown }>();
             if (!row) {
                 console.error(`fit ${storeResult.fitHash} stored but not readable`);
-                return errorJson(500, "internal", "internal server error");
+                return internalError();
             }
             let snapshot: FitSnapshot;
             try {
@@ -179,7 +255,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
                     `stored snapshot of fit ${storeResult.fitHash} failed to decode`,
                     err,
                 );
-                return errorJson(500, "internal", "internal server error");
+                return internalError();
             }
 
             const fitName = snapshot.header?.fitName ?? "";
@@ -274,7 +350,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         if (limitRaw !== undefined) {
             const parsed = parseLimit(limitRaw, MAX_LIST_LIMIT);
             if (parsed === null) {
-                return errorJson(400, "bad_request", "malformed limit");
+                return badRequest("malformed limit");
             }
             limit = parsed;
         }
@@ -285,14 +361,14 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         if (shipTypeIdRaw !== undefined) {
             const parsed = Number(shipTypeIdRaw);
             if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-                return errorJson(400, "bad_request", "malformed shipTypeId");
+                return badRequest("malformed shipTypeId");
             }
             shipTypeId = parsed;
         }
 
         const windowModifier = parseTimeWindow(c.req.query("window"));
         if (windowModifier === "invalid") {
-            return errorJson(400, "bad_request", "malformed window");
+            return badRequest("malformed window");
         }
 
         const cursorRaw = c.req.query("cursor");
@@ -300,7 +376,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         if (cursorRaw !== undefined) {
             cursor = decodeCursor(cursorRaw);
             if (!cursor) {
-                return errorJson(400, "bad_request", "malformed cursor");
+                return badRequest("malformed cursor");
             }
         }
 
@@ -358,7 +434,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
             if (limitRaw !== undefined) {
                 const parsed = parseLimit(limitRaw, MAX_LIST_LIMIT);
                 if (parsed === null) {
-                    return errorJson(400, "bad_request", "malformed limit");
+                    return badRequest("malformed limit");
                 }
                 limit = parsed;
             }
@@ -369,7 +445,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
             if (cursorRaw !== undefined) {
                 cursor = decodeCursor(cursorRaw);
                 if (!cursor) {
-                    return errorJson(400, "bad_request", "malformed cursor");
+                    return badRequest("malformed cursor");
                 }
             }
 
@@ -409,7 +485,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
     app.get("/posts/:id", async (c) => {
         const postId = c.req.param("id");
         if (!UUID_PATTERN.test(postId)) {
-            return errorJson(400, "bad_request", "invalid post id");
+            return badRequest("invalid post id");
         }
         const row = await c.env.FIT_DB.prepare(
             "SELECT posts.post_id, posts.author_id, posts.fit_hash, posts.created_at, " +
@@ -428,7 +504,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
                 comment_count: number;
             }>();
         if (!row) {
-            return errorJson(404, "not_found", "unknown post id");
+            return notFound("post", "unknown post id");
         }
         return c.json(
             {
@@ -459,20 +535,20 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         async (c) => {
             const postId = c.req.param("id");
             if (!UUID_PATTERN.test(postId)) {
-                return errorJson(400, "bad_request", "invalid post id");
+                return badRequest("invalid post id");
             }
             const row = await c.env.FIT_DB.prepare("SELECT author_id FROM posts WHERE post_id = ?")
                 .bind(postId)
                 .first<{ author_id: string | null }>();
             if (!row) {
-                return errorJson(404, "not_found", "unknown post id");
+                return notFound("post", "unknown post id");
             }
             const permissions = getAuthPermissions(c);
             const allowed =
                 permissions.includes("post:delete:all") ||
                 (permissions.includes("post:delete:own") && row.author_id === getAuthClaims(c).sub);
             if (!allowed) {
-                return errorJson(403, "forbidden", "permission denied");
+                return forbidden("post:delete");
             }
             await c.env.FIT_DB.prepare("DELETE FROM posts WHERE post_id = ?").bind(postId).run();
             return c.json({ postId }, 200);
@@ -485,7 +561,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
     app.get("/posts/:id/snapshot", async (c) => {
         const postId = c.req.param("id");
         if (!UUID_PATTERN.test(postId)) {
-            return errorJson(400, "bad_request", "invalid post id");
+            return badRequest("invalid post id");
         }
         const row = await c.env.FIT_DB.prepare(
             "SELECT f.snapshot FROM posts p JOIN fits f ON f.fit_hash = p.fit_hash " +
@@ -495,7 +571,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
             .bind(postId)
             .first<{ snapshot: unknown }>();
         if (!row) {
-            return errorJson(404, "not_found", "unknown post id");
+            return notFound("post", "unknown post id");
         }
         return blobResponse(row.snapshot);
     });
@@ -505,7 +581,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
     app.get("/fits/:fitHash/snapshot", async (c) => {
         const fitHash = c.req.param("fitHash");
         if (!FIT_HASH_PATTERN.test(fitHash)) {
-            return errorJson(400, "bad_request", "invalid fit hash");
+            return badRequest("invalid fit hash");
         }
         const row = await c.env.FIT_DB.prepare(
             "SELECT snapshot FROM fits WHERE fit_hash = ? " +
@@ -514,7 +590,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
             .bind(fitHash)
             .first<{ snapshot: unknown }>();
         if (!row) {
-            return errorJson(404, "not_found", "unknown fit hash");
+            return notFound("fit", "unknown fit hash");
         }
         return blobResponse(row.snapshot);
     });
@@ -526,7 +602,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
     app.get("/fits/:fitHash/state", async (c) => {
         const fitHash = c.req.param("fitHash");
         if (!FIT_HASH_PATTERN.test(fitHash)) {
-            return errorJson(400, "bad_request", "invalid fit hash");
+            return badRequest("invalid fit hash");
         }
         const row = await c.env.FIT_DB.prepare(
             "SELECT fit_state FROM fits WHERE fit_hash = ? " +
@@ -535,7 +611,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
             .bind(fitHash)
             .first<{ fit_state: unknown }>();
         if (!row) {
-            return errorJson(404, "not_found", "unknown fit hash");
+            return notFound("fit", "unknown fit hash");
         }
         return blobResponse(row.fit_state);
     });
@@ -568,13 +644,13 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
     app.get("/posts/:id/comments", async (c) => {
         const postId = c.req.param("id");
         if (!UUID_PATTERN.test(postId)) {
-            return errorJson(400, "bad_request", "invalid post id");
+            return badRequest("invalid post id");
         }
         const post = await c.env.FIT_DB.prepare("SELECT post_id FROM posts WHERE post_id = ?")
             .bind(postId)
             .first();
         if (!post) {
-            return errorJson(404, "not_found", "unknown post id");
+            return notFound("post", "unknown post id");
         }
 
         let limit = DEFAULT_COMMENT_LIST_LIMIT;
@@ -582,7 +658,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         if (limitRaw !== undefined) {
             const parsed = parseLimit(limitRaw, MAX_COMMENT_LIST_LIMIT);
             if (parsed === null) {
-                return errorJson(400, "bad_request", "malformed limit");
+                return badRequest("malformed limit");
             }
             limit = parsed;
         }
@@ -592,7 +668,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         if (cursorRaw !== undefined) {
             cursor = decodeCursor(cursorRaw);
             if (!cursor) {
-                return errorJson(400, "bad_request", "malformed cursor");
+                return badRequest("malformed cursor");
             }
         }
 
@@ -642,34 +718,34 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
             const claims = getAuthClaims(c);
             const postId = c.req.param("id");
             if (!UUID_PATTERN.test(postId)) {
-                return errorJson(400, "bad_request", "invalid post id");
+                return badRequest("invalid post id");
             }
             const post = await c.env.FIT_DB.prepare("SELECT post_id FROM posts WHERE post_id = ?")
                 .bind(postId)
                 .first();
             if (!post) {
-                return errorJson(404, "not_found", "unknown post id");
+                return notFound("post", "unknown post id");
             }
 
             let payload: unknown;
             try {
                 payload = await c.req.json();
             } catch {
-                return errorJson(400, "bad_request", "malformed JSON body");
+                return badRequest("malformed JSON body");
             }
             if (typeof payload !== "object" || payload === null) {
-                return errorJson(400, "bad_request", "malformed JSON body");
+                return badRequest("malformed JSON body");
             }
             const bodyRaw = (payload as { body?: unknown }).body;
             if (typeof bodyRaw !== "string") {
-                return errorJson(400, "bad_request", "body must be a string");
+                return badRequest("body must be a string");
             }
             const body = bodyRaw.trim();
             if (body.length === 0) {
-                return errorJson(400, "bad_request", "comment body must not be empty");
+                return badRequest("comment body must not be empty");
             }
             if ([...body].length > MAX_COMMENT_BODY_CODE_POINTS) {
-                return errorJson(400, "bad_request", "comment body too long");
+                return badRequest("comment body too long");
             }
 
             const commentId = crypto.randomUUID();
@@ -681,7 +757,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
                 .first<{ created_at: string }>();
             if (!row) {
                 console.error(`comment ${commentId} inserted but not readable`);
-                return errorJson(500, "internal", "internal server error");
+                return internalError();
             }
 
             return c.json(
@@ -712,7 +788,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         async (c) => {
             const commentId = c.req.param("id");
             if (!UUID_PATTERN.test(commentId)) {
-                return errorJson(400, "bad_request", "invalid comment id");
+                return badRequest("invalid comment id");
             }
             const row = await c.env.FIT_DB.prepare(
                 "SELECT author_id FROM comments WHERE comment_id = ?",
@@ -720,7 +796,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
                 .bind(commentId)
                 .first<{ author_id: string | null }>();
             if (!row) {
-                return errorJson(404, "not_found", "unknown comment id");
+                return notFound("comment", "unknown comment id");
             }
             const permissions = getAuthPermissions(c);
             const allowed =
@@ -728,7 +804,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
                 (permissions.includes("comment:delete:own") &&
                     row.author_id === getAuthClaims(c).sub);
             if (!allowed) {
-                return errorJson(403, "forbidden", "permission denied");
+                return forbidden("comment:delete");
             }
             await c.env.FIT_DB.prepare("DELETE FROM comments WHERE comment_id = ?")
                 .bind(commentId)
@@ -797,7 +873,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         if (limitRaw !== undefined) {
             const parsed = parseLimit(limitRaw, MAX_LIST_LIMIT);
             if (parsed === null) {
-                return errorJson(400, "bad_request", "malformed limit");
+                return badRequest("malformed limit");
             }
             limit = parsed;
         }
@@ -805,7 +881,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
 
         const windowModifier = parseTimeWindow(c.req.query("window"));
         if (windowModifier === "invalid") {
-            return errorJson(400, "bad_request", "malformed window");
+            return badRequest("malformed window");
         }
 
         let query: string | null = null;
@@ -813,7 +889,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         if (queryRaw !== undefined) {
             const trimmed = queryRaw.trim();
             if ([...trimmed].length > MAX_SHIP_QUERY_CODE_POINTS) {
-                return errorJson(400, "bad_request", "ship query too long");
+                return badRequest("ship query too long");
             }
             if (trimmed.length > 0) {
                 query = trimmed.toLowerCase();
@@ -825,7 +901,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
         if (cursorRaw !== undefined) {
             cursor = decodeShipCursor(cursorRaw);
             if (!cursor) {
-                return errorJson(400, "bad_request", "malformed cursor");
+                return badRequest("malformed cursor");
             }
         }
 
@@ -882,7 +958,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
     app.get("/ships/:id", async (c) => {
         const shipTypeId = Number(c.req.param("id"));
         if (!Number.isSafeInteger(shipTypeId) || shipTypeId <= 0) {
-            return errorJson(400, "bad_request", "invalid ship type id");
+            return badRequest("invalid ship type id");
         }
         const locale = c.req.query("locale") ?? "en";
         const row = await c.env.FIT_DB.prepare(
@@ -897,7 +973,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
                 last_post_at: string | null;
             }>();
         if (!row || row.post_count === 0) {
-            return errorJson(404, "not_found", "unknown ship type id");
+            return notFound("ship", "unknown ship type id");
         }
         return c.json(
             {
@@ -924,7 +1000,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
             );
             if (!storageHealth.ok) {
                 console.error(`fit-storage health check failed: ${storageHealth.status}`);
-                return errorJson(500, "internal", "internal server error");
+                return internalError();
             }
         }
         return c.json({ ok: true }, 200, { "Cache-Control": "no-store" });
@@ -932,7 +1008,7 @@ export function createPublicApp(): Hono<{ Bindings: Env }> {
 
     app.onError((err, _c) => {
         console.error("Unhandled error", err);
-        return errorJson(500, "internal", "internal server error");
+        return internalError();
     });
 
     return app;

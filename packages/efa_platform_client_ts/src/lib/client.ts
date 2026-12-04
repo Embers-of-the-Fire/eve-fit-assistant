@@ -1,5 +1,5 @@
-import { ErrorInfo } from "efa-error-ts";
-import { AccountApiError } from "./errors";
+import { ErrorInfo, Errors } from "efa-error-ts";
+import { AccountApiError, legacyAccountError } from "./errors";
 import type { AuthTokenPair, PlatformAccountInfo } from "./types";
 
 const AUTH_BASE_PATH = "/platform/auth";
@@ -76,7 +76,14 @@ export class AccountApiClient {
     async account(accessToken: string): Promise<PlatformAccountInfo> {
         const data = await this._postRaw("/account", {}, accessToken);
         if (data === null) {
-            throw new AccountApiError(null, null, "empty response body");
+            throw new AccountApiError(
+                null,
+                null,
+                "empty response body",
+                null,
+                false,
+                Errors.unexpected(),
+            );
         }
         const info = data as Partial<PlatformAccountInfo>;
         if (
@@ -87,7 +94,14 @@ export class AccountApiClient {
             !Array.isArray(info.permissions) ||
             !info.permissions.every((token) => typeof token === "string")
         ) {
-            throw new AccountApiError(null, null, "malformed account info");
+            throw new AccountApiError(
+                null,
+                null,
+                "malformed account info",
+                null,
+                false,
+                Errors.unexpected(),
+            );
         }
         return {
             userId: info.userId,
@@ -120,7 +134,14 @@ export class AccountApiClient {
     ): Promise<AuthTokenPair> {
         const data = await this._postRaw(path, body, bearer);
         if (data === null) {
-            throw new AccountApiError(null, null, "empty response body");
+            throw new AccountApiError(
+                null,
+                null,
+                "empty response body",
+                null,
+                false,
+                Errors.unexpected(),
+            );
         }
         const pair = data as Partial<AuthTokenPair>;
         if (
@@ -128,7 +149,14 @@ export class AccountApiClient {
             typeof pair.refreshToken !== "string" ||
             typeof pair.expiresIn !== "number"
         ) {
-            throw new AccountApiError(null, null, "malformed token pair");
+            throw new AccountApiError(
+                null,
+                null,
+                "malformed token pair",
+                null,
+                false,
+                Errors.unexpected(),
+            );
         }
         return {
             accessToken: pair.accessToken,
@@ -165,16 +193,18 @@ export class AccountApiClient {
                 body: JSON.stringify(jsonBody),
             });
         } catch (err) {
+            // Transport failure: the request never reached the server.
             throw new AccountApiError(
                 null,
                 null,
                 err instanceof Error ? err.message : String(err),
                 null,
                 true,
+                Errors.networkUnavailable(),
             );
         }
         if (!response.ok) {
-            throw await toAccountApiError(response);
+            throw await toAccountApiError(response, path);
         }
         const text = await response.text();
         if (text === "") return null;
@@ -186,7 +216,7 @@ export class AccountApiClient {
     }
 }
 
-async function toAccountApiError(response: Response): Promise<AccountApiError> {
+async function toAccountApiError(response: Response, path: string): Promise<AccountApiError> {
     const retryAfterRaw = response.headers.get("retry-after");
     const retryAfterParsed =
         retryAfterRaw === null ? Number.NaN : Number.parseInt(retryAfterRaw, 10);
@@ -194,10 +224,10 @@ async function toAccountApiError(response: Response): Promise<AccountApiError> {
 
     let code: string | null = null;
     let message: string | null = null;
-    let errorInfo: ErrorInfo | undefined;
+    let errorInfo: ErrorInfo | null = null;
     try {
         const json: unknown = await response.json();
-        errorInfo = ErrorInfo.tryParse(json);
+        errorInfo = ErrorInfo.tryParse(json) ?? null;
         if (typeof json === "object" && json !== null) {
             const envelope = json as { error?: unknown; message?: unknown };
             if (typeof envelope.error === "string") code = envelope.error;
@@ -206,12 +236,17 @@ async function toAccountApiError(response: Response): Promise<AccountApiError> {
     } catch {
         // Non-JSON error body; fall through with null code/message.
     }
+    errorInfo ??= legacyAccountError(code, retryAfterSec, path);
+    if (errorInfo === null && code === null && message === null) {
+        // The response carried no decodable envelope: a malformed boundary.
+        errorInfo = Errors.unexpected();
+    }
     return new AccountApiError(
         response.status,
         code,
         message ?? undefined,
         retryAfterSec,
         false,
-        errorInfo ?? null,
+        errorInfo,
     );
 }

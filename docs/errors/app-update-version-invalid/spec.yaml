@@ -1,0 +1,10 @@
+id: 23012
+tag: app.update.version-invalid
+severity: error
+content:
+  en:
+    title: App versions could not be compared
+    short: The installed or published app version is invalid. Refresh the release information or use a supported app build.
+  zh:
+    title: 无法比较应用版本
+    short: 已安装或已发布的应用版本无效。请刷新版本信息，或使用受支持的应用构建。

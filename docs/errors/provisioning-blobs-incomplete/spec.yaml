@@ -1,0 +1,16 @@
+id: 21009
+tag: provisioning.blobs-incomplete
+severity: warning
+attributes:
+  count:
+    type: uint32
+    description:
+      en: The number of resource blobs that could not be downloaded or stored.
+      zh: 无法下载或保存的资源数量。
+content:
+  en:
+    title: Some resources are missing
+    short: "The checkout was created with {count} missing resources. Use verify and repair in data settings to download them."
+  zh:
+    title: 部分资源缺失
+    short: "检出已创建，但有 {count} 个资源缺失。请在数据设置中使用校验与修复下载缺失资源。"

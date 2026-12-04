@@ -1,0 +1,11 @@
+id: 35002
+tag: release.registry.not-found
+severity: error
+http_status: 404
+content:
+  en:
+    title: No releases published
+    short: No release registry was found. The first release has not been published yet; check back later.
+  zh:
+    title: 暂无已发布版本
+    short: 未找到版本注册信息。首个版本尚未发布，请稍后再查看。

@@ -1,0 +1,10 @@
+id: 22018
+tag: app.storage.release-index-invalid
+severity: error
+content:
+  en:
+    title: Release information is invalid
+    short: The release information could not be read. Try checking for updates again later.
+  zh:
+    title: 版本信息无效
+    short: 无法读取版本信息。请稍后重新检查更新。

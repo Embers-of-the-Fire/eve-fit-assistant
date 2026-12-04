@@ -1,18 +1,24 @@
 import "package:dio/dio.dart";
 import "package:efa_compat/io.dart" show Platform;
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
+import "package:eve_fit_assistant/features/report/errors.dart";
 import "package:eve_fit_assistant/features/report/report_schema.dart";
+
+export "errors.dart" show ReportApiException;
 
 const _workerOrigin = "https://api.efa-tech.dev";
 
 class ReportApi {
-  ReportApi()
-    : _dio = createRemoteDio(
-        connectTimeout: const Duration(seconds: 10),
-        sendTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
-        extraHeaders: {"Content-Type": "application/json"},
-      );
+  ReportApi({Dio? dio})
+    : _dio =
+          dio ??
+          createRemoteDio(
+            connectTimeout: const Duration(seconds: 10),
+            sendTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 15),
+            extraHeaders: {"Content-Type": "application/json"},
+          );
 
   final Dio _dio;
 
@@ -77,22 +83,9 @@ class ReportApi {
         data: data,
       );
       return IssueResult.fromJson(response.data!);
-    } on DioException catch (e) {
-      if (e.response != null && e.response?.data is Map<String, dynamic>) {
-        final body = e.response!.data as Map<String, dynamic>;
-        if (body.containsKey("error")) {
-          throw ReportApiException(body["error"] as String? ?? "Unknown error");
-        }
-      }
-      if (e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.sendTimeout ||
-          e.type == DioExceptionType.receiveTimeout ||
-          e.type == DioExceptionType.connectionError) {
-        throw const ReportApiException("Network error: could not reach the report server.");
-      }
-      throw ReportApiException("An unexpected error occurred: ${e.message}");
-    } on Object catch (e) {
-      throw ReportApiException("Failed to process server response: $e");
+    } on Object catch (cause, stackTrace) {
+      error("Report submission failed", error: cause, stackTrace: stackTrace);
+      Error.throwWithStackTrace(ReportApiException(ReportErrors.fromCause(cause)), stackTrace);
     }
   }
 
@@ -107,13 +100,4 @@ class ReportApi {
       return {"os_version": "${Platform.operatingSystem} ${Platform.operatingSystemVersion}"};
     }
   }
-}
-
-class ReportApiException implements Exception {
-  const ReportApiException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
 }

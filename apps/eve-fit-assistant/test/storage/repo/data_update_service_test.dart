@@ -4,6 +4,8 @@ library;
 import "dart:io";
 import "dart:typed_data";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:efa_proto/generation_resources.pb.dart";
@@ -296,7 +298,7 @@ void main() {
 
       expect(result, isA<DataUpdateCheckResultFailed>());
       final failed = result as DataUpdateCheckResultFailed;
-      expect(failed.message, "Server not found in latest generation");
+      expect(failed.error.id, RepoErrors.checkoutServerUnavailable.id);
       expect(failed.canRetry, isTrue);
     });
     test("returns failed when checkout is missing", () async {
@@ -307,7 +309,7 @@ void main() {
 
       expect(result, isA<DataUpdateCheckResultFailed>());
       final failed = result as DataUpdateCheckResultFailed;
-      expect(failed.message, "Checkout not found");
+      expect(failed.error.id, RepoErrors.checkoutNotFound.id);
       expect(failed.canRetry, isFalse);
     });
 
@@ -346,7 +348,7 @@ void main() {
 
       expect(result, isA<DataUpdateCheckResultFailed>());
       final failed = result as DataUpdateCheckResultFailed;
-      expect(failed.message, contains("connection refused"));
+      expect(failed.error.id, ErrorIds.networkUnavailable);
       expect(failed.canRetry, isTrue);
     });
   });
@@ -359,7 +361,7 @@ void main() {
       final result = await service.applyCheckoutUpdate("missing-checkout", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Checkout not found");
+      expect(result.getLeft().toNullable()!.error.id, RepoErrors.checkoutNotFound.id);
     });
 
     test("returns the channel-check error when the channel check fails", () async {
@@ -375,7 +377,7 @@ void main() {
       final result = await service.applyCheckoutUpdate("checkout-1", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), contains("connection refused"));
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
       verifyNever(
         () => mockCheckoutService.applyDataUpdate(
           checkoutId: any(named: "checkoutId"),
@@ -410,7 +412,7 @@ void main() {
       final result = await service.applyCheckoutUpdate("checkout-1", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Promoted history unavailable");
+      expect(result.getLeft().toNullable()!.error.id, RepoErrors.checkoutHistoryUnavailable.id);
       verifyNever(
         () => mockCheckoutService.applyDataUpdate(
           checkoutId: any(named: "checkoutId"),
@@ -433,13 +435,15 @@ void main() {
           targetSnapshotHash: any(named: "targetSnapshotHash"),
           onProgress: any(named: "onProgress"),
         ),
-      ).thenAnswer((_) async => const Left("Failed to download changed files"));
+      ).thenAnswer(
+        (_) async => const Left(RepoFailure(error: RepoErrors.checkoutUpdateDownloadFailed)),
+      );
 
       final service = makeService();
       final result = await service.applyCheckoutUpdate("checkout-1", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Failed to download changed files");
+      expect(result.getLeft().toNullable()!.error.id, RepoErrors.checkoutUpdateDownloadFailed.id);
     });
 
     test("prepares native directory and returns new snapshot hash on success", () async {
@@ -494,7 +498,7 @@ void main() {
       final result = await service.applyCheckoutUpdate("checkout-1", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Updated snapshot is missing its resource index");
+      expect(result.getLeft().toNullable()!.error.id, RepoErrors.checkoutResourceIndexInvalid.id);
     });
   });
 
@@ -796,7 +800,7 @@ void main() {
       ).thenAnswer((invocation) async {
         final checkoutId = invocation.namedArguments[#checkoutId] as String;
         if (checkoutId == "checkout-1") {
-          return const Left("Network error");
+          return Left(RepoFailure(error: Errors.networkUnavailable(), canRetry: true));
         }
         return Right("new_snapshot_hash");
       });
@@ -818,7 +822,7 @@ void main() {
       final result = await service.applyAllCheckouts(onProgress: (_) {});
 
       expect(result.successes, ["checkout-2"]);
-      expect(result.failures["checkout-1"], "Network error");
+      expect(result.failures["checkout-1"]!.error.id, ErrorIds.networkUnavailable);
       expect(result.skipped, isEmpty);
     });
 
@@ -1021,7 +1025,10 @@ void main() {
 
       final result = await makeService(cadence: DataCadence.weekly).checkForCheckout("checkout-1");
       expect(result, isA<DataUpdateCheckResultFailed>());
-      expect((result as DataUpdateCheckResultFailed).message, "Promoted history unavailable");
+      expect(
+        (result as DataUpdateCheckResultFailed).error.id,
+        RepoErrors.checkoutHistoryUnavailable.id,
+      );
       expect(result.canRetry, isTrue);
     });
   });

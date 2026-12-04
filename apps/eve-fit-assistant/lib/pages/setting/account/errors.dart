@@ -5,24 +5,13 @@ import "package:flutter/material.dart";
 
 /// Maps an auth flow failure to a localized, user-facing message.
 String accountErrorMessage(BuildContext context, Object error) {
-  final l10n = context.l10n;
-  if (error is AccountApiException) {
-    final info = error.errorInfo;
-    if (info != null) {
-      return formatInlineError(info, locale: context.locale.languageCode);
-    }
-    return switch (error.code) {
-      "invalid_credentials" => l10n.accountErrorInvalidCredentials,
-      "email_taken" => l10n.accountErrorEmailTaken,
-      "otp_invalid" => l10n.accountErrorOtpInvalid,
-      "otp_expired" => l10n.accountErrorOtpExpired,
-      "email_unverified" => l10n.accountErrorEmailUnverified,
-      "rate_limited" => l10n.accountErrorRateLimited,
-      null when error.statusCode == null => l10n.accountErrorNetwork,
-      _ => l10n.accountErrorGeneric,
-    };
-  }
-  return l10n.accountErrorGeneric;
+  final info = switch (error) {
+    AccountApiException(errorInfo: final info?) => info,
+    AccountApiException(statusCode: null) => Errors.networkUnavailable(),
+    AccountApiException() => Errors.unexpected(),
+    _ => Errors.unexpected(),
+  };
+  return formatInlineError(info, locale: context.locale.languageCode);
 }
 
 final _emailPattern = RegExp(r"^[^@\s]+@[^@\s]+\.[^@\s]+$");

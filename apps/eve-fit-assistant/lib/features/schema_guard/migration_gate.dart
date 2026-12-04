@@ -2,9 +2,12 @@ import "dart:async";
 import "dart:convert";
 import "package:efa_compat/io.dart";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/migration/action/service.dart";
 import "package:eve_fit_assistant/storage/repo/schema_version.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -25,6 +28,7 @@ class MigrationGate extends StatefulWidget {
 class _MigrationGateState extends State<MigrationGate> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   bool _checking = true;
+  ErrorInfo? _activationError;
 
   @override
   void initState() {
@@ -33,6 +37,20 @@ class _MigrationGateState extends State<MigrationGate> {
   }
 
   Future<void> _detectLegacyData() async {
+    try {
+      await _checkLegacyData();
+    } catch (error, stackTrace) {
+      warning("Legacy data detection failed: $error", stackTrace: stackTrace);
+      if (mounted) {
+        setState(() {
+          _checking = false;
+          _activationError = error is ErrorInfo ? error : Errors.unexpected();
+        });
+      }
+    }
+  }
+
+  Future<void> _checkLegacyData() async {
     if (kIsWeb) {
       // Web builds never have legacy on-disk data; go straight to repo init.
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_activateRepoAndReload()));
@@ -110,10 +128,20 @@ class _MigrationGateState extends State<MigrationGate> {
   }
 
   Future<void> _activateRepoAndReload() async {
-    if (!kIsWeb) {
-      await SchemaVersionService().ensure();
+    try {
+      if (!kIsWeb) {
+        await SchemaVersionService().ensure();
+      }
+      if (mounted) widget.onMigrationComplete();
+    } catch (error, stackTrace) {
+      warning("Repository activation failed: $error", stackTrace: stackTrace);
+      if (mounted) {
+        setState(() {
+          _checking = false;
+          _activationError = error is ErrorInfo ? error : Errors.unexpected();
+        });
+      }
     }
-    widget.onMigrationComplete();
   }
 
   Future<void> _startMigration() async {
@@ -129,7 +157,8 @@ class _MigrationGateState extends State<MigrationGate> {
     await Future<void>.delayed(const Duration(milliseconds: 300));
 
     try {
-      await MigrateService(schemaVersionService: SchemaVersionService()).migrate();
+      final result = await MigrateService(schemaVersionService: SchemaVersionService()).migrate();
+      if (!result.isComplete) throw RepoErrors.migrationFailed;
 
       if (mounted) {
         navigator.popUntil((route) => route.isFirst);
@@ -141,7 +170,12 @@ class _MigrationGateState extends State<MigrationGate> {
         navigator.popUntil((route) => route.isFirst);
         ScaffoldMessenger.of(navigator.context).showSnackBar(
           SnackBar(
-            content: Text(navigator.context.l10n.migrationFailedError(message: e.toString())),
+            content: Text(
+              formatInlineError(
+                e is ErrorInfo ? e : Errors.unexpected(),
+                locale: Localizations.localeOf(navigator.context).languageCode,
+              ),
+            ),
           ),
         );
       }
@@ -150,6 +184,33 @@ class _MigrationGateState extends State<MigrationGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (_activationError case final error?) {
+      return MaterialApp(
+        navigatorKey: _navigatorKey,
+        theme: widget.theme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: AppErrorView(
+              error: error,
+              actions: [
+                FilledButton(
+                  onPressed: () {
+                    setState(() {
+                      _activationError = null;
+                      _checking = true;
+                    });
+                    unawaited(_detectLegacyData());
+                  },
+                  child: Text(context.l10n.fitPageRetryAction),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     if (_checking) {
       return MaterialApp(
         navigatorKey: _navigatorKey,

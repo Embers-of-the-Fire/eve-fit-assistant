@@ -1,0 +1,10 @@
+id: 12020
+tag: fit.link.not-found
+severity: error
+content:
+  en:
+    title: Shared fit not found
+    short: The shared fit no longer exists on the platform. Ask the author to share it again.
+  zh:
+    title: 未找到分享的配置
+    short: 该分享配置在平台上已不存在。请让作者重新分享。

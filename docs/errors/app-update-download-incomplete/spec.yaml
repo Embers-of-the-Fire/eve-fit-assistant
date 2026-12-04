@@ -1,0 +1,21 @@
+id: 23004
+tag: app.update.download-incomplete
+severity: error
+attributes:
+  expected_bytes:
+    type: uint32
+    description:
+      en: The expected size of the update artifact in bytes.
+      zh: 更新产物的预期大小（字节）。
+  received_bytes:
+    type: uint32
+    description:
+      en: The number of bytes actually received before the download ended.
+      zh: 下载结束前实际收到的字节数。
+content:
+  en:
+    title: Incomplete update download
+    short: "The update download ended early ({received_bytes} of {expected_bytes} bytes). Try again."
+  zh:
+    title: 更新下载不完整
+    short: "更新下载提前结束（{received_bytes}/{expected_bytes} 字节）。请重试。"

@@ -1,0 +1,21 @@
+id: 34010
+tag: data-sync.snapshot.already-complete
+severity: error
+attributes:
+  server_id:
+    type: string
+    description:
+      en: The server whose snapshot is already frozen.
+      zh: 其快照已被冻结的服务器。
+  snapshot_hash:
+    type: string
+    description:
+      en: The snapshot hash of the frozen snapshot, lowercase hex.
+      zh: 已冻结快照的哈希（小写十六进制）。
+content:
+  en:
+    title: Snapshot already complete
+    short: The snapshot for {server_id} is already frozen and cannot be modified. Sync a new snapshot instead.
+  zh:
+    title: 快照已完成
+    short: 服务器 {server_id} 的快照已冻结，无法修改。请改为同步新的快照。

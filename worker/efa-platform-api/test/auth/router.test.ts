@@ -7,7 +7,11 @@
 import { env } from "cloudflare:workers";
 import { ErrorIds } from "efa-error-ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OTP_DAILY_SEND_LIMIT, OTP_VERIFY_RESEND_COOLDOWN_SEC } from "../../src/auth/otp.ts";
+import {
+    OTP_DAILY_SEND_LIMIT,
+    OTP_DAILY_SEND_WINDOW_SEC,
+    OTP_VERIFY_RESEND_COOLDOWN_SEC,
+} from "../../src/auth/otp.ts";
 import { RESET_EMAIL_WINDOW_SEC } from "../../src/auth/router.ts";
 import { type CapturedEmail, clearAuthState, setupAuthApp, type TestEnv } from "./helpers.ts";
 
@@ -133,7 +137,13 @@ describe("error handling", () => {
             ),
         );
         expect(res.status).toBe(500);
-        expect(await res.json()).toEqual({ error: "internal", message: "internal server error" });
+        expect(await res.json()).toEqual({
+            error: "internal",
+            message: "internal server error",
+            error_id: ErrorIds.unexpected,
+            tag: "common.unexpected",
+            attributes: {},
+        });
     });
 
     it("answers 500 when AUTH_TOKEN_SECRET is not set", async () => {
@@ -149,7 +159,240 @@ describe("error handling", () => {
             ),
         );
         expect(res.status).toBe(500);
-        expect(await res.json()).toEqual({ error: "internal", message: "internal server error" });
+        expect(await res.json()).toEqual({
+            error: "internal",
+            message: "internal server error",
+            error_id: ErrorIds.unexpected,
+            tag: "common.unexpected",
+            attributes: {},
+        });
+    });
+});
+
+// The additive registered-error contract: every expected failure keeps its
+// legacy `error` code and status and gains error_id/tag/attributes. A shared
+// tag never collapses identities: the numeric ID is authoritative.
+interface RegisteredBody {
+    error: string;
+    message: string;
+    error_id: number;
+    tag: string;
+    attributes: Record<string, unknown>;
+}
+
+async function expectRegistered(
+    res: Response,
+    status: number,
+    expected: {
+        error: string;
+        errorId: number;
+        tag: string;
+        attributes?: Record<string, unknown>;
+    },
+): Promise<RegisteredBody> {
+    expect(res.status).toBe(status);
+    const body = (await res.json()) as RegisteredBody;
+    expect(body.error).toBe(expected.error);
+    expect(typeof body.message).toBe("string");
+    expect(body.error_id).toBe(expected.errorId);
+    expect(body.tag).toBe(expected.tag);
+    expect(body.attributes).toEqual(expected.attributes ?? {});
+    return body;
+}
+
+describe("registered error identities", () => {
+    it("maps malformed bodies to the bad-request identity on every endpoint", async () => {
+        const ctx = setup();
+        for (const path of [
+            "/signup",
+            "/signup/resend",
+            "/verify-email",
+            "/login",
+            "/refresh",
+            "/logout",
+            "/reset-password",
+            "/reset-password/confirm",
+        ]) {
+            await expectRegistered(await ctx.post(path, "junk"), 400, {
+                error: "bad_request",
+                errorId: ErrorIds.platformAccountBadRequest,
+                tag: "platform.account.bad-request",
+            });
+        }
+    });
+
+    it("maps the signup/verify flow failures to their identities", async () => {
+        const ctx = setup();
+        const email = "user@example.com";
+        await ctx.register(email);
+
+        await expectRegistered(await ctx.signup(email), 409, {
+            error: "email_taken",
+            errorId: ErrorIds.platformAccountEmailTaken,
+            tag: "platform.account.email-taken",
+        });
+        await expectRegistered(await ctx.post("/verify-email", { email, code: "123456" }), 409, {
+            error: "already_verified",
+            errorId: ErrorIds.platformAccountAlreadyVerified,
+            tag: "platform.account.already-verified",
+        });
+
+        const pending = "pending@example.com";
+        await ctx.signup(pending);
+        const wrong = await ctx.post("/verify-email", {
+            email: pending,
+            code: ctx.wrongCode(ctx.lastEmail(pending, "verify").code),
+        });
+        await expectRegistered(wrong, 401, {
+            error: "otp_invalid",
+            errorId: ErrorIds.platformAccountOtpInvalid,
+            tag: "platform.account.otp-invalid",
+        });
+
+        await expectRegistered(
+            await ctx.post("/verify-email", { email: "ghost@example.com", code: "123456" }),
+            401,
+            {
+                error: "otp_expired",
+                errorId: ErrorIds.platformAccountOtpExpired,
+                tag: "platform.account.otp-expired",
+            },
+        );
+    });
+
+    it("maps login failures to their identities", async () => {
+        const ctx = setup();
+        const email = "user@example.com";
+        await ctx.signup(email);
+
+        await expectRegistered(await ctx.login(email, PASSWORD), 403, {
+            error: "email_unverified",
+            errorId: ErrorIds.platformAccountEmailUnverified,
+            tag: "platform.account.email-unverified",
+        });
+        await expectRegistered(await ctx.login("ghost@example.com", PASSWORD), 401, {
+            error: "invalid_credentials",
+            errorId: ErrorIds.platformAccountInvalidCredentials,
+            tag: "platform.account.invalid-credentials",
+        });
+    });
+
+    it("maps token failures to distinct identities by call graph", async () => {
+        const ctx = setup();
+        const pair = await ctx.register("user@example.com");
+
+        // Refresh-token origin: unknown token at /refresh.
+        await expectRegistered(await ctx.refresh("not-a-real-token"), 401, {
+            error: "invalid_token",
+            errorId: ErrorIds.platformAccountRefreshTokenInvalid,
+            tag: "platform.account.invalid-token",
+        });
+
+        // Middleware origin: missing bearer token on an authenticated route.
+        await expectRegistered(await ctx.post("/deregister", { password: PASSWORD }), 401, {
+            error: "invalid_token",
+            errorId: ErrorIds.platformAccountAccessTokenInvalid,
+            tag: "platform.account.invalid-token",
+        });
+
+        // Account-state origin: the token version moved past the token after
+        // a password reset, so the stale access token fails the re-check.
+        await ctx.post("/reset-password", { email: "user@example.com" });
+        const mail = ctx.lastEmail("user@example.com", "reset");
+        expect(
+            (
+                await ctx.post("/reset-password/confirm", {
+                    email: "user@example.com",
+                    code: mail.code,
+                    newPassword: NEW_PASSWORD,
+                })
+            ).status,
+        ).toBe(200);
+        await expectRegistered(
+            await ctx.post(
+                "/deregister",
+                { password: NEW_PASSWORD },
+                { headers: { authorization: `Bearer ${pair.accessToken}` } },
+            ),
+            401,
+            {
+                error: "invalid_token",
+                errorId: ErrorIds.platformAccountAccessTokenStale,
+                tag: "platform.account.invalid-token",
+            },
+        );
+
+        // The three origins share one diagnostic tag but keep distinct IDs.
+        expect(ErrorIds.platformAccountRefreshTokenInvalid).not.toBe(
+            ErrorIds.platformAccountAccessTokenInvalid,
+        );
+        expect(ErrorIds.platformAccountAccessTokenInvalid).not.toBe(
+            ErrorIds.platformAccountAccessTokenStale,
+        );
+    });
+
+    it("maps a wrong deregister password to its own credentials identity", async () => {
+        const ctx = setup();
+        const pair = await ctx.register("user@example.com");
+        const res = await ctx.post(
+            "/deregister",
+            { password: "wrong-password" },
+            { headers: { authorization: `Bearer ${pair.accessToken}` } },
+        );
+        const body = await expectRegistered(res, 401, {
+            error: "invalid_credentials",
+            errorId: ErrorIds.platformAccountDeregisterInvalidCredentials,
+            tag: "platform.account.invalid-credentials",
+        });
+        expect(body.message).toBe("incorrect password");
+        // Same tag as sign-in, different origin and ID.
+        expect(body.error_id).not.toBe(ErrorIds.platformAccountInvalidCredentials);
+    });
+
+    it("registers the resend-cooldown and daily-cap 429 paths", async () => {
+        const ctx = setup();
+        const email = "user@example.com";
+        // Move the clock forward into a fresh daily window so the advances
+        // below cannot roll it over (which would reset the cap) mid-test.
+        // Forward, not backward: a past-due fake time makes workerd fire the
+        // OTP instance's reclamation alarm immediately and wipe the state
+        // under test (see rate-window.ts).
+        const dayMs = OTP_DAILY_SEND_WINDOW_SEC * 1000;
+        vi.setSystemTime((Math.floor(Date.now() / dayMs) + 1) * dayMs + 60 * 1000);
+        expect((await ctx.signup(email)).status).toBe(201);
+
+        // Resend cooldown surfaced as 429 by /signup/resend.
+        const cooldown = await ctx.post("/signup/resend", { email });
+        const cooldownRetryAfter = Number(cooldown.headers.get("retry-after"));
+        const cooldownBody = await expectRegistered(cooldown, 429, {
+            error: "rate_limited",
+            errorId: ErrorIds.platformAccountRateLimited,
+            tag: "platform.account.rate-limited",
+            attributes: { retry_after_seconds: cooldownRetryAfter },
+        });
+        expect(cooldownRetryAfter).toBeGreaterThan(0);
+        expect(cooldownRetryAfter).toBeLessThanOrEqual(OTP_VERIFY_RESEND_COOLDOWN_SEC);
+        expect(cooldownBody.attributes.retry_after_seconds).toBe(cooldownRetryAfter);
+
+        // Daily OTP send cap surfaced as 429 by /signup itself: burn the cap
+        // through the resend path with the clock moved past each cooldown.
+        // A fresh IP per request keeps the signup per-IP budget from masking
+        // the per-address cap under test.
+        for (let i = 1; i < OTP_DAILY_SEND_LIMIT; i++) {
+            advance((OTP_VERIFY_RESEND_COOLDOWN_SEC + 1) * 1000);
+            expect((await ctx.signup(email, { ip: `203.0.113.${i}` })).status).toBe(200);
+        }
+        advance((OTP_VERIFY_RESEND_COOLDOWN_SEC + 1) * 1000);
+        const capped = await ctx.signup(email, { ip: "203.0.113.250" });
+        const cappedRetryAfter = Number(capped.headers.get("retry-after"));
+        const cappedBody = await expectRegistered(capped, 429, {
+            error: "rate_limited",
+            errorId: ErrorIds.platformAccountRateLimited,
+            tag: "platform.account.rate-limited",
+            attributes: { retry_after_seconds: cappedRetryAfter },
+        });
+        expect(cappedRetryAfter).toBeGreaterThan(0);
+        expect(cappedBody.attributes.retry_after_seconds).toBe(cappedRetryAfter);
     });
 });
 

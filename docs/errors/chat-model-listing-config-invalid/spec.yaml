@@ -1,0 +1,22 @@
+id: 20003
+tag: chat.config.invalid
+severity: error
+attributes:
+  provider:
+    type: string
+    description:
+      en: "The chat provider kind: openai, anthropic, or deepseek."
+      zh: "聊天提供商类型：openai、anthropic 或 deepseek。"
+  field:
+    type: string
+    optional: true
+    description:
+      en: "The configuration field that failed validation, when known: api_key or proxy_url."
+      zh: "未通过验证的配置字段（已知时）：api_key 或 proxy_url。"
+content:
+  en:
+    title: Invalid model list configuration
+    short: The model list request could not be prepared. Check the API key, base URL, and proxy settings, then try again.
+  zh:
+    title: 模型列表配置无效
+    short: 无法准备模型列表请求。请检查 API 密钥、Base URL 和代理设置后重试。

@@ -1,0 +1,10 @@
+id: 12102
+tag: fit.share.load-failed
+severity: error
+content:
+  en:
+    title: Fit unavailable
+    short: This fit could not be loaded for sharing. It may have been deleted, or its data is unreadable.
+  zh:
+    title: 配置不可用
+    short: 无法加载该配置用于分享。配置可能已被删除，或数据无法读取。

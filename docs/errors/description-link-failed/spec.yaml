@@ -1,0 +1,10 @@
+id: 24006
+tag: app.description.link-failed
+severity: error
+content:
+  en:
+    title: Description link could not be opened
+    short: The external link in this description could not be opened. Check that a browser is available and try again.
+  zh:
+    title: 无法打开描述中的链接
+    short: 无法打开此描述中的外部链接。请检查是否有可用浏览器后重试。

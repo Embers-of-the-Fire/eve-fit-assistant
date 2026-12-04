@@ -1,9 +1,8 @@
-import "dart:convert";
-
 import "package:dio/dio.dart";
 import "package:efa_error/efa_error.dart";
 
 import "package:efa_platform_client/src/dio_options.dart";
+import "package:efa_platform_client/src/error_envelope.dart";
 
 const String _authBasePath = "/platform/auth";
 
@@ -16,11 +15,22 @@ class AuthTokenPair {
     required this.expiresIn,
   });
 
-  factory AuthTokenPair.fromJson(Map<String, dynamic> json) => AuthTokenPair(
-    accessToken: json["accessToken"] as String,
-    refreshToken: json["refreshToken"] as String,
-    expiresIn: json["expiresIn"] as int,
-  );
+  /// Validates every field eagerly: a malformed pair would otherwise slip
+  /// through as a late cast failure (mirrors the TypeScript client's
+  /// contract).
+  factory AuthTokenPair.fromJson(Map<String, dynamic> json) {
+    final accessToken = json["accessToken"];
+    final refreshToken = json["refreshToken"];
+    final expiresIn = json["expiresIn"];
+    if (accessToken is! String || refreshToken is! String || expiresIn is! int) {
+      throw AccountApiException(null, null, "malformed token pair", null, Errors.unexpected());
+    }
+    return AuthTokenPair(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      expiresIn: expiresIn,
+    );
+  }
 
   final String accessToken;
   final String refreshToken;
@@ -54,7 +64,7 @@ class PlatformAccountInfo {
         !roles.every((role) => role is String) ||
         permissions is! List<dynamic> ||
         !permissions.every((token) => token is String)) {
-      throw const AccountApiException(null, null, "malformed account info");
+      throw AccountApiException(null, null, "malformed account info", null, Errors.unexpected());
     }
     return PlatformAccountInfo(
       userId: userId,
@@ -74,8 +84,17 @@ class PlatformAccountInfo {
   final List<String> permissions;
 }
 
-/// HTTP failure from the auth API; [code] is the worker's error-envelope code
-/// (`invalid_credentials`, `otp_invalid`, `email_taken`, ...) when present.
+/// HTTP failure from the auth API.
+///
+/// [errorInfo] is the primary payload: it is decoded from the response's
+/// canonical (`{error: {id, tag, attributes}}`) or additive (`{error: code,
+/// message, error_id, tag, attributes}`) envelope with unknown IDs and
+/// attributes preserved; a transport failure carries
+/// [ErrorIds.networkUnavailable] (1001) and a malformed/unexpected boundary
+/// response [ErrorIds.unexpected] (1000). [code] is the legacy envelope code
+/// (`invalid_credentials`, `otp_invalid`, `email_taken`, ...) and [message]
+/// the legacy diagnostic text, kept for temporary legacy-only responses;
+/// they are not the authoritative localized UI copy.
 class AccountApiException implements Exception {
   const AccountApiException(
     this.statusCode, [
@@ -88,13 +107,24 @@ class AccountApiException implements Exception {
   final int? statusCode;
   final String? code;
   final String? message;
+
+  /// Typed registry payload decoded from the response envelope; see the
+  /// class doc for the transport/malformed boundary mapping.
   final ErrorInfo? errorInfo;
 
   /// Value of the `Retry-After` header on `429 rate_limited` responses.
   final int? retryAfterSec;
 
+  /// Legacy compatibility predicate: dispatches on the HTTP status and the
+  /// legacy envelope code only (never on tag or message). Kept for the
+  /// session's refresh-rejected detection; new code should branch on
+  /// [errorInfo]'s numeric ID instead.
   bool get isInvalidToken => statusCode == 401 || code == "invalid_token";
 
+  /// Legacy compatibility predicate: dispatches on the legacy envelope code
+  /// only (never on tag or message). Kept for the login redirect to the
+  /// verification flow; new code should branch on [errorInfo]'s numeric ID
+  /// instead.
   bool get isEmailUnverified => code == "email_unverified";
 
   @override
@@ -209,7 +239,7 @@ class AccountApiClient {
   }) async {
     final data = await _post(path, body, bearer: bearer);
     if (data == null) {
-      throw const AccountApiException(null, null, "empty response body");
+      throw AccountApiException(null, null, "empty response body", null, Errors.unexpected());
     }
     return data;
   }
@@ -220,48 +250,36 @@ class AccountApiClient {
     String? bearer,
   }) async {
     try {
-      final response = await _dio.post<Map<String, dynamic>>(
+      final response = await _dio.post<dynamic>(
         "$origin$_authBasePath$path",
         data: body,
         options: bearer == null ? null : Options(headers: {"Authorization": "Bearer $bearer"}),
       );
-      return response.data;
+      final data = response.data;
+      // A success body that is not a JSON object is as unusable as an empty
+      // one; both read as a null envelope at the call sites.
+      if (data is Map<String, dynamic>) return data;
+      return null;
     } on DioException catch (e) {
       throw _mapDioException(e);
     }
   }
 
   Exception _mapDioException(DioException e) {
-    final body = _decodeErrorBody(e.response?.data);
-    final retryAfter = int.tryParse(e.response?.headers.value("retry-after") ?? "");
-    return AccountApiException(
-      e.response?.statusCode,
-      body?.error,
-      body?.message ?? e.message,
-      retryAfter,
-      body?.errorInfo,
+    final response = e.response;
+    final retryAfter = int.tryParse(response?.headers.value("retry-after") ?? "");
+    final envelope = decodePlatformErrorEnvelope(
+      response?.data,
+      retryAfterSec: retryAfter,
+      enrichLegacyAuth: true,
+      authPath: e.requestOptions.path,
     );
-  }
-
-  ({String? error, String? message, ErrorInfo? errorInfo})? _decodeErrorBody(Object? data) {
-    final Map<String, dynamic> json;
-    if (data is Map<String, dynamic>) {
-      json = data;
-    } else if (data is String) {
-      try {
-        json = jsonDecode(data) as Map<String, dynamic>;
-      } on Object {
-        return null;
-      }
-    } else {
-      return null;
-    }
-    final legacyError = json["error"];
-    final legacyMessage = json["message"];
-    return (
-      error: legacyError is String ? legacyError : null,
-      message: legacyMessage is String ? legacyMessage : null,
-      errorInfo: ErrorInfo.tryParse(json),
+    return AccountApiException(
+      response?.statusCode,
+      envelope?.error,
+      envelope?.message ?? e.message ?? e.error?.toString(),
+      retryAfter,
+      resolveBoundaryErrorInfo(hasResponse: response != null, envelope: envelope),
     );
   }
 }

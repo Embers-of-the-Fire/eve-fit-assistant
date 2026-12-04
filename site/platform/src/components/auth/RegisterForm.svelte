@@ -1,8 +1,9 @@
 <script lang="ts">
+import type { ErrorInfo } from "efa-error-ts";
 import { untrack } from "svelte";
 import { getSession } from "../../lib/auth.svelte";
 import {
-    accountErrorMessage,
+    accountErrorInfo,
     isValidAccountCode,
     isValidAccountEmail,
     isValidAccountPassword,
@@ -12,6 +13,7 @@ import {
     clearPendingVerificationEmail,
     readPendingVerificationEmail,
 } from "../../lib/pending-verification";
+import ErrorNotice from "../ErrorNotice.svelte";
 
 interface Props {
     startAtVerification?: boolean;
@@ -30,10 +32,12 @@ let password = $state("");
 let code = $state("");
 let busy = $state(false);
 let error = $state<string | null>(null);
+let errorInfo = $state<ErrorInfo | null>(null);
 let notice = $state<string | null>(null);
 
 async function submitSignup() {
     error = null;
+    errorInfo = null;
     if (!isValidAccountEmail(email)) {
         error = t("account.invalidEmail");
         return;
@@ -48,7 +52,7 @@ async function submitSignup() {
         notice = t("account.codeSent");
         step = "verify";
     } catch (err) {
-        error = accountErrorMessage(err);
+        errorInfo = accountErrorInfo(err);
     } finally {
         busy = false;
     }
@@ -56,6 +60,7 @@ async function submitSignup() {
 
 async function submitVerify() {
     error = null;
+    errorInfo = null;
     if (!isValidAccountEmail(email)) {
         error = t("account.invalidEmail");
         return;
@@ -70,7 +75,7 @@ async function submitVerify() {
         clearPendingVerificationEmail();
         window.location.assign("/account");
     } catch (err) {
-        error = accountErrorMessage(err);
+        errorInfo = accountErrorInfo(err);
     } finally {
         busy = false;
     }
@@ -78,6 +83,7 @@ async function submitVerify() {
 
 async function resend() {
     error = null;
+    errorInfo = null;
     notice = null;
     if (!isValidAccountEmail(email)) {
         error = t("account.invalidEmail");
@@ -88,7 +94,7 @@ async function resend() {
         await session.resendSignupCode(email.trim());
         notice = t("account.codeSent");
     } catch (err) {
-        error = accountErrorMessage(err);
+        errorInfo = accountErrorInfo(err);
     } finally {
         busy = false;
     }
@@ -107,7 +113,9 @@ const errorClass =
 <section class="mx-auto max-w-md rounded border border-console-border bg-console-surface p-6">
     <h1 class="mb-4 text-2xl font-bold text-console-text">{t("account.registerTitle")}</h1>
 
-    {#if error !== null}
+    {#if errorInfo !== null}
+        <ErrorNotice error={errorInfo} />
+    {:else if error !== null}
         <p class={errorClass}>{error}</p>
     {/if}
     {#if notice !== null}

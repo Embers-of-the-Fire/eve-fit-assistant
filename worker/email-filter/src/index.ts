@@ -1,16 +1,20 @@
+import { Errors, formatInlineError } from "efa-error-ts";
+
 interface Env {
     FORWARD_TO: string;
 }
 
+const SUBJECT_PREFIX = "[EFA/Security]";
+
 export default {
     async email(message: ForwardableEmailMessage, env: Env, _ctx: ExecutionContext) {
         const subject = message.headers.get("subject") ?? "";
-        const prefix = "[EFA/Security]";
 
-        if (subject.startsWith(prefix)) {
+        if (subject.startsWith(SUBJECT_PREFIX)) {
             await message.forward(env.FORWARD_TO);
         } else {
-            message.setReject(`Subject must start with "${prefix}"`);
+            const error = Errors.emailFilterSubjectPrefix({ requiredPrefix: SUBJECT_PREFIX });
+            message.setReject(formatInlineError(error, "en"));
         }
     },
 };

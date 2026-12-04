@@ -1,0 +1,11 @@
+id: 30007
+tag: platform.account.otp-invalid
+severity: error
+http_status: 401
+content:
+  en:
+    title: Incorrect code
+    short: The verification code is incorrect. Check the latest email and try again; too many wrong attempts invalidate the code.
+  zh:
+    title: 验证码错误
+    short: 验证码不正确。请核对最新邮件后重试；多次输入错误会使验证码失效。

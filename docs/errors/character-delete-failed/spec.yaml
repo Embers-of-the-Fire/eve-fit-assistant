@@ -1,0 +1,10 @@
+id: 24025
+tag: character.delete-failed
+severity: error
+content:
+  en:
+    title: Character profile could not be deleted
+    short: The character profile or its registry entry could not be removed. Check storage access and try again.
+  zh:
+    title: 无法删除角色档案
+    short: 无法移除角色档案或其注册记录。请检查存储访问权限后重试。

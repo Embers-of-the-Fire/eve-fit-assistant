@@ -1,9 +1,11 @@
 import "dart:async";
 
-import "package:efa_fit/efa_fit.dart";
-import "package:eve_fit_assistant/components/dialog/dialog.dart";
+import "package:efa_error/efa_error.dart";
+import "package:efa_fit/efa_fit.dart" show FitLinkNotFoundException;
+import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/deeplink/app_link_handler.dart";
+import "package:eve_fit_assistant/features/fit_link/importer.dart";
 import "package:eve_fit_assistant/features/fit_link/native_intake.dart";
 import "package:eve_fit_assistant/features/fit_link/providers.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -80,14 +82,29 @@ class _FitLinkIntakeGateState extends ConsumerState<FitLinkIntakeGate> {
       await widget.appRouter.push(FitRoute(fitId: metadata.fitId));
     } on FitLinkNotFoundException {
       debug("Fit link not recognized, dropped");
-    } on EfaFitFormatException {
-      if (mounted) await _showInvalidDialog();
+    } on FitLinkImportException catch (error) {
+      if (!mounted) return;
+      if (error.isValidationFailure) {
+        // The link itself is bad: blocking dialog with registry content.
+        await showAppErrorDialog(context, error: error.info);
+      } else {
+        // Transport/upstream failure: transient inline surface.
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(formatInlineError(error.info, locale: context.locale.languageCode)),
+          ),
+        );
+      }
     } on Object catch (e, st) {
       warning("Fit link import failed: $e", stackTrace: st);
       if (mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(context.l10n.fitImportUnknownError)));
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
+            ),
+          ),
+        );
       }
     } finally {
       _consuming = false;
@@ -145,15 +162,4 @@ class _FitLinkIntakeGateState extends ConsumerState<FitLinkIntakeGate> {
       sub.close();
     }
   }
-
-  Future<void> _showInvalidDialog() => showDialog<void>(
-    context: context,
-    builder: (context) => AppDialog(
-      title: context.l10n.fitLinkInvalidDialogTitle,
-      content: Text(context.l10n.fitLinkInvalidDialogDescription),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.l10n.close)),
-      ],
-    ),
-  );
 }

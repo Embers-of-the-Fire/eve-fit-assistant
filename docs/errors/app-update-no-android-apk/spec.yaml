@@ -1,0 +1,10 @@
+id: 23002
+tag: app.update.no-artifact
+severity: error
+content:
+  en:
+    title: No Android APK available
+    short: This release does not include an Android APK. Download it manually or wait for a release with Android artifacts.
+  zh:
+    title: 没有 Android APK
+    short: 此版本不包含 Android APK。请手动下载，或等待包含 Android 产物的版本。

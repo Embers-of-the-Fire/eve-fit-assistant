@@ -6,8 +6,10 @@
 // against the resource (e.g. own vs. all) using getAuthPermissions.
 
 import { type AclActionMap, createAcl, isAclToken } from "efa-acl-ts";
+import { Errors } from "efa-error-ts";
 import type { Context, Env, MiddlewareHandler } from "hono";
 
+import { registeredErrorJson } from "../error-response.ts";
 import { type AclEnv, getUserAcl } from "./acl.ts";
 import { getAuthUser } from "./middleware.ts";
 
@@ -16,12 +18,6 @@ declare module "hono" {
         // Resolved ACL permission tokens; set by requirePermission.
         authPermissions?: string[];
     }
-}
-
-// Error envelope identical to the public app's; kept local so this module
-// does not depend on the app it serves (same pattern as middleware.ts).
-function errorJson(status: 403, code: string, message: string): Response {
-    return Response.json({ error: code, message }, { status });
 }
 
 /**
@@ -40,7 +36,11 @@ export function requirePermission<E extends Env & { Bindings: AclEnv }>(
         // Schema guard drops tokens from a newer/older schema revision.
         const acl = createAcl(permissions.filter(isAclToken));
         if (acl.can(action) === false) {
-            return errorJson(403, "forbidden", "permission denied");
+            return registeredErrorJson(Errors.platformAccountPermissionDenied({ action }), {
+                status: 403,
+                code: "forbidden",
+                message: "permission denied",
+            });
         }
         await next();
     };

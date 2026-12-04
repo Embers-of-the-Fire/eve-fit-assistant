@@ -48,6 +48,11 @@ complete once the uploader has posted every segment and link frame and then
 frozen it in the ``snapshots`` registry (``complete``, verified
 server-side via ``SUM(entry_count)`` over the segment links); readers must
 check that registry before serving data.
+
+Error replies keep the legacy ``error`` string and per-frame detail fields
+and additively carry the error-registry payload (``error_id``, ``tag``,
+``attributes``); ``SyncFrameError`` surfaces the numeric ErrorID in the
+raised diagnostic.
 """
 
 from __future__ import annotations
@@ -174,6 +179,41 @@ class SyncTransport(Protocol):
     def close(self) -> None: ...
 
 
+class SyncFrameError(RuntimeError):
+    """A data-sync frame was answered with an ``ok: false`` reply.
+
+    Carries the worker's additive error-registry payload: ``error_id`` is the
+    numeric ErrorID (``None`` for legacy replies without one), plus the
+    diagnostic ``tag`` and safe scalar ``attributes``. Unknown numeric IDs
+    are preserved as-is — the registry is additive, so a newer worker may
+    report IDs this checkout does not know yet. The full reply dict stays
+    available on ``reply`` for the legacy detail fields (``details``,
+    ``rejected``, ``duplicates``, ``missing``, ``expected``, ``registered``).
+    """
+
+    def __init__(self, frame: str, reply: dict[str, Any]) -> None:
+        self.frame = frame
+        self.reply = reply
+        error_id = reply.get("error_id")
+        self.error_id: int | None = (
+            error_id if isinstance(error_id, int) and not isinstance(error_id, bool) else None
+        )
+        tag = reply.get("tag")
+        self.tag: str | None = tag if isinstance(tag, str) else None
+        attributes = reply.get("attributes")
+        self.attributes: dict[str, Any] = attributes if isinstance(attributes, dict) else {}
+        if self.error_id is not None:
+            legacy = reply.get("error")
+            detail = legacy if isinstance(legacy, str) else str(reply)
+            summary = f"error_id={self.error_id}"
+            if self.tag is not None:
+                summary += f", tag={self.tag}"
+            message = f"D1 sync '{frame}' frame returned error ({summary}): {detail}"
+        else:
+            message = f"D1 sync '{frame}' frame returned error: {reply}"
+        super().__init__(message)
+
+
 class WebSocketTransport:
     """WebSocket transport for the platform data-sync worker's SyncSession.
 
@@ -276,7 +316,7 @@ class WebSocketTransport:
                 break
             warning(f"D1 sync: discarding unexpected reply: {str(reply)[:200]}")
         if not reply.get("ok", False):
-            raise RuntimeError(f"D1 sync '{path}' frame returned error: {reply}")
+            raise SyncFrameError(path, reply)
         return reply
 
 

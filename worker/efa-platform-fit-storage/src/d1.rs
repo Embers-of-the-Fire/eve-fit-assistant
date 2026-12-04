@@ -25,7 +25,7 @@ fn js_blob(bytes: &[u8]) -> JsValue {
 /// non-ASCII hash (e.g. "aé…") would panic on a non-char boundary.
 fn hex_to_bytes(hex: &str) -> Result<Vec<u8>, ApiError> {
     if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(ApiError::bad_request(
+        return Err(ApiError::invalid_snapshot_hash(
             "snapshot_hash must be a 64-character ASCII hexadecimal string",
         ));
     }

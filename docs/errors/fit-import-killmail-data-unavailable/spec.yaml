@@ -1,0 +1,10 @@
+id: 12018
+tag: fit.import.killmail.data-unavailable
+severity: error
+content:
+  en:
+    title: Game data not ready
+    short: The game data needed for import is still loading. Wait for it to finish and try again.
+  zh:
+    title: 游戏数据尚未就绪
+    short: 导入所需的游戏数据仍在加载。请等待加载完成后重试。

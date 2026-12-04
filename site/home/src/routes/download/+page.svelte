@@ -1,8 +1,14 @@
 <script lang="ts">
-import { RELEASE_API_URL } from "#lib/api/releases.js";
+import { Errors, formatInlineError } from "efa-error-ts";
+import {
+    decodeReleaseError,
+    isRegistryNotFound,
+    RELEASE_API_URL,
+    type ReleaseApiError,
+} from "#lib/api/releases.js";
 import type { ArtifactInfo, VariantInfo } from "#lib/download-state.svelte.js";
 import { downloadState } from "#lib/download-state.svelte.js";
-import { t } from "#lib/i18n/index.svelte.js";
+import { locale, t } from "#lib/i18n/index.svelte.js";
 import type { TranslationKey } from "#lib/i18n/translations.js";
 
 type ApiResponse =
@@ -12,11 +18,7 @@ type ApiResponse =
           channels: string[];
           defaultChannel: string;
       }
-    | {
-          ok: false;
-          error: string;
-          channels: string[];
-      };
+    | ReleaseApiError;
 
 function formatSize(bytes: number): string {
     const mb = bytes / (1024 * 1024);
@@ -142,9 +144,12 @@ $effect(() => {
             if (cancelled) return;
             downloadState.channels = data.channels;
             if (!data.ok) {
-                downloadState.state = data.error.includes("not found") ? "empty" : "error";
+                const info = decodeReleaseError(data);
+                downloadState.error = info;
+                downloadState.state = isRegistryNotFound(data, info) ? "empty" : "error";
                 return;
             }
+            downloadState.error = null;
             downloadState.artifacts = data.artifacts;
             if (!data.artifacts[downloadState.activeChannel]) {
                 downloadState.activeChannel =
@@ -154,8 +159,12 @@ $effect(() => {
             }
             downloadState.state = "loaded";
         })
-        .catch(() => {
+        .catch((err) => {
             if (cancelled) return;
+            // fetch() rejects on transport failure; res.json() rejects with
+            // SyntaxError on a malformed body, which is unexpected instead.
+            downloadState.error =
+                err instanceof SyntaxError ? Errors.unexpected() : Errors.networkUnavailable();
             downloadState.state = "error";
         });
     return () => {
@@ -293,7 +302,11 @@ const stagger2 = "animate-[fade-in-up_0.7s_ease-out_0.15s_forwards] opacity-0";
 			<div class="card-hover-glow mx-auto max-w-md rounded-lg border border-eve-red/30 bg-eve-surface p-10 text-center">
 				<div class="mb-4 text-3xl text-eve-red">&#9888;</div>
 				<h2 class="text-xl font-semibold text-eve-text">{t('download.error')}</h2>
-				<p class="mt-3 text-sm text-eve-text-muted">{t('download.error_desc')}</p>
+				{#if downloadState.error}
+					<p class="mt-3 text-sm text-eve-text-muted">{formatInlineError(downloadState.error, locale.current)}</p>
+				{:else}
+					<p class="mt-3 text-sm text-eve-text-muted">{t('download.error_desc')}</p>
+				{/if}
 				<a
 					href="https://github.com/Embers-of-the-Fire/eve-fit-assistant/releases"
 					target="_blank"

@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/resource_index.pb.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
@@ -12,6 +13,7 @@ import "package:eve_fit_assistant/storage/repo/resource_policy.dart";
 import "package:eve_fit_assistant/storage/repo/resource_resolution.dart";
 import "package:eve_fit_assistant/storage/repo/utils.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
+import "package:protobuf/protobuf.dart" show InvalidProtocolBufferException;
 
 // ── State machine ────────────────────────────────────────────────────────────
 
@@ -69,13 +71,21 @@ class ProvisionerComplete extends ProvisionerState {
   final String checkoutId;
   final String resourceSnapshotHash;
   final IList<String> failedBlobs;
+
+  ErrorInfo? get warning =>
+      failedBlobs.isEmpty ? null : Errors.provisioningBlobsIncomplete(count: failedBlobs.length);
 }
 
 class ProvisionerFatal extends ProvisionerState {
-  const ProvisionerFatal({required this.message, this.retryable = true});
+  const ProvisionerFatal({
+    required this.error,
+    required this.retryable,
+    this.requiresAppUpdate = false,
+  });
 
-  final String message;
+  final ErrorInfo error;
   final bool retryable;
+  final bool requiresAppUpdate;
 }
 
 // ── Provisioner ──────────────────────────────────────────────────────────────
@@ -160,6 +170,17 @@ class CheckoutProvisioner {
   ///
   /// Safe to call at most once per [configure]; re-configure before re-executing.
   Future<void> execute() async {
+    try {
+      await _execute();
+    } catch (e, stackTrace) {
+      warning("Checkout provisioning failed: $e", stackTrace: stackTrace);
+      if (!_cancelled) {
+        _emit(ProvisionerFatal(error: Errors.unexpected(), retryable: true));
+      }
+    }
+  }
+
+  Future<void> _execute() async {
     final channel = _channel;
     final channelName = _channelName;
     final serverId = _serverId;
@@ -175,7 +196,8 @@ class CheckoutProvisioner {
         generationHash == null ||
         resourceSnapshotHash == null ||
         resolutionContext == null) {
-      _emit(const ProvisionerFatal(message: "Provisioner not configured"));
+      warning("Checkout provisioner executed without configuration");
+      _emit(ProvisionerFatal(error: Errors.unexpected(), retryable: false));
       return;
     }
 
@@ -188,8 +210,9 @@ class CheckoutProvisioner {
     if (_cancelled) return;
     if (indexResult.isLeft()) {
       final err = indexResult.getLeft().toNullable()!;
-      final msg = err is CatalogNetworkError ? err.message : "Failed to fetch resource index";
-      _emit(ProvisionerFatal(message: msg, retryable: err is CatalogNetworkError));
+      if (!err.cancelled) {
+        _emit(ProvisionerFatal(error: err.error, retryable: err.retryable));
+      }
       return;
     }
 
@@ -197,7 +220,17 @@ class CheckoutProvisioner {
     try {
       resourceIndex = decodeResourceIndex(indexResult.getRight().toNullable()!);
     } on UnsupportedResourceIndexError catch (e) {
-      _emit(ProvisionerFatal(message: e.toString(), retryable: false));
+      _emit(
+        ProvisionerFatal(
+          error: e.error,
+          retryable: e.retryable,
+          requiresAppUpdate: e.requiresAppUpdate,
+        ),
+      );
+      return;
+    } on InvalidProtocolBufferException catch (e, stackTrace) {
+      warning("Invalid provisioning resource index: $e", stackTrace: stackTrace);
+      _emit(ProvisionerFatal(error: Errors.provisioningIndexInvalid(), retryable: false));
       return;
     }
 
@@ -293,7 +326,7 @@ class CheckoutProvisioner {
               downloaded++;
               tracker.blobComplete(idx, entry.size.toInt());
             } catch (e, stackTrace) {
-              warning("Failed to write blob: ${entry.resourceId}", stackTrace: stackTrace);
+              warning("Failed to write blob: ${entry.resourceId}: $e", stackTrace: stackTrace);
               tracker.blobAborted(idx);
               failedBlobs.add(entry.resourceId);
             }
@@ -337,10 +370,9 @@ class CheckoutProvisioner {
     final metaResult = await remoteCatalog.fetchResourceSnapshotMeta(resourceSnapshotHash);
     if (metaResult.isLeft()) {
       final err = metaResult.getLeft().toNullable()!;
-      final msg = err is CatalogNetworkError
-          ? err.message
-          : "Failed to fetch resource snapshot metadata";
-      _emit(ProvisionerFatal(message: msg, retryable: err is CatalogNetworkError));
+      if (!err.cancelled) {
+        _emit(ProvisionerFatal(error: err.error, retryable: err.retryable));
+      }
       return;
     }
     final localSnapshotHash = await assetStore.writeResourceSnapshot(
@@ -360,7 +392,7 @@ class CheckoutProvisioner {
     );
 
     if (result.isNone()) {
-      _emit(const ProvisionerFatal(message: "Failed to create checkout", retryable: false));
+      _emit(ProvisionerFatal(error: Errors.provisioningCheckoutFailed(), retryable: false));
       return;
     }
 
@@ -414,7 +446,7 @@ class CheckoutProvisioner {
     try {
       await assetStore.store.write(path, result.getRight().toNullable()!);
     } catch (e, stackTrace) {
-      warning("Failed to write server index for $channelName", stackTrace: stackTrace);
+      warning("Failed to write server index for $channelName: $e", stackTrace: stackTrace);
     }
   }
 }

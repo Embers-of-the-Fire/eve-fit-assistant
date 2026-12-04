@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 anyhow = "1.0.104"
+efa-error = { path = "../../packages/efa_error/rust" }
 worker = { version = "0.8.5", features = ["d1"] }
 worker-macros = { version = "0.8.5" }
 prost = "0.14.4"

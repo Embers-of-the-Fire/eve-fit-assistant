@@ -6,6 +6,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/storage/fs/file_blob_store.dart";
@@ -197,10 +198,7 @@ void main() {
       final result = await service.syncChannelGeneration("testing");
 
       expect(result.isLeft(), isTrue);
-      expect(
-        result.getLeft().toNullable(),
-        "Network error fetching generation resources for testing: timeout",
-      );
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
 
       // The new head must NOT be published: the previous generation hash stays.
       final metaJson = jsonDecode(File(headPath).readAsStringSync()) as Map<String, dynamic>;
@@ -232,10 +230,7 @@ void main() {
       final result = await service.syncChannelGeneration("testing");
 
       expect(result.isLeft(), isTrue);
-      expect(
-        result.getLeft().toNullable(),
-        "Network error fetching channel head meta: connection refused",
-      );
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
     });
 
     test("writes files atomically via tmp + rename", () async {
@@ -298,7 +293,7 @@ void main() {
       final result = await service.discoverChannels();
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Network error fetching channels: timeout");
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
     });
 
     test("returns Left on other catalog error", () async {
@@ -310,7 +305,7 @@ void main() {
       final result = await service.discoverChannels();
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Failed to parse channel registry: bad json");
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.catalogSchemaError);
     });
   });
 
@@ -357,10 +352,7 @@ void main() {
       final result = await service.fetchChannelInfo("testing");
 
       expect(result.isLeft(), isTrue);
-      expect(
-        result.getLeft().toNullable(),
-        "Network error fetching channel info: connection refused",
-      );
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
     });
 
     test("succeeds when server index fetch fails but head meta succeeds", () async {

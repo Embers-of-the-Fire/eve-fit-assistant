@@ -34,7 +34,7 @@ void main() {
     expect(message, "[E30001] 邮箱地址或密码不正确。请检查登录信息后重试。");
   });
 
-  testWidgets("unregistered legacy account errors retain their mapping", (tester) async {
+  testWidgets("legacy-only account errors use the generic registered fallback", (tester) async {
     late BuildContext context;
     await tester.pumpWidget(
       testApp(
@@ -52,6 +52,6 @@ void main() {
       const AccountApiException(401, "invalid_credentials", "legacy diagnostic"),
     );
 
-    expect(message, "邮箱或密码错误");
+    expect(message, "[E1000] 操作未能完成。请重试，或查看错误详情。");
   });
 }

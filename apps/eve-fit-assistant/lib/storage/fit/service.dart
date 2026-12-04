@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 
 import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/native_error.dart";
 import "package:eve_fit_assistant/config/engine_availability.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/constant/resource_vocabulary.g.dart";
@@ -55,18 +56,6 @@ String localizeFitErrorMessage(
     FitErrorMessageKey.fitStatsUnavailable => l10n.fitPageStatsUnavailableMessage,
     FitErrorMessageKey.fitCalculationsUnavailable => l10n.fitPageStatsUnavailableMessage,
   };
-}
-
-ErrorInfo _nativeErrorInfo(native_error.NativeError error) {
-  try {
-    return ErrorInfo(
-      id: error.id,
-      tag: error.tag,
-      attributes: Map<String, Object?>.from(jsonDecode(error.attributesJson) as Map),
-    );
-  } on Object {
-    return ErrorInfo(id: error.id, tag: error.tag);
-  }
 }
 
 @freezed
@@ -711,7 +700,9 @@ class NativeFitEngineService extends _$NativeFitEngineService {
       );
       state = NativeFitEngineState.error(
         messageKey: FitErrorMessageKey.fitCalculationsUnavailable,
-        errorInfo: errorValue is native_error.NativeError ? _nativeErrorInfo(errorValue) : null,
+        errorInfo: errorValue is native_error.NativeError
+            ? errorInfoFromNativeError(errorValue)
+            : null,
       );
       completer.complete();
     } finally {

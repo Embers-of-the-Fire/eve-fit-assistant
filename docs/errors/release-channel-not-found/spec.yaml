@@ -1,0 +1,17 @@
+id: 35004
+tag: release.channel.not-found
+severity: error
+http_status: 404
+attributes:
+  channel:
+    type: string
+    description:
+      en: The release channel from the request path.
+      zh: 请求路径中的发布频道。
+content:
+  en:
+    title: Unknown release channel
+    short: "The release channel {channel} does not exist. Choose a different channel and try again."
+  zh:
+    title: 未知的发布频道
+    short: "发布频道 {channel} 不存在。请选择其他频道后重试。"

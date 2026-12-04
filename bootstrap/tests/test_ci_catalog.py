@@ -68,7 +68,9 @@ def test_rust_kind_excludes_opaque_crates():
     kind = next(k for k in TASK_KINDS if k.id == "rust")
     assert kind.applies(PACKAGES_BY_ID["efa-chat"])
     assert not kind.applies(PACKAGES_BY_ID["eve-fit-os"])
-    assert not kind.applies(PACKAGES_BY_ID["release"])
+    assert kind.applies(PACKAGES_BY_ID["release"])
+    assert PACKAGES_BY_ID["release"].tests
+    assert not PACKAGES_BY_ID["release"].opaque
     commands = kind.commands(PACKAGES_BY_ID["efa-chat"])
     assert commands.lint == (
         "cargo fmt --check --package efa-chat",

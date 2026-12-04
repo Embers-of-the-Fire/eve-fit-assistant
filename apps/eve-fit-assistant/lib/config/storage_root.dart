@@ -1,7 +1,9 @@
 import "dart:convert";
 
 import "package:efa_compat/io.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/paths.dart";
+import "package:eve_fit_assistant/config/storage_errors.dart";
 import "package:flutter/foundation.dart";
 import "package:path/path.dart" as p;
 
@@ -45,6 +47,15 @@ class StorageRootPreference {
 
   /// Persists [root]; null or blank clears the preference (back to default).
   static Future<void> write(String? root) async {
+    try {
+      await _write(root);
+    } on FileSystemException catch (e, stackTrace) {
+      debugPrint("StorageRoot: failed to save preference: $e");
+      Error.throwWithStackTrace(StorageErrors.rootPreferenceFailed, stackTrace);
+    }
+  }
+
+  static Future<void> _write(String? root) async {
     final file = File(_configPath);
     final trimmed = root?.trim() ?? "";
     if (trimmed.isEmpty) {
@@ -74,6 +85,14 @@ class StorageRootMigrationConflictException implements Exception {
       "StorageRootMigrationConflictException: destination directories already exist: "
       "${conflictingPaths.join(", ")}";
 }
+
+/// Resolves failures at the storage-root settings boundary.
+ErrorInfo storageRootError(Object failure) => switch (failure) {
+  ErrorInfo() => failure,
+  StorageRootMigrationConflictException() => StorageErrors.rootConflict,
+  FileSystemException() => StorageErrors.rootMoveFailed,
+  _ => Errors.unexpected(),
+};
 
 /// Moves the app-owned storage directories from the current effective root to
 /// [newRoot], using the same rename-then-copy strategy as
@@ -126,10 +145,10 @@ Future<void> _moveStorageDir(String sourcePath, String targetPath) async {
     await _copyRecursively(source, staging);
     await staging.rename(targetPath);
     await _deleteQuietly(source);
-  } on FileSystemException catch (e) {
+  } on FileSystemException catch (e, stackTrace) {
     debugPrint("StorageRoot: failed to move '$sourcePath' -> '$targetPath': $e");
     await _deleteQuietly(staging);
-    rethrow;
+    Error.throwWithStackTrace(StorageErrors.rootMoveFailed, stackTrace);
   }
 }
 

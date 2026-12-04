@@ -124,6 +124,274 @@ describe("frame validation", () => {
     });
 });
 
+// Additive error-registry payloads: every expected failure carries the
+// numeric ErrorID, tag, and safe scalar attributes alongside the unchanged
+// legacy fields. Numeric IDs are pinned literally — they are the stable
+// identity and must never be reused or renumbered.
+describe("error registry payloads", () => {
+    it("marks HTTP auth and upgrade failures with their registry IDs", async () => {
+        const unauthorized = await worker.fetch(
+            new Request(`https://example.com${MOUNT}/sync`, {
+                headers: { Upgrade: "websocket" },
+            }),
+            env,
+        );
+        expect(unauthorized.status).toBe(401);
+        expect(await unauthorized.json()).toEqual({
+            ok: false,
+            error: "Unauthorized",
+            error_id: 34001,
+            tag: "data-sync.auth.unauthorized",
+            attributes: {},
+        });
+
+        const notUpgrade = await worker.fetch(
+            new Request(`https://example.com${MOUNT}/sync`, {
+                headers: { Authorization: `Bearer ${TOKEN}` },
+            }),
+            env,
+        );
+        expect(notUpgrade.status).toBe(426);
+        expect(await notUpgrade.json()).toEqual({
+            ok: false,
+            error: "Expected a WebSocket upgrade request",
+            error_id: 34002,
+            tag: "data-sync.upgrade-required",
+            attributes: {},
+        });
+    });
+
+    it("marks an invalid snapshot probe selector with its registry ID", async () => {
+        const res = await worker.fetch(
+            new Request(
+                `https://example.com${MOUNT}/snapshot?server_id=tranquility&snapshot_hash=bad`,
+            ),
+            env,
+        );
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+            ok: false,
+            error: "Invalid server_id or snapshot_hash",
+            error_id: 34003,
+            tag: "data-sync.snapshot.invalid-selector",
+            attributes: {},
+        });
+    });
+
+    it("marks malformed and invalid frames with their registry IDs", async () => {
+        const ws = await connect();
+
+        const malformed = await new Promise<Record<string, unknown>>((resolve) => {
+            ws.addEventListener("message", function onMessage(event) {
+                ws.removeEventListener("message", onMessage);
+                resolve(JSON.parse(event.data as string) as Record<string, unknown>);
+            });
+            ws.send("not json");
+        });
+        expect(malformed).toEqual({
+            ok: false,
+            error: "Invalid JSON message",
+            error_id: 34004,
+            tag: "data-sync.frame.invalid-json",
+            attributes: {},
+        });
+
+        const invalid = await call(ws, { id: 1, type: "unknown-type" });
+        expect(invalid.id).toBe(1);
+        expect(invalid.ok).toBe(false);
+        expect(invalid.error).toBe("Validation failed");
+        expect(invalid.error_id).toBe(34005);
+        expect(invalid.tag).toBe("data-sync.frame.validation-failed");
+        expect(invalid.attributes).toEqual({});
+        // The legacy zod issue list stays a structured sibling field.
+        expect(Array.isArray(invalid.details)).toBe(true);
+
+        ws.close();
+    });
+
+    it("marks content verification failures with per-origin registry IDs", async () => {
+        const ws = await connect();
+        const [segment] = await foldSegments([
+            { id: 587, content: new TextEncoder().encode("type-entry-587") },
+            { id: 600, content: new TextEncoder().encode("type-entry-600") },
+        ]);
+
+        // Hash mismatch: the declared hash does not match the content.
+        const mismatch = await call(ws, {
+            id: 1,
+            type: "content",
+            family: "types",
+            content_hash: "00".repeat(32),
+            entry_count: 2,
+            first_entry_id: 587,
+            last_entry_id: 600,
+            content_b64: toBase64(segment.bytes),
+        });
+        expect(mismatch).toEqual({
+            id: 1,
+            ok: false,
+            error: "Content verification failed",
+            rejected: [
+                {
+                    family: "types",
+                    content_hash: "00".repeat(32),
+                    reason: expect.stringContaining("hash mismatch"),
+                },
+            ],
+            error_id: 34007,
+            tag: "data-sync.content.hash-mismatch",
+            attributes: { family: "types", content_hash: "00".repeat(32) },
+        });
+
+        // Metadata mismatch: declared count/range disagrees with the index.
+        const metadata = await call(ws, {
+            id: 2,
+            type: "content",
+            family: "types",
+            content_hash: segment.hash,
+            entry_count: 3,
+            first_entry_id: 587,
+            last_entry_id: 600,
+            content_b64: toBase64(segment.bytes),
+        });
+        expect(metadata.error_id).toBe(34009);
+        expect(metadata.tag).toBe("data-sync.content.metadata-mismatch");
+        expect(metadata.attributes).toEqual({ family: "types", content_hash: segment.hash });
+
+        // Malformed index: hash-valid content whose index overruns the buffer.
+        const truncated = new Uint8Array(4);
+        new DataView(truncated.buffer).setUint32(0, 2, true);
+        const malformedIndex = await call(ws, {
+            id: 3,
+            type: "content",
+            family: "types",
+            content_hash: await sha256Hex(truncated),
+            entry_count: 2,
+            first_entry_id: 1,
+            last_entry_id: 2,
+            content_b64: toBase64(truncated),
+        });
+        expect(malformedIndex.error_id).toBe(34008);
+        expect(malformedIndex.tag).toBe("data-sync.content.malformed-index");
+        expect(malformedIndex.attributes).toEqual({
+            family: "types",
+            content_hash: await sha256Hex(truncated),
+        });
+
+        ws.close();
+    });
+
+    it("marks register and complete failures with their registry IDs", async () => {
+        const ws = await connect();
+        const serverId = "tranquility";
+        const snapshotHash = "ab".repeat(32);
+
+        const [segment] = await foldSegments([
+            { id: 1, content: new TextEncoder().encode("type-entry-1") },
+            { id: 2, content: new TextEncoder().encode("type-entry-2") },
+        ]);
+        const { blobId } = await uploadSegment(ws, 1, "types", segment);
+
+        // Unknown blob ids: legacy missing list plus the registry payload.
+        const unknown = await call(ws, {
+            id: 2,
+            type: "register",
+            server_id: serverId,
+            snapshot_hash: snapshotHash,
+            segments: [{ family: "types", seq: 0, blob_id: 424242 }],
+        });
+        expect(unknown).toEqual({
+            id: 2,
+            ok: false,
+            error: "Unknown blob ids",
+            missing: [{ family: "types", blob_id: 424242 }],
+            error_id: 34012,
+            tag: "data-sync.register.unknown-blobs",
+            attributes: { server_id: serverId, snapshot_hash: snapshotHash },
+        });
+
+        // Duplicate links: legacy duplicates list plus the registry payload.
+        const duplicate = await call(ws, {
+            id: 3,
+            type: "register",
+            server_id: serverId,
+            snapshot_hash: snapshotHash,
+            segments: [
+                { family: "types", seq: 0, blob_id: blobId },
+                { family: "types", seq: 1, blob_id: blobId },
+            ],
+        });
+        expect(duplicate).toEqual({
+            id: 3,
+            ok: false,
+            error: "Duplicate segment links",
+            duplicates: [{ family: "types", blob_id: blobId }],
+            error_id: 34011,
+            tag: "data-sync.register.duplicate-links",
+            attributes: { server_id: serverId, snapshot_hash: snapshotHash },
+        });
+
+        // Incomplete completion: the real SUM is reported both as the legacy
+        // top-level fields and as typed registry attributes.
+        await call(ws, {
+            id: 4,
+            type: "register",
+            server_id: serverId,
+            snapshot_hash: snapshotHash,
+            segments: [{ family: "types", seq: 0, blob_id: blobId }],
+        });
+        const incomplete = await call(ws, {
+            id: 5,
+            type: "complete",
+            server_id: serverId,
+            snapshot_hash: snapshotHash,
+            entry_count: 3,
+        });
+        expect(incomplete).toEqual({
+            id: 5,
+            ok: false,
+            error: "Snapshot incomplete",
+            expected: 3,
+            registered: 2,
+            error_id: 34013,
+            tag: "data-sync.snapshot.incomplete",
+            attributes: {
+                server_id: serverId,
+                snapshot_hash: snapshotHash,
+                expected: 3,
+                registered: 2,
+            },
+        });
+
+        // Freeze, then register again: the freeze conflict carries 34010.
+        const complete = await call(ws, {
+            id: 6,
+            type: "complete",
+            server_id: serverId,
+            snapshot_hash: snapshotHash,
+            entry_count: 2,
+        });
+        expect(complete).toEqual({ id: 6, ok: true });
+        const frozen = await call(ws, {
+            id: 7,
+            type: "register",
+            server_id: serverId,
+            snapshot_hash: snapshotHash,
+            segments: [{ family: "types", seq: 1, blob_id: blobId }],
+        });
+        expect(frozen).toEqual({
+            id: 7,
+            ok: false,
+            error: "Snapshot already complete",
+            error_id: 34010,
+            tag: "data-sync.snapshot.already-complete",
+            attributes: { server_id: serverId, snapshot_hash: snapshotHash },
+        });
+
+        ws.close();
+    });
+});
+
 // ---------------------------------------------------------------------------
 // Folded per-family segments (migrations/0003_folded.sql).
 // ---------------------------------------------------------------------------

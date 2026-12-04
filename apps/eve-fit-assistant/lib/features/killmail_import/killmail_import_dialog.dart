@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
 import "package:eve_fit_assistant/features/killmail_import/importer.dart";
 import "package:eve_fit_assistant/features/killmail_import/killboard_server.dart";
@@ -146,7 +147,7 @@ class _KillmailImportDialogState extends ConsumerState<KillmailImportDialog> {
     } on KillmailImportException catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _localizeImportError(error);
+        _error = formatInlineError(error.info, locale: context.locale.languageCode);
         // The WAF-blocked response cannot be retried client-side; offer the
         // paste fallback right away.
         if (error.code == KillmailImportErrorCode.fetchBlocked) {
@@ -155,26 +156,13 @@ class _KillmailImportDialogState extends ConsumerState<KillmailImportDialog> {
       });
     } on Object catch (_) {
       if (!mounted) return;
-      setState(() => _error = context.l10n.fitImportUnknownError);
+      setState(
+        () => _error = formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
+      );
     } finally {
       if (mounted) {
         setState(() => _busy = false);
       }
     }
   }
-
-  String _localizeImportError(KillmailImportException error) => switch (error.code) {
-    KillmailImportErrorCode.emptyInput => context.l10n.killmailImportErrorEmpty,
-    KillmailImportErrorCode.invalidUrl => context.l10n.killmailImportErrorInvalidUrl,
-    KillmailImportErrorCode.notFound => context.l10n.killmailImportErrorNotFound(
-      killmailId: error.detail ?? "?",
-    ),
-    KillmailImportErrorCode.fetchBlocked => context.l10n.killmailImportErrorBlocked,
-    KillmailImportErrorCode.fetchFailed => context.l10n.killmailImportErrorFetchFailed,
-    KillmailImportErrorCode.invalidKillmail => context.l10n.killmailImportErrorInvalid,
-    KillmailImportErrorCode.unavailableShip => context.l10n.fitImportErrorUnavailableShip(
-      shipName: error.detail ?? "?",
-    ),
-    KillmailImportErrorCode.unavailableData => context.l10n.fitImportErrorUnavailableData,
-  };
 }

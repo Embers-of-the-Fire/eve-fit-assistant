@@ -1,6 +1,8 @@
 @TestOn("vm")
 library;
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/config/locale.dart" as app_locale;
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/features/remote_content/channel_switch.dart";
@@ -98,26 +100,30 @@ void main() {
   });
 
   test("keeps the stored channel when discovery fails", () async {
-    when(() => mockRepoService.discoverChannels()).thenAnswer((_) async => const Left("boom"));
+    final error = Errors.networkUnavailable();
+    when(
+      () => mockRepoService.discoverChannels(),
+    ).thenAnswer((_) async => Left(RepoFailure(error: error)));
     final container = makeContainer();
 
     final failure = await container.read(channelSwitchActionProvider)("testing");
 
-    expect(failure, "boom");
+    expect(failure!.error, same(error));
     expect(container.read(appSettingServiceProvider).remoteContent.channel, "stable");
     verifyNever(() => mockUpdateService.rebindCheckoutsToChannel(any()));
     expect(repoStateNotifier.initializeCalls, 0);
   });
 
   test("keeps the stored channel when generation sync fails", () async {
+    final error = Errors.unexpected();
     when(
       () => mockRepoService.syncChannelGeneration(any()),
-    ).thenAnswer((_) async => const Left("sync failed"));
+    ).thenAnswer((_) async => Left(RepoFailure(error: error)));
     final container = makeContainer();
 
     final failure = await container.read(channelSwitchActionProvider)("testing");
 
-    expect(failure, "sync failed");
+    expect(failure!.error, same(error));
     expect(container.read(appSettingServiceProvider).remoteContent.channel, "stable");
     verifyNever(() => mockUpdateService.rebindCheckoutsToChannel(any()));
     expect(repoStateNotifier.initializeCalls, 0);

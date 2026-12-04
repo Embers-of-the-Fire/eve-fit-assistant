@@ -1,0 +1,10 @@
+id: 12010
+tag: fit.import.killmail.empty-input
+severity: error
+content:
+  en:
+    title: Nothing to import
+    short: Paste a killmail link, ID, or JSON before importing.
+  zh:
+    title: 没有可导入的内容
+    short: 请先粘贴击毁报告链接、ID 或 JSON 再导入。

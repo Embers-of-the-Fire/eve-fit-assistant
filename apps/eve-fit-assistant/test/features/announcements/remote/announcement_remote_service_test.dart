@@ -4,6 +4,7 @@ library;
 import "dart:io";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:dio_cache_interceptor/dio_cache_interceptor.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/logger.dart";
@@ -122,7 +123,11 @@ class _ErrorAdapter implements HttpClientAdapter {
     Stream<List<int>>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    throw DioException(requestOptions: options, message: "Network error");
+    throw DioException(
+      requestOptions: options,
+      type: DioExceptionType.connectionError,
+      message: "Network error",
+    );
   }
 
   @override
@@ -136,6 +141,30 @@ class _NotFoundAdapter implements HttpClientAdapter {
     Stream<List<int>>? requestStream,
     Future<void>? cancelFuture,
   ) async => ResponseBody.fromString("Not Found", 404);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _BodyFailureAdapter implements HttpClientAdapter {
+  _BodyFailureAdapter(this.type, {this.data});
+
+  final DioExceptionType type;
+  final Object? data;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    throw DioException(
+      requestOptions: options,
+      type: type,
+      response: Response<Object?>(requestOptions: options, statusCode: 503, data: data),
+      message: "private diagnostic",
+    );
+  }
 
   @override
   void close({bool force = false}) {}
@@ -416,22 +445,26 @@ void main() {
       expect(cached, _sampleBodyContent);
     });
 
-    test("returns null on network error", () async {
+    test("preserves structured network failure", () async {
       final dio = Dio(BaseOptions())..httpClientAdapter = _ErrorAdapter();
       final container = _createContainer(dio: dio);
       final service = container.read(announcementRemoteServiceProvider);
 
-      final body = await service.fetchBody(_bodyHash);
-      expect(body, isNull);
+      await expectLater(
+        service.fetchBody(_bodyHash),
+        throwsA(isA<ErrorInfo>().having((error) => error.id, "id", 1001)),
+      );
     });
 
-    test("returns null on 404 response", () async {
+    test("HTTP body failure has its own identity", () async {
       final dio = Dio(BaseOptions())..httpClientAdapter = _NotFoundAdapter();
       final container = _createContainer(dio: dio);
       final service = container.read(announcementRemoteServiceProvider);
 
-      final body = await service.fetchBody(_bodyHash);
-      expect(body, isNull);
+      await expectLater(
+        service.fetchBody(_bodyHash),
+        throwsA(isA<ErrorInfo>().having((error) => error.id, "id", 24125)),
+      );
     });
 
     test("returns null when remote content is disabled", () async {
@@ -440,6 +473,37 @@ void main() {
 
       final body = await service.fetchBody(_bodyHash);
       expect(body, isNull);
+    });
+
+    test("preserves unknown server ErrorInfo IDs", () async {
+      const error = ErrorInfo(id: 4294967295, tag: "future.announcement");
+      final dio = Dio(BaseOptions())
+        ..httpClientAdapter = _BodyFailureAdapter(
+          DioExceptionType.badResponse,
+          data: error.toEnvelope(),
+        );
+      final container = _createContainer(dio: dio);
+      await expectLater(
+        container.read(announcementRemoteServiceProvider).fetchBody(_bodyHash),
+        throwsA(isA<ErrorInfo>().having((value) => value.id, "id", error.id)),
+      );
+    });
+
+    test("unexpected adapter failures use 1000", () async {
+      final dio = Dio(BaseOptions())
+        ..httpClientAdapter = _BodyFailureAdapter(DioExceptionType.unknown);
+      final container = _createContainer(dio: dio);
+      await expectLater(
+        container.read(announcementRemoteServiceProvider).fetchBody(_bodyHash),
+        throwsA(isA<ErrorInfo>().having((value) => value.id, "id", 1000)),
+      );
+    });
+
+    test("cancellation keeps the nullable body contract", () async {
+      final dio = Dio(BaseOptions())
+        ..httpClientAdapter = _BodyFailureAdapter(DioExceptionType.cancel);
+      final container = _createContainer(dio: dio);
+      expect(await container.read(announcementRemoteServiceProvider).fetchBody(_bodyHash), isNull);
     });
   });
 }

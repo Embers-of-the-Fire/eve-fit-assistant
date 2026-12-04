@@ -2,8 +2,12 @@ import "dart:async";
 
 import "package:auto_route/auto_route.dart";
 import "package:efa_compat/io.dart" show Platform;
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
+import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
+import "package:eve_fit_assistant/config/logger.dart";
+import "package:eve_fit_assistant/features/report/errors.dart";
 import "package:eve_fit_assistant/features/report/report_api.dart";
 import "package:eve_fit_assistant/features/report/report_schema.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -408,11 +412,12 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
     } on ReportApiException catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      _showErrorDialog(e.message);
-    } on Object catch (e) {
+      _showErrorDialog(e.error);
+    } on Object catch (e, stackTrace) {
+      error("Report form submission failed", error: e, stackTrace: stackTrace);
       if (!mounted) return;
       setState(() => _submitting = false);
-      _showErrorDialog("An unexpected error occurred: $e");
+      _showErrorDialog(e is ErrorInfo ? e : Errors.unexpected());
     }
   }
 
@@ -469,53 +474,27 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
     );
   }
 
-  void _showErrorDialog(String message) {
+  void _showErrorDialog(ErrorInfo error) {
     unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => AppDialog(
-          title: context.l10n.reportErrorServer,
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(context.l10n.reportErrorNetwork),
-                if (message.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(message, style: Theme.of(context).textTheme.bodySmall),
-                ],
-                const SizedBox(height: 16),
-                Text(context.l10n.reportErrorExternalHint),
-                const SizedBox(height: 8),
-                ListTile(
-                  leading: const Icon(Icons.bug_report_outlined),
-                  title: Text(context.l10n.reportTileGitHub),
-                  subtitle: Text(context.l10n.reportTileGitHubDescription),
-                  contentPadding: EdgeInsets.zero,
-                  onTap: () {
-                    ctx.nav.pop();
-                    unawaited(_openUrl(Uri.parse(_githubIssuesUrl)));
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.description_outlined),
-                  title: Text(context.l10n.reportTileTencentForm),
-                  subtitle: Text(context.l10n.reportTileTencentFormDescription),
-                  contentPadding: EdgeInsets.zero,
-                  onTap: () {
-                    ctx.nav.pop();
-                    unawaited(_openUrl(Uri.parse(_tencentFormUrl)));
-                  },
-                ),
-              ],
-            ),
+      showAppErrorDialog(
+        context,
+        error: error,
+        actions: [
+          TextButton(
+            onPressed: () {
+              context.nav.pop();
+              unawaited(_openUrl(Uri.parse(_githubIssuesUrl)));
+            },
+            child: Text(context.l10n.reportTileGitHub),
           ),
-          actions: [
-            TextButton(onPressed: () => ctx.nav.pop(), child: Text(context.l10n.reportDialogClose)),
-          ],
-        ),
+          TextButton(
+            onPressed: () {
+              context.nav.pop();
+              unawaited(_openUrl(Uri.parse(_tencentFormUrl)));
+            },
+            child: Text(context.l10n.reportTileTencentForm),
+          ),
+        ],
       ),
     );
   }
@@ -524,15 +503,24 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
     try {
       final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!didLaunch && mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+            ),
+          ),
+        );
       }
-    } on Object {
+    } on Object catch (cause, stackTrace) {
+      error("Failed to open report link", error: cause, stackTrace: stackTrace);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+            ),
+          ),
+        );
       }
     }
   }

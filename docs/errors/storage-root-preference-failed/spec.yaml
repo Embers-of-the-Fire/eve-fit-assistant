@@ -1,0 +1,10 @@
+id: 24003
+tag: app.storage.root-preference-failed
+severity: error
+content:
+  en:
+    title: Storage location could not be saved
+    short: The storage location preference could not be saved. Check access to the default app support folder before restarting.
+  zh:
+    title: 无法保存存储位置
+    short: 无法保存存储位置偏好设置。请在重启前检查默认应用支持文件夹的访问权限。

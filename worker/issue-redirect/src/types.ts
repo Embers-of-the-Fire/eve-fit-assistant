@@ -1,3 +1,4 @@
+import type { JsonValue } from "efa-error-ts";
 import type { z } from "zod";
 import type {
     AgentFeedbackSchema,
@@ -39,4 +40,9 @@ export interface IssueResult {
 export interface ErrorResponse {
     error: string;
     details?: unknown;
+    // Additive registered identity (see docs/dev/error-registry.md); absent
+    // only on replies from unmigrated deployments.
+    error_id?: number;
+    tag?: string;
+    attributes?: Record<string, JsonValue>;
 }

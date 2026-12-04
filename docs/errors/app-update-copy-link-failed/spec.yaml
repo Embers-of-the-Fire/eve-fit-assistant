@@ -1,0 +1,10 @@
+id: 23014
+tag: app.update.copy-link-failed
+severity: error
+content:
+  en:
+    title: Could not copy the update link
+    short: The update link could not be copied to the clipboard. Try again or open the download in a browser.
+  zh:
+    title: 无法复制更新链接
+    short: 无法将更新链接复制到剪贴板。请重试，或在浏览器中打开下载。

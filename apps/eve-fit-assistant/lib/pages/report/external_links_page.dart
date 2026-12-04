@@ -1,8 +1,11 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
+import "package:eve_fit_assistant/config/logger.dart";
+import "package:eve_fit_assistant/features/report/errors.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
@@ -81,15 +84,24 @@ class ReportExternalLinksPage extends ConsumerWidget {
     try {
       final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!didLaunch && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+            ),
+          ),
+        );
       }
-    } on Object {
+    } on Object catch (cause, stackTrace) {
+      error("Failed to open external report link", error: cause, stackTrace: stackTrace);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+            ),
+          ),
+        );
       }
     }
   }
@@ -104,11 +116,19 @@ class ReportExternalLinksPage extends ConsumerWidget {
               ).showSnackBar(SnackBar(content: Text(context.l10n.reportCopyQQSuccess)));
             }
           })
-          .catchError((_) {
+          .catchError((Object cause, StackTrace stackTrace) {
+            error("Failed to copy report contact", error: cause, stackTrace: stackTrace);
             if (context.mounted) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(context.l10n.reportCopyQQError)));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    formatInlineError(
+                      ReportErrors.copyContact,
+                      locale: context.locale.languageCode,
+                    ),
+                  ),
+                ),
+              );
             }
           }),
     );

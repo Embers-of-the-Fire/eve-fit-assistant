@@ -1,0 +1,17 @@
+id: 31002
+tag: platform.public.not-found
+severity: error
+http_status: 404
+attributes:
+  resource:
+    type: string
+    description:
+      en: "The kind of resource that was not found: post, fit, comment, or ship."
+      zh: "未找到的资源类型：post、fit、comment 或 ship。"
+content:
+  en:
+    title: Not found
+    short: The requested content does not exist or was deleted.
+  zh:
+    title: 未找到
+    short: 请求的内容不存在或已被删除。

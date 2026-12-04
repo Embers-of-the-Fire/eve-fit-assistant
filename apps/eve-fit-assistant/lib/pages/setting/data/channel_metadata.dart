@@ -1,16 +1,17 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/generation_pointer.pb.dart";
 import "package:efa_proto/generation_resources.pb.dart";
 import "package:efa_proto/release_index.pb.dart";
 import "package:efa_proto/server_index.pb.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_head_meta.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_registry.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
-import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
@@ -364,7 +365,7 @@ class _ChannelMetadataPageState extends ConsumerState<ChannelMetadataPage>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              "${context.l10n.channelMetadataLoadFailed}: ${err is CatalogNetworkError ? err.message : err.toString()}",
+              formatInlineError(RepoErrors.catalog(err), locale: context.locale.languageCode),
             ),
           ),
         );

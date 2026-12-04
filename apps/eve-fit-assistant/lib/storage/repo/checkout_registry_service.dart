@@ -5,6 +5,7 @@ import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/storage/fs/blob_store.dart";
 import "package:eve_fit_assistant/storage/fs/memory_blob_store.dart";
 import "package:eve_fit_assistant/storage/fs/repo_store.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
 import "package:eve_fit_assistant/storage/repo/paths.dart";
 import "package:flutter/foundation.dart";
@@ -137,10 +138,15 @@ class CheckoutRegistryService {
     _writeGeneration++;
     _cache = registry;
     _fileState = RegistryFileState.ok;
-    await _store.write(
-      RepoPaths.checkoutRegistryPath,
-      Uint8List.fromList(utf8.encode(jsonEncode(registry.toJson()))),
-    );
+    try {
+      await _store.write(
+        RepoPaths.checkoutRegistryPath,
+        Uint8List.fromList(utf8.encode(jsonEncode(registry.toJson()))),
+      );
+    } catch (error, stackTrace) {
+      warning("Checkout registry write failed: $error", stackTrace: stackTrace);
+      throw RepoErrors.repositoryInitializationFailed;
+    }
     _changeController.add(registry);
   });
 

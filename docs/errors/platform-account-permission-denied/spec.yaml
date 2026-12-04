@@ -1,0 +1,17 @@
+id: 30013
+tag: platform.account.permission-denied
+severity: error
+http_status: 403
+attributes:
+  action:
+    type: string
+    description:
+      en: The ACL action the route requires, such as post:create.
+      zh: 该路由所需的 ACL 操作，例如 post:create。
+content:
+  en:
+    title: Permission denied
+    short: Your account does not have the permission required to perform this action.
+  zh:
+    title: 权限不足
+    short: 您的账户没有执行此操作所需的权限。

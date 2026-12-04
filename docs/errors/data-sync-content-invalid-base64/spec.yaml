@@ -1,0 +1,21 @@
+id: 34006
+tag: data-sync.content.invalid-base64
+severity: error
+attributes:
+  family:
+    type: string
+    description:
+      en: The engine data family of the rejected segment.
+      zh: 被拒绝分段的引擎数据族。
+  content_hash:
+    type: string
+    description:
+      en: The declared SHA-256 content hash of the rejected segment, lowercase hex.
+      zh: 被拒绝分段声明的 SHA-256 内容哈希（小写十六进制）。
+content:
+  en:
+    title: Invalid segment encoding
+    short: The uploaded {family} segment is not valid base64. Re-encode the segment and resend it.
+  zh:
+    title: 分段编码无效
+    short: 上传的 {family} 分段不是有效的 base64。请重新编码该分段并重新上传。

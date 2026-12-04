@@ -1,8 +1,11 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/constant/colors.dart";
 import "package:eve_fit_assistant/pages/character/skill_list.dart";
+import "package:eve_fit_assistant/storage/character/errors.dart";
 import "package:eve_fit_assistant/storage/character/manager.dart";
 import "package:eve_fit_assistant/storage/character/schema.dart";
 import "package:eve_fit_assistant/storage/character/service.dart";
@@ -76,7 +79,7 @@ class CharacterPage extends ConsumerWidget {
       if (context.mounted) {
         _showCharacterActionError(
           context,
-          context.l10n.characterCreateProfileError(message: errorValue.toString()),
+          errorValue is ErrorInfo ? errorValue : CharacterErrors.create,
         );
       }
       return;
@@ -205,7 +208,7 @@ class _CharacterProfileTile extends ConsumerWidget {
       if (context.mounted) {
         _showCharacterActionError(
           context,
-          context.l10n.characterCloneProfileError(name: title, message: errorValue.toString()),
+          errorValue is ErrorInfo ? errorValue : CharacterErrors.clone,
         );
       }
       return;
@@ -245,7 +248,7 @@ class _CharacterProfileTile extends ConsumerWidget {
       if (!context.mounted) return;
       _showCharacterActionError(
         context,
-        context.l10n.characterDeleteProfileError(name: title, message: errorValue.toString()),
+        errorValue is ErrorInfo ? errorValue : CharacterErrors.delete,
       );
     }
   }
@@ -270,8 +273,10 @@ String characterDisplayName(
   _ => metadata?.name ?? characterId,
 };
 
-void _showCharacterActionError(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+void _showCharacterActionError(BuildContext context, ErrorInfo error) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(formatInlineError(error, locale: context.locale.languageCode))),
+  );
 }
 
 class CharacterEditPage extends ConsumerStatefulWidget {
@@ -323,21 +328,13 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage>
     final characterState = ref.watch(characterServiceProvider);
     final loadedCharacter = characterState.isInitialized ? characterState.character : null;
     final character = loadedCharacter?.characterId == widget.characterId ? loadedCharacter : null;
-    final errorMessage = characterState.status.maybeWhen(
-      error: (message) => message,
-      orElse: () => null,
-    );
+    final failure = ref.read(characterServiceProvider.notifier).failure;
 
     if (character == null) {
       return Scaffold(
         appBar: AppBar(title: Text(context.l10n.frontPageTitleCharacter)),
         body: Center(
-          child: errorMessage == null
-              ? const CircularProgressIndicator()
-              : Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(errorMessage, textAlign: TextAlign.center),
-                ),
+          child: failure == null ? const CircularProgressIndicator() : AppErrorView(error: failure),
         ),
       );
     }
@@ -389,12 +386,9 @@ class _CharacterEditPageState extends ConsumerState<CharacterEditPage>
       return;
     }
     if (!mounted) return;
-    final message = ref
-        .read(characterServiceProvider)
-        .status
-        .maybeWhen(error: (message) => message, orElse: () => null);
-    if (message != null) {
-      _showCharacterActionError(context, message);
+    final failure = ref.read(characterServiceProvider.notifier).failure;
+    if (failure != null) {
+      _showCharacterActionError(context, failure);
     }
   }
 }
@@ -504,12 +498,9 @@ class _CharacterProfileInfoTabState extends ConsumerState<_CharacterProfileInfoT
         .update((character) => character.copyWith(name: name, description: description));
     if (!saved) {
       if (!mounted) return;
-      final message = ref
-          .read(characterServiceProvider)
-          .status
-          .maybeWhen(error: (message) => message, orElse: () => null);
-      if (message != null) {
-        _showCharacterActionError(context, message);
+      final failure = ref.read(characterServiceProvider.notifier).failure;
+      if (failure != null) {
+        _showCharacterActionError(context, failure);
       }
       return;
     }

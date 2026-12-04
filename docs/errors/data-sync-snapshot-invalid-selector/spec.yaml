@@ -1,0 +1,11 @@
+id: 34003
+tag: data-sync.snapshot.invalid-selector
+severity: error
+http_status: 400
+content:
+  en:
+    title: Invalid snapshot selector
+    short: The snapshot probe requires a server_id and a 64-character hexadecimal snapshot_hash. Correct the query parameters and try again.
+  zh:
+    title: 快照选择器无效
+    short: 快照探测需要提供 server_id 和 64 位十六进制 snapshot_hash。请修正查询参数后重试。

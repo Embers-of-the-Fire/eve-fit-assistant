@@ -1,0 +1,10 @@
+id: 24008
+tag: app.storage.reset-failed
+severity: error
+content:
+  en:
+    title: Storage reset failed
+    short: App storage could not be fully reset or the app could not restart. Close other app instances and retry.
+  zh:
+    title: 存储重置失败
+    short: 无法完全重置应用存储或重启应用。请关闭其他应用实例后重试。

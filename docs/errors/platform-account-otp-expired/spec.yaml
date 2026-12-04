@@ -1,0 +1,11 @@
+id: 30008
+tag: platform.account.otp-expired
+severity: error
+http_status: 401
+content:
+  en:
+    title: Code expired
+    short: The verification code has expired or was never issued. Request a new code and try again.
+  zh:
+    title: 验证码已过期
+    short: 验证码已过期或从未签发。请重新获取验证码后重试。

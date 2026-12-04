@@ -1,0 +1,16 @@
+id: 21003
+tag: catalog.schema-error
+severity: error
+attributes:
+  path:
+    type: string
+    description:
+      en: The repository-relative path of the catalog resource that could not be decoded.
+      zh: 无法解码的目录资源的仓库相对路径。
+content:
+  en:
+    title: Unreadable server data
+    short: The content server returned data this app cannot read. Update the app or try again later.
+  zh:
+    title: 服务器数据无法读取
+    short: 内容服务器返回了当前应用无法读取的数据。请更新应用或稍后重试。

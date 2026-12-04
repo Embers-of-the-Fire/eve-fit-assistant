@@ -1,0 +1,22 @@
+id: 35005
+tag: release.variant.not-found
+severity: error
+http_status: 404
+attributes:
+  channel:
+    type: string
+    description:
+      en: The release channel from the request path.
+      zh: 请求路径中的发布频道。
+  variant:
+    type: string
+    description:
+      en: The download variant from the request path.
+      zh: 请求路径中的下载变体。
+content:
+  en:
+    title: Unknown download variant
+    short: "The download variant {variant} is not available on channel {channel}. Choose a different build and try again."
+  zh:
+    title: 未知的下载变体
+    short: "频道 {channel} 上没有下载变体 {variant}。请选择其他构建后重试。"

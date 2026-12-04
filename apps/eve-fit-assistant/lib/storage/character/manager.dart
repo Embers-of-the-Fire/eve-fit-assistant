@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 
 import "package:eve_fit_assistant/config/logger.dart";
+import "package:eve_fit_assistant/storage/character/errors.dart";
 import "package:eve_fit_assistant/storage/character/schema.dart";
 import "package:eve_fit_assistant/storage/fs/doc_store.dart";
 import "package:eve_fit_assistant/storage/fs/user_store.dart";
@@ -88,9 +89,10 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
   Future<DocStore> get _storeReady async {
     var store = _store;
     if (store == null) {
-      store = createUserDocStore(UserDataDomain.characters);
-      await store.init();
-      _store = store;
+      final ready = ref.read(charactersDocStoreProvider);
+      await ready.init();
+      _store = ready;
+      store = ready;
     }
     return store;
   }
@@ -169,13 +171,14 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
     return character;
   }
 
-  Future<CharacterStorage> loadCharacter(String characterId) async {
-    final character = await tryLoadCharacter(characterId);
-    if (character == null) {
-      throw StateError("Character file does not exist: $characterId");
-    }
-    return character;
-  }
+  Future<CharacterStorage> loadCharacter(String characterId) =>
+      characterOperation(CharacterErrors.load, () async {
+        final character = await tryLoadCharacter(characterId);
+        if (character == null) {
+          throw StateError("Character file does not exist: $characterId");
+        }
+        return character;
+      });
 
   Future<Map<int, int>> resolveCharacterSkills(
     String characterId,
@@ -225,23 +228,24 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
     required String name,
     String description = "",
     String baseCharacterId = predefinedMaxCharacterId,
-  }) async {
+  }) => characterOperation(CharacterErrors.create, () async {
     final baseCharacter = await loadCharacter(baseCharacterId);
     return _createCharacterFromSkills(
       name: name,
       description: description,
       skills: baseCharacter.skills,
     );
-  }
+  });
 
-  Future<CharacterStorage> cloneCharacter(String characterId, {String? name}) async {
-    final baseCharacter = await loadCharacter(characterId);
-    return _createCharacterFromSkills(
-      name: name ?? "${baseCharacter.name} Copy",
-      description: baseCharacter.description,
-      skills: baseCharacter.skills,
-    );
-  }
+  Future<CharacterStorage> cloneCharacter(String characterId, {String? name}) =>
+      characterOperation(CharacterErrors.clone, () async {
+        final baseCharacter = await loadCharacter(characterId);
+        return _createCharacterFromSkills(
+          name: name ?? "${baseCharacter.name} Copy",
+          description: baseCharacter.description,
+          skills: baseCharacter.skills,
+        );
+      });
 
   /// Creates a character from an explicit skill map, for fit imports whose
   /// character does not exist locally (e.g. registered fit links).
@@ -249,41 +253,46 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
     required String name,
     required Map<int, int> skills,
     String description = "",
-  }) => _createCharacterFromSkills(name: name, description: description, skills: skills);
+  }) => characterOperation(
+    CharacterErrors.create,
+    () => _createCharacterFromSkills(name: name, description: description, skills: skills),
+  );
 
-  Future<CharacterStorage> saveCharacter(CharacterStorage character, {bool touch = true}) async {
-    if (isBuiltInCharacterId(character.characterId)) {
-      throw StateError("Built-in characters cannot be modified: ${character.characterId}");
-    }
+  Future<CharacterStorage> saveCharacter(CharacterStorage character, {bool touch = true}) =>
+      characterOperation(CharacterErrors.save, () async {
+        if (isBuiltInCharacterId(character.characterId)) {
+          throw StateError("Built-in characters cannot be modified: ${character.characterId}");
+        }
 
-    _warnIfCheckoutNeedsAttention(character, context: "saving character");
-    final activeCheckout = ref.read(activeCheckoutProvider);
-    final checkoutId = ref.read(activeCheckoutIdProvider).match(() => "", (id) => id);
-    final savedCharacter = character.copyWith(
-      lastModified: touch ? DateTime.now().millisecondsSinceEpoch : character.lastModified,
-      checkoutRef: activeCheckout.match(
-        () => character.checkoutRef,
-        (entry) => _checkoutRefFor(entry, checkoutId),
-      ),
-      skills: character.skills.map(
-        (typeId, level) => MapEntry(typeId, _normalizeSkillLevel(level)),
-      ),
-    );
-    await _writeCharacter(savedCharacter);
-    updateCharacter(CharacterMetadata.fromCharacter(savedCharacter));
-    return savedCharacter;
-  }
+        _warnIfCheckoutNeedsAttention(character, context: "saving character");
+        final activeCheckout = ref.read(activeCheckoutProvider);
+        final checkoutId = ref.read(activeCheckoutIdProvider).match(() => "", (id) => id);
+        final savedCharacter = character.copyWith(
+          lastModified: touch ? DateTime.now().millisecondsSinceEpoch : character.lastModified,
+          checkoutRef: activeCheckout.match(
+            () => character.checkoutRef,
+            (entry) => _checkoutRefFor(entry, checkoutId),
+          ),
+          skills: character.skills.map(
+            (typeId, level) => MapEntry(typeId, _normalizeSkillLevel(level)),
+          ),
+        );
+        await _writeCharacter(savedCharacter);
+        updateCharacter(CharacterMetadata.fromCharacter(savedCharacter));
+        return savedCharacter;
+      });
 
-  Future<void> deleteCharacter(String characterId) async {
-    if (isBuiltInCharacterId(characterId)) {
-      throw StateError("Built-in characters cannot be deleted: $characterId");
-    }
+  Future<void> deleteCharacter(String characterId) =>
+      characterOperation(CharacterErrors.delete, () async {
+        if (isBuiltInCharacterId(characterId)) {
+          throw StateError("Built-in characters cannot be deleted: $characterId");
+        }
 
-    final store = await _storeReady;
-    await store.delete("$characterId.json");
-    _setRegistry(state.copyWith(characters: state.characters.remove(characterId)));
-    await _flushRegistrySync();
-  }
+        final store = await _storeReady;
+        await store.delete("$characterId.json");
+        _setRegistry(state.copyWith(characters: state.characters.remove(characterId)));
+        await _flushRegistrySync();
+      });
 
   void _scheduleRegistrySync() {
     _registrySyncTimer?.cancel();

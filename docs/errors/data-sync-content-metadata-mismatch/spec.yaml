@@ -1,0 +1,21 @@
+id: 34009
+tag: data-sync.content.metadata-mismatch
+severity: error
+attributes:
+  family:
+    type: string
+    description:
+      en: The engine data family of the rejected segment.
+      zh: 被拒绝分段的引擎数据族。
+  content_hash:
+    type: string
+    description:
+      en: The declared SHA-256 content hash of the rejected segment, lowercase hex.
+      zh: 被拒绝分段声明的 SHA-256 内容哈希（小写十六进制）。
+content:
+  en:
+    title: Segment metadata mismatch
+    short: The declared entry count or id range of the uploaded {family} segment disagrees with its content. Rebuild the segment and resend it.
+  zh:
+    title: 分段元数据不匹配
+    short: 上传的 {family} 分段声明的条目数量或 ID 范围与其内容不一致。请重建该分段并重新上传。

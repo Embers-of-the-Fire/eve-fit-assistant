@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
@@ -9,6 +10,7 @@ import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate_controller.dart";
 import "package:eve_fit_assistant/features/chat/api_key_store.dart";
+import "package:eve_fit_assistant/features/chat/errors.dart";
 import "package:eve_fit_assistant/features/chat/model_list.dart";
 import "package:eve_fit_assistant/features/chat/provider.dart";
 import "package:eve_fit_assistant/features/chat/system_prompt.dart";
@@ -265,16 +267,15 @@ class _FetchModelsTileState extends ConsumerState<_FetchModelsTile> {
     setState(() => _fetching = true);
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    final locale = context.locale.languageCode;
     try {
       final models = await refreshAvailableModels(ref);
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.aiChatFetchModelsSuccess(count: models.length))),
       );
-    } on ChatApiKeyMissingException {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.aiChatApiKeyNotConfigured)));
     } on Object catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.aiChatFetchModelsFailed(error: e.toString()))),
+        SnackBar(content: Text(formatInlineError(chatErrorInfo(e), locale: locale))),
       );
     } finally {
       if (mounted) {
@@ -381,16 +382,14 @@ class _TestConnectionTileState extends ConsumerState<_TestConnectionTile> {
     setState(() => _testing = true);
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    final locale = context.locale.languageCode;
     try {
       final apiKey = await ref.read(aiChatApiKeyProvider.future);
-      if (apiKey == null || apiKey.isEmpty) {
-        throw Exception(l10n.aiChatApiKeyNotConfigured);
-      }
       final aiChat = ref.read(appSettingServiceProvider).aiChat;
       final session = native_chat.ChatSession.create(
         config: native_chat.ChatConfig(
           provider: toNativeChatProvider(aiChat.provider),
-          apiKey: apiKey,
+          apiKey: apiKey ?? "",
           baseUrl: aiChat.baseUrl,
           model: aiChat.model,
           systemPrompt: ref.read(chatSystemPromptProvider),
@@ -403,7 +402,7 @@ class _TestConnectionTileState extends ConsumerState<_TestConnectionTile> {
     } on Object catch (e, st) {
       error("chat: connection test failed", error: e, stackTrace: st);
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.aiChatTestConnectionFailed(error: e.toString()))),
+        SnackBar(content: Text(formatInlineError(chatErrorInfo(e), locale: locale))),
       );
     } finally {
       if (mounted) setState(() => _testing = false);

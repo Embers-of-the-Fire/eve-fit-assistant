@@ -24,7 +24,7 @@ The crate is organized into three top-level modules: `core` (the agent layer),
 | `agent.rs` | `ChatAgent` — stores the config plus a `Vec<Message>` history and builds a fresh provider agent per turn (`TurnAgent` enum over `Agent<openai::CompletionModel>` / `Agent<anthropic::…>` / `Agent<deepseek::…>`; each arm attaches the manual tools when a corpus is set and `load_skill` when the skill registry is non-empty). `prompt_context()` snapshots the attachment state + skill manifest + attached-fit summary that shape the system prompt. `chat_turn` is a one-shot completion; `stream_turn` drives each provider's multi-turn stream through the generic `drive_stream` helper and reports via `FnMut(ChatEvent)`. |
 | `models.rs` | `list_models(provider, api_key, base_url, routing)` — thin wrapper over rig's native `ModelListingClient` per provider (auth headers and pagination handled by rig; `routing` is the `ProxyRouting` fed to `build_http_client` like the session config); results sorted and deduped by id. Note: OpenAI-compatible listing goes through `openai::Client` (the Responses-ext client), because rig's `OpenAIModelLister` is bound to that client type. |
 | `event.rs` | `ChatEvent::{TextDelta, ToolCallStart, ToolCallArgsDelta, ToolCallEnd, Done, Error}`; `ToolCallEnd` carries the flattened textual tool result (text items joined, JSON items serialized, images skipped). |
-| `error.rs` | `ChatError` (thiserror): `InvalidConfig`, `Client`, `Completion`, `Stream`, `ModelListing`. |
+| `error.rs` | `ChatError` (thiserror): `InvalidConfig` (field-classified via `ConfigField`: `ApiKey`/`Model`/`ProxyUrl`), `Client`, `Completion`, `Stream`, `ModelListing`. |
 
 ### `src/host/` — non-agent host glue
 
@@ -96,6 +96,14 @@ Exposes the crate to Dart. Follows the FRB threading rules from AGENTS.md:
   `ChatStreamEvent::{TextDelta, ToolCallStart, ToolCallArgsDelta, ToolCallEnd, Done, Error}`
   over a `StreamSink`. Stream errors are delivered as `Error` events, **not** a failed future,
   so Dart has a single error channel over the stream's lifetime.
+- Expected failures cross the bridge as structured `NativeError`s (see
+  [error-registry](./error-registry.md)): `list_available_models`, `ChatSession::create`, and
+  `prompt` return `Result<_, NativeError>`, and `ChatStreamEvent::Error` carries a
+  `NativeError`. The internal `ChatError` chain is logged in Rust; the payload holds only the
+  registry ID, tag, and safe canonical attributes (`provider`, optional `field` — IDs
+  20002-20006 under `docs/errors/chat-*`). The core crate stays registry-free: it classifies
+  invalid config via `ConfigField` and the bridge maps variants to IDs (`map_listing_error` /
+  `map_session_error`).
 - `ChatHistoryMessage` + `ChatRole` seed session history when resuming a persisted conversation.
 - `ChatManualDoc` + `ChatSession::set_manual_docs` (`#[frb(sync)]`) hand the bundled manual
   corpus (flat doc×locale rows) to the agent, enabling the manual tools.

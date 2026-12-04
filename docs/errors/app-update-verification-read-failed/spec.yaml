@@ -1,0 +1,10 @@
+id: 23015
+tag: app.update.verification-read-failed
+severity: error
+content:
+  en:
+    title: Could not read the update for verification
+    short: The downloaded update could not be read for verification. Check device storage and download the update again.
+  zh:
+    title: 无法读取更新进行校验
+    short: 无法读取已下载的更新进行校验。请检查设备存储并重新下载更新。

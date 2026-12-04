@@ -1,6 +1,7 @@
 @TestOn("vm")
 library;
 
+import "package:efa_error/efa_error.dart";
 import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
@@ -937,7 +938,7 @@ void main() {
       );
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Failed to download changed files");
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
       verify(() => mockRemote.fetchBlob(any(), any())).called(1);
 
       final unchangedMeta = (await service.readCheckoutMeta(checkoutId)).toNullable()!;
@@ -983,7 +984,7 @@ void main() {
       );
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "metadata timeout");
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
 
       final unchangedMeta = (await service.readCheckoutMeta(checkoutId)).toNullable()!;
       expect(unchangedMeta.resourceSnapshotHash, oldSnapshot.hash);
@@ -1029,7 +1030,7 @@ void main() {
       );
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "server index timeout");
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
 
       final unchangedMeta = (await service.readCheckoutMeta(checkoutId)).toNullable()!;
       expect(unchangedMeta.resourceSnapshotHash, oldSnapshot.hash);

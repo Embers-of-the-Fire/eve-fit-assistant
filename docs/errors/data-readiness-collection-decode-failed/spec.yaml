@@ -1,0 +1,10 @@
+id: 24126
+tag: app.data-readiness.collection-decode-failed
+severity: error
+content:
+  en:
+    title: Game data could not be loaded
+    short: The installed game data could not be read. Retry loading it, or update the game data from data management.
+  zh:
+    title: 无法加载游戏数据
+    short: 无法读取已安装的游戏数据。请重试加载，或在数据管理中更新游戏数据。

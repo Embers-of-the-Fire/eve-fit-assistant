@@ -177,19 +177,31 @@ PACKAGES: tuple[Package, ...] = (
     # The fitting engine is a Git submodule with independent history and
     # versioning; it is covered through its dependents' tasks.
     Package(id="eve-fit-os", path="packages/eve-fit-os", ecosystem="rust", opaque=True),
-    # cdylib built into the committed wasm-pack artifact under
-    # `worker/release/build/`; no lint/test surface of its own in CI.
-    Package(id="release", path="worker/release", ecosystem="rust", opaque=True),
+    # The release/download worker; host-runnable unit tests cover its error
+    # and response-body builders.
+    Package(
+        id="release",
+        path="worker/release",
+        ecosystem="rust",
+        depends_on=("efa-error",),
+        tests=True,
+    ),
     Package(
         id="efa-platform-fit-storage",
         path="worker/efa-platform-fit-storage",
         ecosystem="rust",
-        depends_on=("eve-fit-os",),
+        depends_on=("efa-error", "eve-fit-os"),
         tests=True,
         size="large",
     ),
     # ------------------------------------------------------------- TypeScript
-    Package(id="efa-tech", path="site/home", ecosystem="ts"),
+    Package(
+        id="efa-tech",
+        path="site/home",
+        ecosystem="ts",
+        depends_on=("efa-error-ts",),
+        tests=True,
+    ),
     Package(id="manual", path="site/manual", ecosystem="ts"),
     Package(
         id="efa-platform",
@@ -216,10 +228,21 @@ PACKAGES: tuple[Package, ...] = (
         id="efa-platform-data-sync",
         path="worker/efa-platform-data-sync",
         ecosystem="ts",
+        depends_on=("efa-error-ts",),
         tests=True,
     ),
-    Package(id="email-filter", path="worker/email-filter", ecosystem="ts"),
-    Package(id="issue-redirect", path="worker/issue-redirect", ecosystem="ts"),
+    Package(
+        id="email-filter",
+        path="worker/email-filter",
+        ecosystem="ts",
+        depends_on=("efa-error-ts",),
+    ),
+    Package(
+        id="issue-redirect",
+        path="worker/issue-redirect",
+        ecosystem="ts",
+        depends_on=("efa-error-ts",),
+    ),
     Package(
         id="acl-ts",
         path="packages/acl/ts",

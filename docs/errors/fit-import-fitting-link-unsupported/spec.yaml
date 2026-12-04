@@ -1,0 +1,10 @@
+id: 12004
+tag: fit.import.fitting-link-unsupported
+severity: error
+content:
+  en:
+    title: Fitting link not supported
+    short: In-game fitting links cannot be imported yet. Export the fit as text and paste that instead.
+  zh:
+    title: 暂不支持装配链接
+    short: 暂时无法导入游戏内装配链接。请将配装导出为文本后粘贴导入。

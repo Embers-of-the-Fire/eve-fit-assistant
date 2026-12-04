@@ -72,7 +72,7 @@ def test_every_package_is_covered_or_opaque():
 
 
 def test_opaque_packages_are_explicit():
-    assert {p.id for p in PACKAGES if p.opaque} == {"eve-fit-os", "release"}
+    assert {p.id for p in PACKAGES if p.opaque} == {"eve-fit-os"}
 
 
 # 3. Referential integrity (extended) ----------------------------------------
@@ -80,9 +80,9 @@ def test_opaque_packages_are_explicit():
 _DART_REF = re.compile(r"""(?:import|part|export)\s+['"]([^'"]+)['"]""")
 
 
-def _git_tracked_files() -> set[str]:
+def _git_source_files() -> set[str]:
     out = subprocess.run(
-        ["git", "ls-files"],
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=PROJECT_ROOT,
         check=True,
         capture_output=True,
@@ -91,14 +91,34 @@ def _git_tracked_files() -> set[str]:
     return set(out.stdout.splitlines())
 
 
+def test_git_source_files_include_pending_sources_but_exclude_ignored_outputs(
+    tmp_path, monkeypatch
+):
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    (tmp_path / ".gitignore").write_text("*.g.dart\n", encoding="utf-8")
+    (tmp_path / "tracked.dart").write_text("", encoding="utf-8")
+    subprocess.run(["git", "add", "tracked.dart"], cwd=tmp_path, check=True)
+    (tmp_path / "pending.dart").write_text("", encoding="utf-8")
+    (tmp_path / "generated.g.dart").write_text("", encoding="utf-8")
+    monkeypatch.setattr("bootstrap.tests.test_ci_invariants.PROJECT_ROOT", tmp_path)
+
+    sources = _git_source_files()
+
+    assert "tracked.dart" in sources
+    assert "pending.dart" in sources
+    assert "generated.g.dart" not in sources
+    assert "missing.dart" not in sources
+
+
 def test_untracked_dart_references_are_produced_by_the_codegen_closure():
     """Every generated Dart file a package references must be produced by a
     codegen step in that package's dependency closure.
 
     A missing codegen fact fails ``dart analyze`` in CI (gitignored generated
-    files never exist there); this test fails locally instead.
+    files never exist there); this test fails locally instead. Nonignored new
+    source files are included so pending additions can be validated before staging.
     """
-    tracked = _git_tracked_files()
+    sources = _git_source_files()
     steps_by_name = {s.name: s for s in STEPS}
     by_id = {p.id: p for p in PACKAGES}
 
@@ -127,7 +147,7 @@ def test_untracked_dart_references_are_produced_by_the_codegen_closure():
                     resolved = posixpath.normpath(f"{target.path}/lib/{path_rest}")
                 else:
                     resolved = posixpath.normpath(f"{rel_dir}/{uri}")
-                if resolved in tracked:
+                if resolved in sources:
                     continue
                 producing = [
                     step
@@ -136,7 +156,8 @@ def test_untracked_dart_references_are_produced_by_the_codegen_closure():
                 ]
                 assert producing, (
                     f"{dart_file.relative_to(PROJECT_ROOT)} references {resolved!r}, "
-                    f"which is not tracked by git and is not produced by any codegen "
+                    f"which is neither tracked nor a nonignored new source file "
+                    f"and is not produced by any codegen "
                     f"step in {package.id}'s closure {closure_steps}"
                 )
 

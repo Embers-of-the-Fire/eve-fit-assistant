@@ -1,4 +1,48 @@
-import type { ErrorInfo } from "efa-error-ts";
+import { type ErrorInfo, Errors } from "efa-error-ts";
+
+/** Compatibility enrichment for known legacy platform-auth error codes. */
+export function legacyAccountError(
+    code: string | null,
+    retryAfterSec: number | null = null,
+    authPath?: string,
+): ErrorInfo | null {
+    switch (code) {
+        case "invalid_credentials":
+            return authPath === "/deregister"
+                ? Errors.platformAccountDeregisterInvalidCredentials()
+                : Errors.platformAccountInvalidCredentials();
+        case "rate_limited":
+            return Errors.platformAccountRateLimited({ retryAfterSeconds: retryAfterSec ?? 0 });
+        case "bad_request":
+            return Errors.platformAccountBadRequest();
+        case "email_taken":
+            return Errors.platformAccountEmailTaken();
+        case "already_verified":
+            return Errors.platformAccountAlreadyVerified();
+        case "email_unverified":
+            return Errors.platformAccountEmailUnverified();
+        case "otp_invalid":
+            return Errors.platformAccountOtpInvalid();
+        case "otp_expired":
+            return Errors.platformAccountOtpExpired();
+        case "invalid_token":
+            return authPath === "/refresh"
+                ? Errors.platformAccountRefreshTokenInvalid()
+                : Errors.platformAccountAccessTokenInvalid();
+        case "invalid_refresh_token":
+            return Errors.platformAccountRefreshTokenInvalid();
+        case "invalid_access_token":
+            return Errors.platformAccountAccessTokenInvalid();
+        case "stale_access_token":
+            return Errors.platformAccountAccessTokenStale();
+        case "deregister_invalid_credentials":
+            return Errors.platformAccountDeregisterInvalidCredentials();
+        case "forbidden":
+            return Errors.platformAccountPermissionDenied({ action: "unknown" });
+        default:
+            return null;
+    }
+}
 
 /**
  * Error types of the platform client.
@@ -25,7 +69,15 @@ export class AccountApiError extends Error {
      * response and must not be reported as connectivity problems.
      */
     readonly transportFailure: boolean;
-    /** Typed registry payload when the service supplied one. */
+    /**
+     * Typed registry payload: decoded from the response's canonical or
+     * additive envelope with unknown IDs and attributes preserved;
+     * `Errors.networkUnavailable()` (1001) for transport failures;
+     * `Errors.unexpected()` (1000) for malformed/unexpected boundary
+     * failures. Known legacy auth codes are enriched centrally; unknown
+     * legacy-only `{error, message}` responses retain their compatibility
+     * mapping in `code`/`message`.
+     */
     readonly errorInfo: ErrorInfo | null;
 
     constructor(
@@ -45,10 +97,22 @@ export class AccountApiError extends Error {
         this.errorInfo = errorInfo;
     }
 
+    /**
+     * Legacy compatibility predicate: dispatches on the HTTP status and the
+     * legacy envelope code only (never on tag or message). Kept for the
+     * session's refresh-rejected detection; new code should branch on
+     * `errorInfo`'s numeric ID instead.
+     */
     get isInvalidToken(): boolean {
         return this.statusCode === 401 || this.code === "invalid_token";
     }
 
+    /**
+     * Legacy compatibility predicate: dispatches on the legacy envelope code
+     * only (never on tag or message). Kept for the login redirect to the
+     * verification flow; new code should branch on `errorInfo`'s numeric ID
+     * instead.
+     */
     get isEmailUnverified(): boolean {
         return this.code === "email_unverified";
     }

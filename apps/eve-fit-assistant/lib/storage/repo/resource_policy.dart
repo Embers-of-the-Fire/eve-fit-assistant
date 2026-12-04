@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/resource_index.pb.dart";
 import "package:flutter/foundation.dart";
 
@@ -59,6 +60,19 @@ class UnsupportedResourceIndexError extends Error {
 
   /// The `format_version` carried by the rejected index.
   final int formatVersion;
+
+  ErrorInfo get error => requiresAppUpdate
+      ? Errors.resourceIndexUnsupported(
+          formatVersion: formatVersion,
+          maxSupported: kMaxSupportedResourceIndexFormatVersion,
+        )
+      : Errors.resourceIndexLegacy(
+          formatVersion: formatVersion,
+          minSupported: kPolicyAwareResourceIndexFormatVersion,
+        );
+
+  bool get retryable => false;
+  bool get requiresAppUpdate => formatVersion > kMaxSupportedResourceIndexFormatVersion;
 
   @override
   String toString() => formatVersion > kMaxSupportedResourceIndexFormatVersion

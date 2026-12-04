@@ -120,39 +120,16 @@ class _FitImportDialogState extends ConsumerState<FitImportDialog> {
       await context.router.push(FitRoute(fitId: imported.fitId));
     } on FitTextImportException catch (error) {
       if (!mounted) return;
-      setState(() => _error = _localizeImportError(error));
+      setState(() => _error = formatInlineError(error.info, locale: context.locale.languageCode));
     } on Object catch (_) {
       if (!mounted) return;
-      setState(() => _error = context.l10n.fitImportUnknownError);
+      setState(
+        () => _error = formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
+      );
     } finally {
       if (mounted) {
         setState(() => _busy = false);
       }
     }
-  }
-
-  String _localizeImportError(FitTextImportException error) {
-    final info = error.info;
-    if (info != null) {
-      return formatInlineError(info, locale: context.locale.languageCode);
-    }
-    return switch (error.code) {
-      FitTextImportErrorCode.emptyInput => context.l10n.fitImportErrorEmpty,
-      FitTextImportErrorCode.unsupportedFormat => context.l10n.fitImportErrorUnsupportedFormat,
-      FitTextImportErrorCode.unsupportedFittingLink =>
-        context.l10n.fitImportErrorUnsupportedFittingLink,
-      FitTextImportErrorCode.unsupportedNativeVersion =>
-        context.l10n.fitImportErrorUnsupportedNativeVersion,
-      FitTextImportErrorCode.invalidNativePayload =>
-        context.l10n.fitImportErrorInvalidNativePayload,
-      FitTextImportErrorCode.invalidEft => context.l10n.fitImportErrorInvalidEft,
-      FitTextImportErrorCode.unknownType => context.l10n.fitImportErrorUnknownType(
-        typeName: error.detail ?? "?",
-      ),
-      FitTextImportErrorCode.unavailableShip => context.l10n.fitImportErrorUnavailableShip(
-        shipName: error.detail ?? "?",
-      ),
-      FitTextImportErrorCode.unavailableData => context.l10n.fitImportErrorUnavailableData,
-    };
   }
 }

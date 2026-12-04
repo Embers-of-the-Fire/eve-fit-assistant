@@ -1,0 +1,16 @@
+id: 20006
+tag: chat.stream.failed
+severity: error
+attributes:
+  provider:
+    type: string
+    description:
+      en: "The chat provider kind: openai, anthropic, or deepseek."
+      zh: "聊天提供商类型：openai、anthropic 或 deepseek。"
+content:
+  en:
+    title: Chat response interrupted
+    short: The chat response could not be completed. Check the network connection and provider settings, then try again.
+  zh:
+    title: 聊天响应中断
+    short: 聊天响应未能完成。请检查网络连接和提供商设置后重试。

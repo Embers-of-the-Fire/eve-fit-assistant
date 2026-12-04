@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/features/account/providers.dart";
@@ -50,7 +51,7 @@ class _AccountLoginPageState extends ConsumerState<AccountLoginPage> {
       unawaited(context.router.popToRootAndPush(const AccountRoute()));
     } on AccountApiException catch (e) {
       if (!mounted) return;
-      if (e.isEmailUnverified) {
+      if (e.errorInfo?.id == ErrorIds.platformAccountEmailUnverified) {
         // The server re-sent the verification code best-effort; jump
         // straight into the verification step of the register flow.
         unawaited(

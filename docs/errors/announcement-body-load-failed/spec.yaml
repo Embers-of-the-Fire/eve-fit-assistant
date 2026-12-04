@@ -1,0 +1,10 @@
+id: 24125
+tag: app.announcement.body-load-failed
+severity: error
+content:
+  en:
+    title: Announcement unavailable
+    short: The announcement text could not be loaded from the server. Try again later.
+  zh:
+    title: 公告不可用
+    short: 无法从服务器加载公告内容。请稍后重试。

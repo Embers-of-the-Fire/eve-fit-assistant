@@ -1,0 +1,21 @@
+id: 34012
+tag: data-sync.register.unknown-blobs
+severity: error
+attributes:
+  server_id:
+    type: string
+    description:
+      en: The server whose snapshot the register frame targets.
+      zh: 注册帧目标快照所属的服务器。
+  snapshot_hash:
+    type: string
+    description:
+      en: The snapshot hash the register frame targets, lowercase hex.
+      zh: 注册帧目标快照的哈希（小写十六进制）。
+content:
+  en:
+    title: Unknown segment references
+    short: A register frame for {server_id} referenced segments the server does not hold. Upload the missing segments, then register again.
+  zh:
+    title: 未知的分段引用
+    short: 发往 {server_id} 的注册帧引用了服务器不持有的分段。请先上传缺失的分段，然后重新注册。

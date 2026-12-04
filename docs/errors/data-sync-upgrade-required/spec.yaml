@@ -1,0 +1,11 @@
+id: 34002
+tag: data-sync.upgrade-required
+severity: error
+http_status: 426
+content:
+  en:
+    title: WebSocket upgrade required
+    short: The sync endpoint only accepts WebSocket upgrade requests. Connect with a WebSocket client and try again.
+  zh:
+    title: 需要 WebSocket 升级
+    short: 同步端点仅接受 WebSocket 升级请求。请使用 WebSocket 客户端连接后重试。

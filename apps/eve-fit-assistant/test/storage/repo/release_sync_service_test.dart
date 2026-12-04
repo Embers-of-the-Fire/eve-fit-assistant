@@ -1,6 +1,8 @@
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:efa_proto/generation_pointer.pb.dart";
 import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_head_meta.dart";
@@ -156,8 +158,7 @@ void main() {
 
       expect(result.isLeft(), isTrue);
       final error = result.getLeft().toNullable()!;
-      expect(error, isA<ReleaseSyncNetworkError>());
-      expect((error as ReleaseSyncNetworkError).message, "timeout");
+      expect(error.id, ErrorIds.networkUnavailable);
     });
 
     test("returns network error when release index fetch fails", () async {
@@ -170,7 +171,7 @@ void main() {
       final result = await service.check(generationHash: generationHash);
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), isA<ReleaseSyncNetworkError>());
+      expect(result.getLeft().toNullable()!.id, ErrorIds.networkUnavailable);
     });
 
     test("returns network error when snapshot hash is empty", () async {
@@ -182,7 +183,7 @@ void main() {
       final result = await service.check(generationHash: generationHash);
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), isA<ReleaseSyncNetworkError>());
+      expect(result.getLeft().toNullable()!.id, RepoErrors.releaseIndexInvalid.id);
     });
 
     test("returns version parse error when installed version is invalid", () async {
@@ -197,7 +198,7 @@ void main() {
       final result = await service.check(generationHash: generationHash);
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), isA<ReleaseSyncVersionParseError>());
+      expect(result.getLeft().toNullable()!.id, RepoErrors.releaseIndexInvalid.id);
     });
 
     group("checkFromSnapshotHash", () {
@@ -372,7 +373,7 @@ void main() {
         final result = await service.checkStatusFromSnapshotHash(snapshotHash: snapshotHash);
 
         expect(result.isLeft(), isTrue);
-        expect(result.getLeft().toNullable(), isA<ReleaseSyncNetworkError>());
+        expect(result.getLeft().toNullable()!.id, ErrorIds.networkUnavailable);
       });
 
       group("ignoreBugfix", () {

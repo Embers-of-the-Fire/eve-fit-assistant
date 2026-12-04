@@ -30,10 +30,13 @@ class _FakeAdapter implements HttpClientAdapter {
 KillboardClient _clientWith(Future<ResponseBody> Function(RequestOptions) onFetch) =>
     KillboardClient(dio: Dio()..httpClientAdapter = _FakeAdapter(onFetch));
 
-ResponseBody _jsonBody(String body) =>
-    ResponseBody.fromString(body, 200, headers: {
-      Headers.contentTypeHeader: [Headers.jsonContentType],
-    });
+ResponseBody _jsonBody(String body) => ResponseBody.fromString(
+  body,
+  200,
+  headers: {
+    Headers.contentTypeHeader: [Headers.jsonContentType],
+  },
+);
 
 void main() {
   setUpAll(() {
@@ -43,18 +46,18 @@ void main() {
 
   group("KillboardClient.parseKillUrl", () {
     test("parses zKillboard URLs", () {
-      expect(
-        KillboardClient.parseKillUrl("https://zkillboard.com/kill/126861807/"),
-        (KillboardServer.zkillboard, 126861807),
-      );
-      expect(
-        KillboardClient.parseKillUrl("http://www.zkillboard.com/kill/42"),
-        (KillboardServer.zkillboard, 42),
-      );
-      expect(
-        KillboardClient.parseKillUrl("zkillboard.com/kill/42/"),
-        (KillboardServer.zkillboard, 42),
-      );
+      expect(KillboardClient.parseKillUrl("https://zkillboard.com/kill/126861807/"), (
+        KillboardServer.zkillboard,
+        126861807,
+      ));
+      expect(KillboardClient.parseKillUrl("http://www.zkillboard.com/kill/42"), (
+        KillboardServer.zkillboard,
+        42,
+      ));
+      expect(KillboardClient.parseKillUrl("zkillboard.com/kill/42/"), (
+        KillboardServer.zkillboard,
+        42,
+      ));
     });
 
     test("rejects unknown hosts and non-kill URLs", () {
@@ -80,9 +83,8 @@ void main() {
   group("KillboardClient.fetchKillmail", () {
     test("parses a successful response", () async {
       final client = _clientWith(
-        (options) async => _jsonBody(
-          '{"killmail_id": 1, "victim": {"ship_type_id": 638, "items": []}}',
-        ),
+        (options) async =>
+            _jsonBody('{"killmail_id": 1, "victim": {"ship_type_id": 638, "items": []}}'),
       );
       final killmail = await client.fetchKillmail(KillboardServer.zkillboard, 1);
       expect(killmail.killmailId, 1);
@@ -177,11 +179,29 @@ void main() {
       client.dispose();
     });
 
-    test("maps network failures to fetchFailed", () async {
+    test("maps network failures to networkUnavailable", () async {
+      final client = _clientWith(
+        (options) async =>
+            throw DioException(requestOptions: options, type: DioExceptionType.connectionError),
+      );
+      expect(
+        () => client.fetchKillmail(KillboardServer.zkillboard, 1),
+        throwsA(
+          isA<KillboardFetchException>().having(
+            (e) => e.code,
+            "code",
+            KillboardFetchErrorCode.networkUnavailable,
+          ),
+        ),
+      );
+      client.dispose();
+    });
+
+    test("maps HTTP error responses to fetchFailed", () async {
       final client = _clientWith(
         (options) async => throw DioException(
           requestOptions: options,
-          type: DioExceptionType.connectionError,
+          response: Response(requestOptions: options, statusCode: 500),
         ),
       );
       expect(

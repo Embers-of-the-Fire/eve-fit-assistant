@@ -1,0 +1,10 @@
+id: 22011
+tag: app.storage.checkout-server-unavailable
+severity: error
+content:
+  en:
+    title: Server data is unavailable
+    short: Server data is missing from the selected generation. Refresh channel data and retry.
+  zh:
+    title: 服务器数据不可用
+    short: 所选版本中缺少服务器数据。请刷新频道数据后重试。

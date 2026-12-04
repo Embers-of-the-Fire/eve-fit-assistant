@@ -1,6 +1,8 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
+import "package:eve_fit_assistant/storage/character/errors.dart";
 import "package:eve_fit_assistant/storage/character/manager.dart";
 import "package:eve_fit_assistant/storage/character/schema.dart";
 import "package:eve_fit_assistant/utils/riverpod.dart";
@@ -72,6 +74,11 @@ CharacterServiceStatus characterStatus(Ref ref) =>
 
 @riverpodSingleton
 class CharacterService extends _$CharacterService {
+  /// Registered identity for the latest load/save failure.
+  ///
+  /// The status message remains available to existing status consumers.
+  ErrorInfo? failure;
+
   @override
   CharacterServiceState build() => const CharacterServiceState.notInitialized();
 
@@ -86,6 +93,7 @@ class CharacterService extends _$CharacterService {
       warning("Character service already initialized, force loading");
     }
     state = const CharacterServiceState.notInitialized();
+    failure = null;
     try {
       final character = await ref
           .read(characterRegistryManagerProvider.notifier)
@@ -95,8 +103,9 @@ class CharacterService extends _$CharacterService {
         character: character,
       );
     } on Object catch (errorValue, stackTrace) {
-      final message = "Failed to load character $characterId: $errorValue";
-      error(message, stackTrace: stackTrace);
+      error("Failed to load character $characterId", error: errorValue, stackTrace: stackTrace);
+      failure = errorValue is ErrorInfo ? errorValue : CharacterErrors.load;
+      final message = formatInlineError(failure!);
       state = CharacterServiceState.error(status: CharacterServiceStatus.error(message: message));
     }
   }
@@ -131,13 +140,19 @@ class CharacterService extends _$CharacterService {
     CharacterStorage character, {
     required bool touch,
   }) async {
+    failure = null;
     try {
       return await ref
           .read(characterRegistryManagerProvider.notifier)
           .saveCharacter(character, touch: touch);
     } on Object catch (errorValue, stackTrace) {
-      final message = "Failed to save character ${character.characterId}: $errorValue";
-      error(message, stackTrace: stackTrace);
+      error(
+        "Failed to save character ${character.characterId}",
+        error: errorValue,
+        stackTrace: stackTrace,
+      );
+      failure = errorValue is ErrorInfo ? errorValue : CharacterErrors.save;
+      final message = formatInlineError(failure!);
       state = CharacterServiceState.loaded(
         status: CharacterServiceStatus.error(message: message),
         character: character,

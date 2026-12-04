@@ -158,6 +158,37 @@ Completeness check for readers. Responds `{ "ok": true, "complete": false }`
 when the snapshot is pending or unknown, or
 `{ "ok": true, "complete": true, "entry_count": n, "completed_at": "..." }`.
 
+## Error replies
+
+Every expected failure — HTTP or WebSocket — keeps its legacy fields and
+status and additively carries the error-registry payload:
+
+```json
+{
+    "ok": false,
+    "error": "Content verification failed",
+    "error_id": 34007,
+    "tag": "data-sync.content.hash-mismatch",
+    "attributes": { "family": "types", "content_hash": "sha256-hex" }
+}
+```
+
+- `error_id` is the numeric ErrorID from the central registry
+  (`docs/errors/`, group 34001-34099) and the sole stable identity; clients
+  must not dispatch on `tag`, which is searchable diagnostic metadata.
+- `attributes` holds only the safe declared scalars of the registry entry.
+- Legacy fields stay unchanged for older clients: the `error` string, the
+  HTTP status, and the per-frame detail fields — `details` (zod issues) for
+  validation failures, `rejected` for content verification, `duplicates` /
+  `missing` for register failures, `expected` / `registered` for completion
+  failures. Arrays are never stringified into attributes.
+- WebSocket error frames additionally echo the client-chosen frame `id`
+  whenever it is structurally present, so the uploader can correlate the
+  rejection with its request.
+- Unexpected internal failures (HTTP 500 and the WebSocket catch-all) use the
+  shared `common.unexpected` ID (`1000`) with a scrubbed `Internal server
+  error` message; the real exception is logged server-side.
+
 ## Deployment
 
 Deployed via the Cloudflare Git integration; the build phase runs dependency
