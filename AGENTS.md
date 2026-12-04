@@ -20,8 +20,10 @@ before editing a subtree (more local instructions take precedence over this file
 
 ## Security
 
-- You **MUST NOT** access secrets. This includes but is not limited to `efa.dev.toml`, `.env`, etc.
-  If you must check for existence, use a script to dash them out.
+- Do not expose secrets. To check whether a file exists, use `test -e "$file"`.
+  To inspect non-secret content, a local filter may read the file but must not output,
+  log, or transfer secret values. Output only known non-secret fields.
+  If safe filtering cannot be guaranteed, ask for sanitized content.
 - You **MUST NOT** access live environment unless explicitly required. This includes but
   is not limited to `wrangler`. Note that accessing `gh` cli is not included, which is only
   restricted by the no-write rule.
