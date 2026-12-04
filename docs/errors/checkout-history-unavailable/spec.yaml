@@ -1,0 +1,10 @@
+id: 22012
+tag: app.storage.checkout-history-unavailable
+severity: error
+content:
+  en:
+    title: Update history is unavailable
+    short: The channel update history is unavailable. Retry the check later.
+  zh:
+    title: 更新历史不可用
+    short: 频道更新历史不可用。请稍后重试检查。

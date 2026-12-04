@@ -6,6 +6,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_fit/efa_fit.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:efa_proto/fit_snapshot.pb.dart";
@@ -172,6 +173,6 @@ void main() {
     await tester.tap(find.text("在应用中打开"));
     await tester.pumpAndSettle();
 
-    expect(find.text("无法导入该配置。"), findsOneWidget);
+    expect(find.text(formatInlineError(Errors.fitLinkNotFound(), locale: "zh")), findsOneWidget);
   });
 }

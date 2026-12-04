@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/src/auth_client.dart";
 import "package:efa_platform_client/src/jwt.dart";
 import "package:efa_platform_client/src/platform_client.dart";
@@ -307,7 +308,7 @@ class PlatformSession {
       );
       final data = response.data;
       if (data == null) {
-        throw const PlatformApiException(null, null, "empty response body");
+        throw PlatformApiException(null, null, "empty response body", Errors.unexpected());
       }
       return Comment.fromJson(data);
     } on DioException catch (e) {

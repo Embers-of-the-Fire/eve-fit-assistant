@@ -10,6 +10,9 @@
         "check": "tsc --noEmit",
         "test": "vitest run"
     },
+    "dependencies": {
+        "efa-error-ts": "workspace:*"
+    },
     "devDependencies": {
         "typescript": "^6.0.3",
         "vitest": "^4.1.11"

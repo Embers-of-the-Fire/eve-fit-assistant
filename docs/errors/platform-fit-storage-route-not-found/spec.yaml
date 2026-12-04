@@ -1,0 +1,11 @@
+id: 32008
+tag: platform.fit-storage.not-found
+severity: error
+http_status: 404
+content:
+  en:
+    title: Endpoint not found
+    short: The requested platform endpoint does not exist. Update the app and try again.
+  zh:
+    title: 接口不存在
+    short: 请求的平台接口不存在。请更新应用后重试。

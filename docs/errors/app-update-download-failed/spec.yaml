@@ -1,0 +1,17 @@
+id: 23003
+tag: app.update.download-failed
+severity: error
+attributes:
+  status_code:
+    type: uint32
+    optional: true
+    description:
+      en: The HTTP response status code of the failed download, when a response was received.
+      zh: 下载失败时收到的 HTTP 响应状态码（如果收到了响应）。
+content:
+  en:
+    title: Update download failed
+    short: The app update could not be downloaded. Check your connection and try again.
+  zh:
+    title: 更新下载失败
+    short: 无法下载应用更新。请检查网络连接后重试。

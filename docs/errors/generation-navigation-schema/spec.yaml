@@ -1,0 +1,10 @@
+id: 21007
+tag: generation.navigation.schema
+severity: error
+content:
+  en:
+    title: Unreadable channel data
+    short: The channel returned an invalid server or resource index. Try another channel or wait for it to be republished.
+  zh:
+    title: 频道数据无法读取
+    short: 频道返回了无效的服务器或资源索引。请选择其他频道，或等待该频道重新发布。

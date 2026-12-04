@@ -1,0 +1,10 @@
+id: 23013
+tag: app.update.open-link-failed
+severity: error
+content:
+  en:
+    title: Could not open the update download
+    short: The browser could not open the update link. Copy the link and open it manually.
+  zh:
+    title: 无法打开更新下载
+    short: 浏览器无法打开更新链接。请复制链接后手动打开。

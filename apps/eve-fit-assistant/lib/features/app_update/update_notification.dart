@@ -3,6 +3,7 @@ import "dart:isolate";
 import "dart:ui" as ui;
 
 import "package:efa_compat/io.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/features/app_update/format.dart";
@@ -48,7 +49,7 @@ abstract class UpdateNotificationService {
 
   Future<void> showReadyToInstall({required String version});
 
-  Future<void> showFailed();
+  Future<void> showFailed({required ErrorInfo error});
 
   Future<void> dismiss();
 }
@@ -236,14 +237,14 @@ class LocalUpdateNotificationService implements UpdateNotificationService {
   }
 
   @override
-  Future<void> showFailed() async {
+  Future<void> showFailed({required ErrorInfo error}) async {
     if (!_supported) return;
     await initialize();
     if (!_initialized) return;
     final l10n = _l10n;
     await _show(
-      title: l10n.appUpdateNotificationFailedTitle,
-      body: null,
+      title: resolveErrorContent(error, locale: l10n.localeName).title,
+      body: formatInlineError(error, locale: l10n.localeName),
       details: AndroidNotificationDetails(
         _channelId,
         l10n.appUpdateNotificationChannelName,

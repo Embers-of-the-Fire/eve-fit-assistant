@@ -1,6 +1,8 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/app_update/platform/update_platform.dart";
 import "package:eve_fit_assistant/features/app_update/state/app_version_state_notifier.dart";
 import "package:eve_fit_assistant/features/app_update/update_dialog_shared.dart";
@@ -90,7 +92,23 @@ class _DownloadTargetTile extends ConsumerWidget {
 
   Future<void> _copyLink(BuildContext context, WidgetRef ref) async {
     final uri = _downloadUri(ref);
-    await Clipboard.setData(ClipboardData(text: uri.toString()));
+    try {
+      await Clipboard.setData(ClipboardData(text: uri.toString()));
+    } on Object catch (e, stackTrace) {
+      error("App update manual link copy failed: $e", stackTrace: stackTrace);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            formatInlineError(
+              Errors.appUpdateCopyLinkFailed(),
+              locale: context.locale.languageCode,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     if (!context.mounted) return;
     ScaffoldMessenger.of(
       context,
@@ -102,15 +120,30 @@ class _DownloadTargetTile extends ConsumerWidget {
     try {
       final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!didLaunch && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(
+                Errors.appUpdateOpenLinkFailed(),
+                locale: context.locale.languageCode,
+              ),
+            ),
+          ),
+        );
       }
-    } on Object {
+    } on Object catch (e, stackTrace) {
+      error("App update manual link launch failed: $e", stackTrace: stackTrace);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(
+                Errors.appUpdateOpenLinkFailed(),
+                locale: context.locale.languageCode,
+              ),
+            ),
+          ),
+        );
       }
     }
   }

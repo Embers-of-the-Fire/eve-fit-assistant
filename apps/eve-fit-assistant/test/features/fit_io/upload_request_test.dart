@@ -3,6 +3,7 @@ library;
 
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/fit.pb.dart" show Slots_SlotState;
 import "package:efa_proto/fit_request.pb.dart" hide FitDynamicItem;
 import "package:eve_fit_assistant/config/logger.dart";
@@ -267,5 +268,12 @@ void main() {
     final roundTripped = FitUploadRequest.fromBuffer(request.writeToBuffer());
     expect(roundTripped.serverId, request.serverId);
     expect(roundTripped.fit.modules, hasLength(request.fit.modules.length));
+  });
+
+  test("the data-not-ready exception carries its registered identity", () {
+    const exception = FitUploadNotReadyException();
+    expect(exception.info.id, ErrorIds.fitUploadDataNotReady);
+    expect(exception.info.id, 12101);
+    expect(exception.info.tag, "fit.upload.data-not-ready");
   });
 }

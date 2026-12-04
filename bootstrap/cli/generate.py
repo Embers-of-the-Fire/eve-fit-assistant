@@ -86,6 +86,23 @@ def register_generate_commands(cli_group: click.Group) -> None:
         run_steps(["acl"])
         _maybe_format(ctx)
 
+    @generate.command("errors")
+    @click.option("--check", is_flag=True, help="Check generated bindings without writing them.")
+    @click.pass_context
+    def errors_cmd(ctx: click.Context, check: bool):
+        """Generate typed bindings from the central error registry."""
+        if check:
+            from bootstrap.error_registry.generate import generate_bindings
+
+            try:
+                generate_bindings(check=True)
+            except ValueError as exception:
+                raise click.ClickException(str(exception)) from exception
+            click.echo("Generated error bindings are up to date.")
+        else:
+            run_steps(["errors"])
+        _maybe_format(ctx)
+
     @generate.command("l10n")
     @click.option("--watch", "-w", is_flag=True, default=False, help="Run in watch mode.")
     @click.pass_context

@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/app_update/platform/update_platform.dart";
 import "package:eve_fit_assistant/features/app_update/state/app_version_state_notifier.dart";
@@ -18,13 +19,13 @@ import "package:eve_fit_assistant/storage/repo/checkout_service.dart";
 import "package:eve_fit_assistant/storage/repo/data_update_service.dart";
 import "package:eve_fit_assistant/storage/repo/data_update_status.dart";
 import "package:eve_fit_assistant/storage/repo/diff.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/generation_nav.dart";
 import "package:eve_fit_assistant/storage/repo/image_asset.dart";
 import "package:eve_fit_assistant/storage/repo/model_asset.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
 import "package:eve_fit_assistant/storage/repo/models/remote_app_release.dart";
 import "package:eve_fit_assistant/storage/repo/on_demand_blob.dart";
-import "package:eve_fit_assistant/storage/repo/paths.dart";
 import "package:eve_fit_assistant/storage/repo/release_sync.dart";
 import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
 import "package:eve_fit_assistant/storage/repo/repo_error.dart";
@@ -325,10 +326,7 @@ class RepoStateNotifier extends _$RepoStateNotifier {
             state = RepoState.active(entry: entry);
           } else {
             state = RepoState.error(
-              error: RepoError.corrupt(
-                message: "Active checkout not found in registry",
-                filePath: RepoPaths.checkoutRegistryPath,
-              ),
+              error: RepoError(error: Errors.repositoryRegistryCorrupt(), canRetry: true),
             );
           }
         } else {
@@ -339,10 +337,7 @@ class RepoStateNotifier extends _$RepoStateNotifier {
         // The file exists but could not be parsed (corruption). Do not
         // overwrite it with an empty registry.
         state = RepoState.error(
-          error: RepoError.corrupt(
-            message: "Checkout registry exists but could not be read",
-            filePath: RepoPaths.checkoutRegistryPath,
-          ),
+          error: RepoError(error: Errors.repositoryRegistryCorrupt(), canRetry: true),
         );
       } else {
         // No registry — first launch
@@ -351,8 +346,19 @@ class RepoStateNotifier extends _$RepoStateNotifier {
       }
     } on RepoError catch (e) {
       state = RepoState.error(error: e);
-    } catch (e) {
-      state = RepoState.error(error: RepoError.storage(message: e.toString()));
+    } on RepoFailure catch (e, stackTrace) {
+      warning("Repository initialization failed: ${e.error}", stackTrace: stackTrace);
+      state = RepoState.error(
+        error: RepoError(error: e.error, canRetry: e.canRetry),
+      );
+    } on ErrorInfo catch (e, stackTrace) {
+      warning("Repository initialization failed: $e", stackTrace: stackTrace);
+      state = RepoState.error(error: RepoError(error: e, canRetry: true));
+    } catch (e, stackTrace) {
+      warning("Repository initialization failed: $e", stackTrace: stackTrace);
+      state = RepoState.error(
+        error: RepoError(error: Errors.repositoryInitializationFailed(), canRetry: true),
+      );
     }
 
     // Launch background startup sync after successful initialization
@@ -442,17 +448,17 @@ class BatchDataUpdateController extends _$BatchDataUpdateController {
       final results = await ref.read(dataUpdateServiceProvider).checkAllCheckouts();
 
       final available = <String, String>{};
-      var hasFailed = false;
-      String failureMessage = "";
+      DataUpdateCheckResultFailed? failure;
+      var canRetry = false;
 
       for (final entry in results.entries) {
         final result = entry.value;
         switch (result) {
           case DataUpdateCheckResultAvailable(:final newGenerationHash):
             available[entry.key] = newGenerationHash;
-          case DataUpdateCheckResultFailed(:final message):
-            hasFailed = true;
-            failureMessage = message;
+          case DataUpdateCheckResultFailed():
+            failure = result;
+            canRetry = canRetry || result.canRetry;
           case DataUpdateCheckResultUpToDate():
             break;
         }
@@ -460,17 +466,15 @@ class BatchDataUpdateController extends _$BatchDataUpdateController {
 
       if (available.isNotEmpty) {
         state = BatchDataUpdateStatus.available(available);
-      } else if (hasFailed) {
-        state = BatchDataUpdateStatus.failed(
-          message: failureMessage.isEmpty ? "Failed to check for updates" : failureMessage,
-          canRetry: true,
-        );
+      } else if (failure != null) {
+        state = BatchDataUpdateStatus.failed(error: failure.error, canRetry: canRetry);
       } else {
         state = const BatchDataUpdateStatus.upToDate();
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      warning("Batch update check failed: $e", stackTrace: stackTrace);
       state = BatchDataUpdateStatus.failed(
-        message: "Failed to check for updates: $e",
+        error: e is ErrorInfo ? e : Errors.unexpected(),
         canRetry: true,
       );
     }
@@ -480,6 +484,7 @@ class BatchDataUpdateController extends _$BatchDataUpdateController {
   Future<void> apply() async {
     if (state is BatchDataUpdateStatusDownloading) return;
 
+    final previous = state;
     state = const BatchDataUpdateStatus.downloading(
       BatchUpdateProgress(
         currentCheckoutId: "",
@@ -498,10 +503,14 @@ class BatchDataUpdateController extends _$BatchDataUpdateController {
           );
 
       if (result.failures.isNotEmpty && result.successes.isEmpty) {
-        state = const BatchDataUpdateStatus.failed(
-          message: "No checkouts could be updated",
-          canRetry: true,
-        );
+        final failures = result.failures.values.where((failure) => !failure.cancelled).toList();
+        state = failures.isEmpty
+            ? previous
+            : BatchDataUpdateStatus.failed(
+                error: failures.first.error,
+                canRetry: failures.any((failure) => failure.canRetry),
+                requiresAppUpdate: failures.any((failure) => failure.requiresAppUpdate),
+              );
       } else {
         state = BatchDataUpdateStatus.applied(result);
       }
@@ -509,8 +518,12 @@ class BatchDataUpdateController extends _$BatchDataUpdateController {
       // Re-initialize the repo lifecycle so the Rust engine and collection
       // providers observe any new snapshot hashes and native directories.
       await ref.read(repoStateProvider.notifier).initialize();
-    } catch (e) {
-      state = BatchDataUpdateStatus.failed(message: "Failed to apply update: $e", canRetry: true);
+    } catch (e, stackTrace) {
+      warning("Batch update failed: $e", stackTrace: stackTrace);
+      state = BatchDataUpdateStatus.failed(
+        error: e is ErrorInfo ? e : Errors.unexpected(),
+        canRetry: true,
+      );
     }
   }
 
@@ -543,11 +556,14 @@ class CheckoutUpdateController extends _$CheckoutUpdateController {
         upToDate: (current) => DataUpdateStatus.upToDate(currentGenerationHash: current),
         available: (current, next) =>
             DataUpdateStatus.available(currentGenerationHash: current, newGenerationHash: next),
-        failed: (message, canRetry) =>
-            DataUpdateStatus.failed(message: message, canRetry: canRetry),
+        failed: (error, canRetry) => DataUpdateStatus.failed(error: error, canRetry: canRetry),
       );
-    } catch (e) {
-      state = DataUpdateStatus.failed(message: "Failed to check for updates: $e", canRetry: true);
+    } catch (e, stackTrace) {
+      warning("Checkout update check failed: $e", stackTrace: stackTrace);
+      state = DataUpdateStatus.failed(
+        error: e is ErrorInfo ? e : Errors.unexpected(),
+        canRetry: true,
+      );
     }
   }
 
@@ -555,6 +571,7 @@ class CheckoutUpdateController extends _$CheckoutUpdateController {
   Future<void> apply() async {
     if (state is DataUpdateStatusDownloading) return;
 
+    final previous = state;
     state = const DataUpdateStatus.downloading(downloadedCount: 0, totalCount: 0);
 
     try {
@@ -568,15 +585,25 @@ class CheckoutUpdateController extends _$CheckoutUpdateController {
           );
 
       state = result.match(
-        (err) => DataUpdateStatus.failed(message: err, canRetry: true),
+        (failure) => failure.cancelled
+            ? previous
+            : DataUpdateStatus.failed(
+                error: failure.error,
+                canRetry: failure.canRetry,
+                requiresAppUpdate: failure.requiresAppUpdate,
+              ),
         (snapshotHash) => DataUpdateStatus.applied(newSnapshotHash: snapshotHash),
       );
 
       if (result.isRight()) {
         await ref.read(repoStateProvider.notifier).initialize();
       }
-    } catch (e) {
-      state = DataUpdateStatus.failed(message: "Failed to apply update: $e", canRetry: true);
+    } catch (e, stackTrace) {
+      warning("Checkout update failed: $e", stackTrace: stackTrace);
+      state = DataUpdateStatus.failed(
+        error: e is ErrorInfo ? e : Errors.unexpected(),
+        canRetry: true,
+      );
     }
   }
 

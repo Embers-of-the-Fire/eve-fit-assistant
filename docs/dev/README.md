@@ -10,8 +10,8 @@ the nearest scoped `AGENTS.md`.
 | Area | Count / location | Notes |
 | ---- | ---------------- | ----- |
 | Flutter app | 1 (`apps/eve-fit-assistant/`) | Main application, including the FRB bridge and AI chat crate. |
-| Published/local packages | 13 (`packages/`) | Includes the `eve-fit-os` fitting-engine Git submodule. |
-| Rust crates | 3 | FRB bridge, fitting engine, and `efa-chat`. |
+| Published/local packages | 14 (`packages/`) | Includes the `eve-fit-os` fitting-engine Git submodule. |
+| Rust crates | 4 | FRB bridge, fitting engine, `efa-chat`, and the shared error runtime. |
 | Site apps | 3 (`site/home`, `site/manual`, `site/platform`) | Homepage, Astro manual, and Astro/Svelte platform. |
 | Cloudflare workers | 6 (`worker/`) | Platform API/storage/sync, release, email filter, and issue redirect. |
 | Native packaging targets | 2 (`distro/linux`, `distro/windows`) | Linux AppImage/native bundle and Windows zip/MSI. |
@@ -32,6 +32,7 @@ Counts describe the current repository layout, not deploy targets. Use `git subm
 | [Fit Storage & Versioning](./fit-storage.md) | Fit persistence contract: file layout, versioning, eager normalization, registry and manager logic, and native text import. |
 | [App Router](./app-router.md) | AutoRoute page structure, router configuration, and navigation. |
 | [Settings](./settings.md) | Reference list of app setting keys, types, defaults, and storage location. |
+| [Error Registry](./error-registry.md) | Cross-runtime ErrorIDs, typed attributes, centralized bilingual content, codegen, and generated manual pages. |
 | [Resource Patches](./resource-patches.md) | Manually maintained data patches that the generic generation workflow cannot produce. |
 | [Advanced Fitting Release Scope](./release-scope.md) | Which advanced fitting workflows are included in the initial tester release and which stay deferred. |
 | [Remote Content](./remote-content.md) | Local remote-content processing paths, data bundle generation, the mock launcher, and the V1/V2 remote storage contracts. |

@@ -1,4 +1,5 @@
 import type { PlatformSession } from "efa-platform-client-ts";
+import { platformJson, platformRequest } from "./api";
 import type { Comment, PostsPage } from "./types";
 
 // Authenticated platform API calls for browser islands (public reads stay in
@@ -21,50 +22,45 @@ export async function fetchMyPosts(
     const params = new URLSearchParams({ locale });
     if (options.limit !== undefined) params.set("limit", String(options.limit));
     if (options.cursor) params.set("cursor", options.cursor);
-    const res = await session.authedFetch(
-        `${API_ORIGIN}/platform/internal/my/posts?${params.toString()}`,
+    const res = await platformRequest(() =>
+        session.authedFetch(`${API_ORIGIN}/platform/internal/my/posts?${params.toString()}`),
     );
-    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
-    return (await res.json()) as PostsPage;
+    return platformJson<PostsPage>(res);
 }
 
 /** Deletes a post the session's account is allowed to delete (own, or any
- * with the `all` qualifier). Throws Error("forbidden") on a 403 so callers
- * can show a permission message instead of a generic failure. */
+ * with the `all` qualifier). Failures preserve the server's ErrorID. */
 export async function deletePost(session: PlatformSession, postId: string): Promise<void> {
-    const res = await session.authedFetch(`${API_ORIGIN}/platform/internal/posts/${postId}`, {
-        method: "DELETE",
-    });
-    if (res.status === 403) throw new Error("forbidden");
-    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+    await platformRequest(() =>
+        session.authedFetch(`${API_ORIGIN}/platform/internal/posts/${postId}`, {
+            method: "DELETE",
+        }),
+    );
 }
 
 /** Posts a markdown comment on a post's discussion thread. Returns the
- * created comment as stored. Throws Error("forbidden") on a 403. */
+ * created comment as stored. */
 export async function createComment(
     session: PlatformSession,
     postId: string,
     body: string,
 ): Promise<Comment> {
-    const res = await session.authedFetch(
-        `${API_ORIGIN}/platform/internal/posts/${postId}/comments`,
-        {
+    const res = await platformRequest(() =>
+        session.authedFetch(`${API_ORIGIN}/platform/internal/posts/${postId}/comments`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ body }),
-        },
+        }),
     );
-    if (res.status === 403) throw new Error("forbidden");
-    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
-    return (await res.json()) as Comment;
+    return platformJson<Comment>(res);
 }
 
 /** Deletes a comment the session's account is allowed to delete (own, or any
- * with the `all` qualifier). Throws Error("forbidden") on a 403. */
+ * with the `all` qualifier). */
 export async function deleteComment(session: PlatformSession, commentId: string): Promise<void> {
-    const res = await session.authedFetch(`${API_ORIGIN}/platform/internal/comments/${commentId}`, {
-        method: "DELETE",
-    });
-    if (res.status === 403) throw new Error("forbidden");
-    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+    await platformRequest(() =>
+        session.authedFetch(`${API_ORIGIN}/platform/internal/comments/${commentId}`, {
+            method: "DELETE",
+        }),
+    );
 }

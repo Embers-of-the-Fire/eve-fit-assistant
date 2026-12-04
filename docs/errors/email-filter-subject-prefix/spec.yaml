@@ -1,0 +1,16 @@
+id: 36001
+tag: email.filter.subject-prefix
+severity: error
+attributes:
+  required_prefix:
+    type: string
+    description:
+      en: The subject prefix the email filter requires for forwarding.
+      zh: 邮件过滤器要求转发所需的主题前缀。
+content:
+  en:
+    title: Email subject not accepted
+    short: "The email subject must start with {required_prefix}. Update the subject and resend the message."
+  zh:
+    title: 邮件主题不被接受
+    short: "邮件主题必须以 {required_prefix} 开头。请修改主题后重新发送邮件。"

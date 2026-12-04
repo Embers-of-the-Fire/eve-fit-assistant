@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:efa_fit/efa_fit.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:efa_proto/fit_request.pb.dart";
@@ -12,25 +13,59 @@ import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_ref.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+/// Expected fit-link import failure.
+///
+/// [info] is the registered presentation payload. [isValidationFailure]
+/// distinguishes local link/payload validation failures (a blocking dialog
+/// surface) from transport or upstream failures (a transient snackbar
+/// surface); it is presentation metadata, not a second identity.
+class FitLinkImportException implements Exception {
+  const FitLinkImportException(this.info, {this.detail, this.isValidationFailure = false});
+
+  final ErrorInfo info;
+  final String? detail;
+  final bool isValidationFailure;
+
+  @override
+  String toString() => "FitLinkImportException($info, detail: $detail)";
+}
+
 class FitLinkImporter {
   const FitLinkImporter(this.ref);
 
   final Ref ref;
 
-  Future<FitMetadata> import(Uri uri) => _importParsed(uri, parseFitLinkUri(uri));
+  Future<FitMetadata> import(Uri uri) =>
+      _importParsed(uri, parseFitLinkUri(uri), isFitPath: canonicalPathOf(uri) != null);
 
-  Future<FitMetadata> importBootUri(Uri uri) => _importParsed(uri, parseFitLinkBootUri(uri));
+  Future<FitMetadata> importBootUri(Uri uri) => _importParsed(
+    uri,
+    parseFitLinkBootUri(uri),
+    isFitPath: uri.path == fitLinkCanonicalPath || uri.path == fitLinkRegisteredCanonicalPath,
+  );
 
   /// Imports a registered fit directly by its content-addressed hash — the
   /// in-app counterpart of following an `efa://fit/registered` link, used by
   /// the platform post page's open-in-app action. The hash is validated by
   /// the same link grammar as external links.
-  Future<FitMetadata> importRegistered(String fitHash) =>
-      import(buildFitLinkRegisteredAppUri(fitHash));
+  Future<FitMetadata> importRegistered(String fitHash) async {
+    if (!fitLinkHashPattern.hasMatch(fitHash)) {
+      throw FitLinkImportException(Errors.fitLinkInvalid(), isValidationFailure: true);
+    }
+    return import(buildFitLinkRegisteredAppUri(fitHash));
+  }
 
-  Future<FitMetadata> _importParsed(Uri uri, FitLinkParseResult? parsed) async => switch (parsed) {
+  Future<FitMetadata> _importParsed(
+    Uri uri,
+    FitLinkParseResult? parsed, {
+    required bool isFitPath,
+  }) async => switch (parsed) {
     FitLinkRaw(:final payload) => _importRaw(payload),
-    FitLinkRegistered(:final fitHash) => _importRegistered(uri, fitHash),
+    FitLinkRegistered(:final fitHash) => _importRegistered(fitHash),
+    null when isFitPath => throw FitLinkImportException(
+      Errors.fitLinkInvalid(),
+      isValidationFailure: true,
+    ),
     null => throw FitLinkNotFoundException(uri),
   };
 
@@ -42,11 +77,18 @@ class FitLinkImporter {
   /// Imports a registered fit link: the URL carries only the fit hash, so the
   /// canonical state is retrieved from the platform API and converted back
   /// into a [FitStorage] (see `fitStateToStorage`).
-  Future<FitMetadata> _importRegistered(Uri uri, String fitHash) async {
+  Future<FitMetadata> _importRegistered(String fitHash) async {
     final session = await ref.read(platformSessionProvider.future);
-    final state = await session.getFitState(fitHash);
+    final FitState? state;
+    try {
+      state = await session.getFitState(fitHash);
+    } on PlatformApiException catch (error) {
+      // The platform client already decodes the wire envelope into a typed
+      // ErrorInfo (1001 for transport failures); preserve it as-is.
+      throw FitLinkImportException(error.errorInfo ?? Errors.unexpected());
+    }
     if (state == null) {
-      throw FitLinkNotFoundException(uri);
+      throw FitLinkImportException(Errors.fitLinkNotFound());
     }
     final header = (await _tryGetSnapshot(session, fitHash))?.header;
     final characterId = await _resolveCharacterId(state);
@@ -118,18 +160,36 @@ class FitLinkImporter {
     return created.characterId;
   }
 
+  /// Decodes a raw link payload into a [FitStorage].
+  ///
+  /// The shared `efa_fit` codec and the app persistence layer stay
+  /// UI-independent; their exceptions map to registry IDs here at the
+  /// consumer boundary. The real exception is logged, never surfaced.
   FitStorage parsePayload(String payload) {
     try {
       final decoded = decodeEfaFitLinkPayload(payload);
       return decodeNativeFitPayload(decoded).fit;
     } on EfaFitFormatException catch (e) {
       warning("Fit link rejected: ${e.code} ${_summarizePayload(payload)}");
-      rethrow;
-    } on Object {
-      warning(
-        "Fit link rejected: ${EfaFitFormatErrorCode.invalidJson} ${_summarizePayload(payload)}",
+      throw FitLinkImportException(
+        e.code == EfaFitFormatErrorCode.unsupportedVersion
+            ? Errors.fitLinkVersionUnsupported()
+            : Errors.fitLinkPayloadInvalid(),
+        detail: e.code.name,
+        isValidationFailure: true,
       );
-      throw const EfaFitFormatException(EfaFitFormatErrorCode.invalidJson);
+    } on FitPersistenceException catch (e) {
+      warning("Fit link rejected: ${e.code} ${_summarizePayload(payload)}");
+      throw FitLinkImportException(
+        e.code == FitPersistenceErrorCode.unsupportedVersion
+            ? Errors.fitLinkVersionUnsupported(version: e.version)
+            : Errors.fitLinkPayloadInvalid(),
+        detail: e.code.name,
+        isValidationFailure: true,
+      );
+    } on Object catch (e) {
+      warning("Fit link rejected: unexpected decode failure $e ${_summarizePayload(payload)}");
+      throw FitLinkImportException(Errors.fitLinkPayloadInvalid(), isValidationFailure: true);
     }
   }
 

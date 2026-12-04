@@ -56,6 +56,15 @@ importers:
         specifier: ^4.1.11
         version: 4.1.12(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/efa_error/ts:
+    devDependencies:
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.11
+        version: 4.1.12(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/efa_fit_snapshot_ts:
     dependencies:
       '@bufbuild/protobuf':
@@ -79,6 +88,10 @@ importers:
         version: 6.0.3
 
   packages/efa_platform_client_ts:
+    dependencies:
+      efa-error-ts:
+        specifier: workspace:*
+        version: link:../efa_error/ts
     devDependencies:
       typescript:
         specifier: ^6.0.3
@@ -104,6 +117,10 @@ importers:
         version: 6.0.3
 
   site/home:
+    dependencies:
+      efa-error-ts:
+        specifier: workspace:*
+        version: link:../../packages/efa_error/ts
     devDependencies:
       '@sveltejs/adapter-cloudflare':
         specifier: ^8.0.0
@@ -135,6 +152,9 @@ importers:
       vite:
         specifier: ^8.2.1
         version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: ^4.1.11
+        version: 4.1.12(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   site/manual:
     dependencies:
@@ -159,6 +179,9 @@ importers:
       efa-acl-ts:
         specifier: workspace:*
         version: link:../../packages/efa_acl/ts
+      efa-error-ts:
+        specifier: workspace:*
+        version: link:../../packages/efa_error/ts
       efa-fit-snapshot-ts:
         specifier: workspace:*
         version: link:../../packages/efa_fit_snapshot_ts
@@ -214,6 +237,9 @@ importers:
       efa-acl-ts:
         specifier: workspace:*
         version: link:../../packages/efa_acl/ts
+      efa-error-ts:
+        specifier: workspace:*
+        version: link:../../packages/efa_error/ts
       efa-proto-ts:
         specifier: workspace:*
         version: link:../../packages/efa_proto_ts
@@ -245,6 +271,9 @@ importers:
 
   worker/efa-platform-data-sync:
     dependencies:
+      efa-error-ts:
+        specifier: workspace:*
+        version: link:../../packages/efa_error/ts
       hono:
         specifier: ^4.13.1
         version: 4.13.19
@@ -269,6 +298,10 @@ importers:
         version: 4.164.0(@cloudflare/workers-types@5.20261117.1)(@types/node@26.6.6)
 
   worker/email-filter:
+    dependencies:
+      efa-error-ts:
+        specifier: workspace:*
+        version: link:../../packages/efa_error/ts
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^5.20260810.1
@@ -285,6 +318,9 @@ importers:
       '@octokit/app':
         specifier: ^16.1.4
         version: 16.1.4
+      efa-error-ts:
+        specifier: workspace:*
+        version: link:../../packages/efa_error/ts
       hono:
         specifier: ^4.13.1
         version: 4.13.19

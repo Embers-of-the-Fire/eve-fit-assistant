@@ -1,0 +1,10 @@
+id: 24002
+tag: app.storage.root-move-failed
+severity: error
+content:
+  en:
+    title: Storage move failed
+    short: App data could not be moved to the selected folder. Check folder access and free space, then retry.
+  zh:
+    title: 存储移动失败
+    short: 无法将应用数据移动到所选文件夹。请检查文件夹权限和可用空间后重试。

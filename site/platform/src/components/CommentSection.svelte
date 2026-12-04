@@ -1,12 +1,14 @@
 <script lang="ts">
+import { type ErrorInfo, formatInlineError } from "efa-error-ts";
 import { onMount } from "svelte";
 import { createComment, deleteComment } from "../lib/account-api";
 import { accountAclState, loadAccountAcl } from "../lib/acl.svelte";
-import { fetchComments } from "../lib/api";
+import { fetchComments, platformErrorInfo } from "../lib/api";
 import { authState, getSession } from "../lib/auth.svelte";
 import { locale, t } from "../lib/i18n.svelte";
 import { renderMarkdown } from "../lib/markdown";
 import type { Comment } from "../lib/types";
+import ErrorNotice from "./ErrorNotice.svelte";
 
 interface Props {
     postId: string;
@@ -22,18 +24,18 @@ const isServer = typeof window === "undefined";
 let comments = $state<Comment[]>([]);
 let nextCursor = $state<string | null>(null);
 let loading = $state(true);
-let loadError = $state(false);
+let loadError = $state<ErrorInfo | null>(null);
 let loadingMore = $state(false);
-let loadMoreError = $state(false);
+let loadMoreError = $state<ErrorInfo | null>(null);
 
 let draft = $state("");
 let preview = $state(false);
 let submitBusy = $state(false);
-let submitError = $state<string | null>(null);
+let submitError = $state<ErrorInfo | null>(null);
 
 let confirmingDeleteId = $state<string | null>(null);
 let deleteBusy = $state(false);
-let deleteError = $state<string | null>(null);
+let deleteError = $state<ErrorInfo | null>(null);
 
 $effect(() => {
     if (authState.ready) {
@@ -64,28 +66,28 @@ function formatDate(iso: string): string {
 
 async function loadInitial() {
     loading = true;
-    loadError = false;
+    loadError = null;
     try {
         const page = await fetchComments(postId);
         comments = page.comments;
         nextCursor = page.nextCursor;
-    } catch {
-        loadError = true;
+    } catch (error) {
+        loadError = platformErrorInfo(error);
     } finally {
         loading = false;
     }
 }
 
 async function loadMore() {
-    if (nextCursor === null) return;
+    if (nextCursor === null || loadingMore || submitBusy) return;
     loadingMore = true;
-    loadMoreError = false;
+    loadMoreError = null;
     try {
         const page = await fetchComments(postId, nextCursor);
         comments = [...comments, ...page.comments];
         nextCursor = page.nextCursor;
-    } catch {
-        loadMoreError = true;
+    } catch (error) {
+        loadMoreError = platformErrorInfo(error);
     } finally {
         loadingMore = false;
     }
@@ -93,31 +95,38 @@ async function loadMore() {
 
 async function submit() {
     const body = draft.trim();
-    if (body.length === 0) return;
+    if (body.length === 0 || submitBusy || loadingMore) return;
     submitBusy = true;
     submitError = null;
     try {
         const created = await createComment(session, postId, body);
+        // Creation has committed even if a subsequent pagination read fails.
+        // Clear the draft now so a read retry cannot resubmit this comment.
+        draft = "";
+        preview = false;
+        loadMoreError = null;
         // The new comment is the latest row. If the list is only partially
         // loaded, page forward to the end so the created comment becomes
         // visible without skipping the unloaded middle pages.
         let cursor = nextCursor;
         while (cursor !== null) {
-            const page = await fetchComments(postId, cursor);
+            let page;
+            try {
+                page = await fetchComments(postId, cursor);
+            } catch (error) {
+                loadMoreError = platformErrorInfo(error);
+                return;
+            }
             comments = [...comments, ...page.comments];
             cursor = page.nextCursor;
+            nextCursor = cursor;
         }
         nextCursor = null;
         if (!comments.some((comment) => comment.commentId === created.commentId)) {
             comments = [...comments, created];
         }
-        draft = "";
-        preview = false;
     } catch (err) {
-        submitError =
-            err instanceof Error && err.message === "forbidden"
-                ? t("comments.submitForbidden")
-                : t("comments.submitFailed");
+        submitError = platformErrorInfo(err);
     } finally {
         submitBusy = false;
     }
@@ -131,10 +140,7 @@ async function doDelete(commentId: string) {
         comments = comments.filter((comment) => comment.commentId !== commentId);
         confirmingDeleteId = null;
     } catch (err) {
-        deleteError =
-            err instanceof Error && err.message === "forbidden"
-                ? t("comments.deleteForbidden")
-                : t("comments.deleteFailed");
+        deleteError = platformErrorInfo(err);
     } finally {
         deleteBusy = false;
     }
@@ -149,7 +155,10 @@ onMount(loadInitial);
     {#if loading}
         <p class="text-sm text-console-text-muted">{t("comments.loading")}</p>
     {:else if loadError}
-        <p class="text-sm text-console-danger">{t("comments.error")}</p>
+        <ErrorNotice error={loadError} />
+        <button type="button" onclick={loadInitial} class="text-sm text-console-primary">
+            {t("feed.retry")}
+        </button>
     {:else}
         {#if comments.length === 0}
             <p class="text-sm text-console-text-muted">{t("comments.empty")}</p>
@@ -209,7 +218,7 @@ onMount(loadInitial);
 
         {#if deleteError !== null}
             <p class="mt-3 rounded border border-console-danger/50 bg-console-danger/10 px-3 py-2 text-sm text-console-danger">
-                {deleteError}
+                {formatInlineError(deleteError, locale.current)}
             </p>
         {/if}
 
@@ -218,13 +227,13 @@ onMount(loadInitial);
                 <button
                     type="button"
                     onclick={loadMore}
-                    disabled={loadingMore}
+                    disabled={loadingMore || submitBusy}
                     class="rounded border border-console-border px-3 py-1 text-xs text-console-text-dim transition-colors hover:border-console-primary hover:text-console-highlight disabled:opacity-50"
                 >
                     {loadingMore ? t("comments.loadingMore") : t("comments.loadMore")}
                 </button>
                 {#if loadMoreError}
-                    <p class="mt-2 text-xs text-console-danger">{t("comments.loadMoreFailed")}</p>
+                    <ErrorNotice error={loadMoreError} />
                 {/if}
             </div>
         {/if}
@@ -285,14 +294,14 @@ onMount(loadInitial);
                     {/if}
                     {#if submitError !== null}
                         <p class="mt-2 rounded border border-console-danger/50 bg-console-danger/10 px-3 py-2 text-sm text-console-danger">
-                            {submitError}
+                            {formatInlineError(submitError, locale.current)}
                         </p>
                     {/if}
                     <div class="mt-2 flex justify-end">
                         <button
                             type="button"
                             onclick={submit}
-                            disabled={submitBusy || draft.trim().length === 0}
+                            disabled={submitBusy || loadingMore || draft.trim().length === 0}
                             class="rounded border border-console-primary px-3 py-1 text-xs font-semibold text-console-primary transition-colors hover:bg-console-primary hover:text-console-deep disabled:opacity-50"
                         >
                             {submitBusy ? t("account.working") : t("comments.submit")}

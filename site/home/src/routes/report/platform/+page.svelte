@@ -1,8 +1,8 @@
 <script lang="ts">
 import {
-    type ApiError,
     type IssueResult,
     type PlatformFeedbackPayload,
+    reportErrorMessage,
     submitPlatformFeedback,
     type ValidationError,
 } from "#lib/api/report.js";
@@ -63,12 +63,10 @@ async function handleSubmit(e: Event) {
         const result = await submitPlatformFeedback(payload);
         success = result;
     } catch (err) {
-        const apiErr = err as ApiError;
-        if (apiErr.errors && apiErr.errors.length > 0) {
-            fieldErrors = apiErr.errors;
-        } else {
-            apiError = apiErr.message || t("report.form.error.network");
-        }
+        // Server validation failures surface as one registered summary in
+        // the form-level banner; raw detail arrays stay decoded on ApiError
+        // for compatibility but never become field UI.
+        apiError = reportErrorMessage(err, locale.current);
     } finally {
         submitting = false;
     }
@@ -116,7 +114,7 @@ async function handleSubmit(e: Event) {
 
                 {#if apiError}
                     <div class="rounded border border-eve-red/30 bg-eve-red/5 px-4 py-3 text-sm text-eve-red">
-                        <strong>{t("report.form.error.title")}:</strong> {apiError}
+                        {apiError}
                     </div>
                 {/if}
 

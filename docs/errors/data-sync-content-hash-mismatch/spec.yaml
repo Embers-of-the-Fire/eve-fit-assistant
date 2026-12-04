@@ -1,0 +1,21 @@
+id: 34007
+tag: data-sync.content.hash-mismatch
+severity: error
+attributes:
+  family:
+    type: string
+    description:
+      en: The engine data family of the rejected segment.
+      zh: 被拒绝分段的引擎数据族。
+  content_hash:
+    type: string
+    description:
+      en: The declared SHA-256 content hash of the rejected segment, lowercase hex.
+      zh: 被拒绝分段声明的 SHA-256 内容哈希（小写十六进制）。
+content:
+  en:
+    title: Segment hash mismatch
+    short: The uploaded {family} segment does not hash to its declared content hash. Resend the segment from the source snapshot.
+  zh:
+    title: 分段哈希不匹配
+    short: 上传的 {family} 分段与其声明的内容哈希不一致。请从源快照重新发送该分段。

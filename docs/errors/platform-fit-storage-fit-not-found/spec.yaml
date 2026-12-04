@@ -1,0 +1,17 @@
+id: 32007
+tag: platform.fit-storage.not-found
+severity: error
+http_status: 404
+attributes:
+  fit_hash:
+    type: string
+    description:
+      en: The fit hash that has no stored snapshot.
+      zh: 没有已存储快照的配装哈希。
+content:
+  en:
+    title: Fit not found
+    short: The requested fit is not stored on the platform. Check the link or upload the fit first.
+  zh:
+    title: 配装不存在
+    short: 平台未存储请求的配装。请检查链接或先上传该配装。

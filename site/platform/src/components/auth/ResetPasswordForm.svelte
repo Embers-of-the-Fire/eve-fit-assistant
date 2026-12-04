@@ -1,12 +1,14 @@
 <script lang="ts">
+import type { ErrorInfo } from "efa-error-ts";
 import { getSession } from "../../lib/auth.svelte";
 import {
-    accountErrorMessage,
+    accountErrorInfo,
     isValidAccountCode,
     isValidAccountEmail,
     isValidAccountPassword,
 } from "../../lib/auth-errors";
 import { t } from "../../lib/i18n.svelte";
+import ErrorNotice from "../ErrorNotice.svelte";
 
 const session = getSession();
 
@@ -16,10 +18,12 @@ let code = $state("");
 let newPassword = $state("");
 let busy = $state(false);
 let error = $state<string | null>(null);
+let errorInfo = $state<ErrorInfo | null>(null);
 let notice = $state<string | null>(null);
 
 async function submitEmail() {
     error = null;
+    errorInfo = null;
     if (!isValidAccountEmail(email)) {
         error = t("account.invalidEmail");
         return;
@@ -31,7 +35,7 @@ async function submitEmail() {
         notice = t("account.resetCodeSent");
         step = "confirm";
     } catch (err) {
-        error = accountErrorMessage(err);
+        errorInfo = accountErrorInfo(err);
     } finally {
         busy = false;
     }
@@ -39,6 +43,7 @@ async function submitEmail() {
 
 async function submitConfirm() {
     error = null;
+    errorInfo = null;
     if (!isValidAccountCode(code)) {
         error = t("account.invalidCode");
         return;
@@ -52,7 +57,7 @@ async function submitConfirm() {
         await session.confirmPasswordReset(email.trim(), code, newPassword);
         window.location.assign("/account");
     } catch (err) {
-        error = accountErrorMessage(err);
+        errorInfo = accountErrorInfo(err);
     } finally {
         busy = false;
     }
@@ -71,7 +76,9 @@ const errorClass =
 <section class="mx-auto max-w-md rounded border border-console-border bg-console-surface p-6">
     <h1 class="mb-4 text-2xl font-bold text-console-text">{t("account.resetTitle")}</h1>
 
-    {#if error !== null}
+    {#if errorInfo !== null}
+        <ErrorNotice error={errorInfo} />
+    {:else if error !== null}
         <p class={errorClass}>{error}</p>
     {/if}
     {#if notice !== null}

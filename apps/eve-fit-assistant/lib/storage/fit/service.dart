@@ -1,10 +1,13 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/native_error.dart";
 import "package:eve_fit_assistant/config/engine_availability.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/constant/resource_vocabulary.g.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
+import "package:eve_fit_assistant/native/api/error.dart" as native_error;
 import "package:eve_fit_assistant/native/api/output.dart" as native;
 import "package:eve_fit_assistant/native/api/server.dart" as native_server;
 import "package:eve_fit_assistant/storage/character/manager.dart";
@@ -37,15 +40,23 @@ enum FitErrorMessageKey {
   fitCalculationsUnavailable,
 }
 
-String localizeFitErrorMessage(AppLocalizations l10n, FitErrorMessageKey key) => switch (key) {
-  FitErrorMessageKey.fitLoadFailed => l10n.fitPageBrokenMessage,
-  FitErrorMessageKey.fitLoadMissing => l10n.fitPageMissingMessage,
-  FitErrorMessageKey.fitSaveFailed => l10n.fitPageSaveErrorMessage,
-  FitErrorMessageKey.fitReadOnly => l10n.fitPageReadOnlyMessage,
-  FitErrorMessageKey.fitUnavailable => l10n.fitPageBrokenMessage,
-  FitErrorMessageKey.fitStatsUnavailable => l10n.fitPageStatsUnavailableMessage,
-  FitErrorMessageKey.fitCalculationsUnavailable => l10n.fitPageStatsUnavailableMessage,
-};
+String localizeFitErrorMessage(
+  AppLocalizations l10n,
+  FitErrorMessageKey key, {
+  ErrorInfo? info,
+  String locale = "en",
+}) {
+  if (info != null) return formatInlineError(info, locale: locale);
+  return switch (key) {
+    FitErrorMessageKey.fitLoadFailed => l10n.fitPageBrokenMessage,
+    FitErrorMessageKey.fitLoadMissing => l10n.fitPageMissingMessage,
+    FitErrorMessageKey.fitSaveFailed => l10n.fitPageSaveErrorMessage,
+    FitErrorMessageKey.fitReadOnly => l10n.fitPageReadOnlyMessage,
+    FitErrorMessageKey.fitUnavailable => l10n.fitPageBrokenMessage,
+    FitErrorMessageKey.fitStatsUnavailable => l10n.fitPageStatsUnavailableMessage,
+    FitErrorMessageKey.fitCalculationsUnavailable => l10n.fitPageStatsUnavailableMessage,
+  };
+}
 
 @freezed
 abstract class FitServiceStatus with _$FitServiceStatus {
@@ -321,6 +332,7 @@ abstract class FitEmulatorState with _$FitEmulatorState {
   const factory FitEmulatorState.error({
     required FitErrorMessageKey messageKey,
     required native.Ship? previous,
+    ErrorInfo? errorInfo,
   }) = _FitEmulatorStateError;
   const factory FitEmulatorState.emulated({required native.Ship output}) =
       _FitEmulatorStateEmulated;
@@ -337,21 +349,28 @@ abstract class FitEmulatorState with _$FitEmulatorState {
   bool get hasError => when(
     notInitialized: () => false,
     emulating: (previous) => false,
-    error: (messageKey, previous) => true,
+    error: (messageKey, previous, errorInfo) => true,
     emulated: (output) => false,
   );
 
   FitErrorMessageKey? get errorMessageKey => when(
     notInitialized: () => null,
     emulating: (previous) => null,
-    error: (messageKey, previous) => messageKey,
+    error: (messageKey, previous, errorInfo) => messageKey,
+    emulated: (output) => null,
+  );
+
+  ErrorInfo? get errorInfo => when(
+    notInitialized: () => null,
+    emulating: (previous) => null,
+    error: (messageKey, previous, errorInfo) => errorInfo,
     emulated: (output) => null,
   );
 
   native.Ship? get emulated => when(
     notInitialized: () => null,
     emulating: (previous) => previous,
-    error: (messageKey, previous) => previous,
+    error: (messageKey, previous, errorInfo) => previous,
     emulated: (output) => output,
   );
 }
@@ -451,7 +470,11 @@ class FitEmulatorService extends _$FitEmulatorService {
           return;
         }
         warning("Failed to emulate ${fitStorage.metadata.fitId}: ${messageKey.name}");
-        state = FitEmulatorState.error(messageKey: messageKey, previous: state.emulated);
+        state = FitEmulatorState.error(
+          messageKey: messageKey,
+          previous: state.emulated,
+          errorInfo: engineState.errorInfo,
+        );
         return;
       }
 
@@ -501,8 +524,10 @@ class FitEmulatorService extends _$FitEmulatorService {
 abstract class NativeFitEngineState with _$NativeFitEngineState {
   const factory NativeFitEngineState.notInitialized() = _NativeFitEngineStateNotInitialized;
   const factory NativeFitEngineState.initializing() = _NativeFitEngineStateInitializing;
-  const factory NativeFitEngineState.error({required FitErrorMessageKey messageKey}) =
-      _NativeFitEngineStateError;
+  const factory NativeFitEngineState.error({
+    required FitErrorMessageKey messageKey,
+    ErrorInfo? errorInfo,
+  }) = _NativeFitEngineStateError;
   const factory NativeFitEngineState.initialized({required native_server.FitEngine engine}) =
       _NativeFitEngineStateInitialized;
 
@@ -518,6 +543,10 @@ abstract class NativeFitEngineState with _$NativeFitEngineState {
   bool get isInitializing => this is _NativeFitEngineStateInitializing;
   FitErrorMessageKey? get errorMessageKey => switch (this) {
     _NativeFitEngineStateError(:final messageKey) => messageKey,
+    _ => null,
+  };
+  ErrorInfo? get errorInfo => switch (this) {
+    _NativeFitEngineStateError(:final errorInfo) => errorInfo,
     _ => null,
   };
   native_server.FitEngine? get engineOrNull => switch (this) {
@@ -669,8 +698,11 @@ class NativeFitEngineService extends _$NativeFitEngineService {
         "Failed to initialize native fit engine from resource index: $errorValue",
         stackTrace: stackTrace,
       );
-      state = const NativeFitEngineState.error(
+      state = NativeFitEngineState.error(
         messageKey: FitErrorMessageKey.fitCalculationsUnavailable,
+        errorInfo: errorValue is native_error.NativeError
+            ? errorInfoFromNativeError(errorValue)
+            : null,
       );
       completer.complete();
     } finally {

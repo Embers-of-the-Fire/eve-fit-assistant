@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:efa_fit/efa_fit.dart";
 import "package:efa_proto/fit.pb.dart";
 import "package:eve_fit_assistant/features/killmail_import/killboard_client.dart";
@@ -22,10 +23,16 @@ enum KillmailImportErrorCode {
   unavailableData,
 }
 
+/// Expected killmail import failure.
+///
+/// [code] stays the control-flow identity for callers and tests; [info] is
+/// the registered presentation payload and is always present, so UI surfaces
+/// never fall back to unregistered copy for expected failures.
 class KillmailImportException implements Exception {
-  const KillmailImportException(this.code, {this.detail});
+  const KillmailImportException(this.code, {required this.info, this.detail});
 
   final KillmailImportErrorCode code;
+  final ErrorInfo info;
   final String? detail;
 
   @override
@@ -42,14 +49,20 @@ class KillmailImporter {
   Future<FitMetadata> importFromUrl(String input, {KillboardServer? server}) async {
     final text = input.trim();
     if (text.isEmpty) {
-      throw const KillmailImportException(KillmailImportErrorCode.emptyInput);
+      throw KillmailImportException(
+        KillmailImportErrorCode.emptyInput,
+        info: Errors.fitImportKillmailEmptyInput(),
+      );
     }
 
     final fromUrl = KillboardClient.parseKillUrl(text);
     final (resolvedServer, killmailId) = switch ((fromUrl, server, int.tryParse(text))) {
       (final parsed?, _, _) => parsed,
       (null, final selected?, final bareId?) => (selected, bareId),
-      _ => throw const KillmailImportException(KillmailImportErrorCode.invalidUrl),
+      _ => throw KillmailImportException(
+        KillmailImportErrorCode.invalidUrl,
+        info: Errors.fitImportKillmailInvalidUrl(),
+      ),
     };
 
     final client = KillboardClient();
@@ -61,15 +74,26 @@ class KillmailImporter {
         KillboardFetchErrorCode.notFound => KillmailImportException(
           KillmailImportErrorCode.notFound,
           detail: error.detail,
+          info: Errors.fitImportKillmailNotFound(
+            killmailId: int.tryParse(error.detail ?? "") ?? killmailId,
+          ),
         ),
-        KillboardFetchErrorCode.blocked => const KillmailImportException(
+        KillboardFetchErrorCode.blocked => KillmailImportException(
           KillmailImportErrorCode.fetchBlocked,
+          info: Errors.fitImportKillmailFetchBlocked(),
         ),
-        KillboardFetchErrorCode.fetchFailed => const KillmailImportException(
+        KillboardFetchErrorCode.fetchFailed => KillmailImportException(
           KillmailImportErrorCode.fetchFailed,
+          detail: error.detail,
+          info: Errors.fitImportKillmailFetchFailed(),
         ),
-        KillboardFetchErrorCode.invalidResponse => const KillmailImportException(
+        KillboardFetchErrorCode.networkUnavailable => KillmailImportException(
+          KillmailImportErrorCode.fetchFailed,
+          info: Errors.networkUnavailable(),
+        ),
+        KillboardFetchErrorCode.invalidResponse => KillmailImportException(
           KillmailImportErrorCode.invalidKillmail,
+          info: Errors.fitImportKillmailUpstreamInvalid(),
         ),
       };
     } finally {
@@ -84,13 +108,21 @@ class KillmailImporter {
   Future<FitMetadata> importFromJson(String input) async {
     final text = input.trim();
     if (text.isEmpty) {
-      throw const KillmailImportException(KillmailImportErrorCode.emptyInput);
+      throw KillmailImportException(
+        KillmailImportErrorCode.emptyInput,
+        info: Errors.fitImportKillmailEmptyInput(),
+      );
     }
     final Killmail killmail;
     try {
       killmail = parseKillmailJson(text);
     } on KillmailFormatException {
-      throw const KillmailImportException(KillmailImportErrorCode.invalidKillmail);
+      // User-pasted JSON is a user-boundary failure, distinct from the
+      // upstream boundary (12016) even though both mean "malformed killmail".
+      throw KillmailImportException(
+        KillmailImportErrorCode.invalidKillmail,
+        info: Errors.fitImportKillmailInvalidJson(),
+      );
     }
     return _import(killmailToFit(killmail));
   }
@@ -98,13 +130,17 @@ class KillmailImporter {
   Future<FitMetadata> _import(KillmailFit parsed, {Uri? sourceUri}) async {
     final collection = ref.read(repoCollectionProvider);
     if (collection == null) {
-      throw const KillmailImportException(KillmailImportErrorCode.unavailableData);
+      throw KillmailImportException(
+        KillmailImportErrorCode.unavailableData,
+        info: Errors.fitImportKillmailDataUnavailable(),
+      );
     }
     final ship = collection.getShip(parsed.shipTypeId);
     if (ship == null) {
       throw KillmailImportException(
         KillmailImportErrorCode.unavailableShip,
         detail: "${parsed.shipTypeId}",
+        info: Errors.fitImportKillmailShipUnavailable(shipTypeId: parsed.shipTypeId),
       );
     }
 

@@ -1,10 +1,10 @@
-// THIS FILE DOES NOT USE LOCALIZATION.
-// All strings are hardcoded English — this is a developer-facing page,
-// not an end-user screen.
+// Developer controls use English labels. Registered failures use localized content.
 
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -91,20 +91,11 @@ class ResetStorageTile extends ConsumerWidget {
                   await ref.read(localizationDbServiceProvider).asData?.value?.close();
                   await const ResetStorageService().resetAll();
                   await Restart.restartApp();
-                } on Exception catch (e, st) {
+                } on Object catch (e, st) {
                   if (context.mounted) {
-                    await showDialog<void>(
-                      context: context,
-                      builder: (errorCtx) => AlertDialog(
-                        title: const Text("Reset failed"),
-                        content: Text("Could not reset storage: $e"),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(errorCtx).pop(),
-                            child: const Text("OK"),
-                          ),
-                        ],
-                      ),
+                    await showAppErrorDialog(
+                      context,
+                      error: e is ErrorInfo ? e : Errors.storageResetFailed(),
                     );
                   }
                   debugPrint("ResetStorageTile failed: $e");

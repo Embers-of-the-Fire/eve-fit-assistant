@@ -1,0 +1,10 @@
+id: 22021
+tag: app.storage.repository-migration-failed
+severity: error
+content:
+  en:
+    title: Data migration is incomplete
+    short: Some legacy data could not be migrated. Check available storage and retry migration.
+  zh:
+    title: 数据迁移未完成
+    short: 部分旧数据无法迁移。请检查可用存储空间后重试迁移。

@@ -1,0 +1,17 @@
+id: 32005
+tag: platform.fit-storage.unknown-type
+severity: error
+http_status: 422
+attributes:
+  type_id:
+    type: int32
+    description:
+      en: The numeric type ID that has no row in the requested snapshot.
+      zh: 在请求的快照中没有对应记录的数值类型 ID。
+content:
+  en:
+    title: Unknown item type
+    short: "The fit references an item type (ID {type_id}) that the platform's game data does not contain. Wait for the platform data to update and try again."
+  zh:
+    title: 未知物品类型
+    short: "配装引用的物品类型（ID {type_id}）在平台游戏数据中不存在。请等待平台数据更新后重试。"

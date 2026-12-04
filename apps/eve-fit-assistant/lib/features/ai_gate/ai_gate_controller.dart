@@ -1,12 +1,12 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate_state.dart";
 import "package:eve_fit_assistant/storage/repo/agent_resource_db.dart";
 import "package:eve_fit_assistant/storage/repo/hash.dart";
 import "package:eve_fit_assistant/storage/repo/paths.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
-import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/riverpod.dart";
 import "package:riverpod_annotation/riverpod_annotation.dart";
@@ -44,7 +44,13 @@ class AiGateController extends _$AiGateController {
     final availability = ref.watch(agentDbAvailabilityProvider);
     return availability.when(
       data: _stateForAvailability,
-      error: (_, _) => const AiGateState.dataRequiredUpdate(),
+      error: (error, stackTrace) {
+        warning("AI gate: availability resolution failed: $error", stackTrace: stackTrace);
+        return AiGateState.downloadFailed(
+          reason: AiGateDownloadFailureReason.unknown,
+          error: error is ErrorInfo ? error : Errors.unexpected(),
+        );
+      },
       loading: () {
         final previous = availability.value;
         if (previous != null) return _stateForAvailability(previous);
@@ -135,7 +141,10 @@ class AiGateController extends _$AiGateController {
       final proxy = await ref.read(resourceBlobProxyProvider.future);
       final entry = proxy?.entry(kAgentResourceDbResourceId);
       if (entry == null) {
-        _publishTerminal(checkoutId, const AiGateState.dataRequiredUpdate());
+        _publishTerminal(
+          checkoutId,
+          AiGateState.dataRequiredUpdate(error: Errors.agentDbDownloadUnavailable()),
+        );
         return;
       }
 
@@ -156,18 +165,18 @@ class AiGateController extends _$AiGateController {
           );
       if (result.isLeft()) {
         final err = result.getLeft().toNullable()!;
-        final detail = switch (err) {
-          CatalogNetworkError(:final message, :final statusCode) =>
-            "$message (status: $statusCode)",
-          CatalogNotFoundError(:final message) || CatalogParseError(:final message) => message,
-        };
-        warning("AI gate: agent database download failed: $detail");
+        warning("AI gate: agent database download failed: ${err.error}");
+        if (err.cancelled) {
+          _publishTerminal(checkoutId, const AiGateState.dataRequiredDownload());
+          return;
+        }
         _publishTerminal(
           checkoutId,
           AiGateState.downloadFailed(
-            reason: err is CatalogNetworkError
+            reason: err.error.id == 1001
                 ? AiGateDownloadFailureReason.network
                 : AiGateDownloadFailureReason.unknown,
+            error: err.error,
           ),
         );
         return;
@@ -178,7 +187,10 @@ class AiGateController extends _$AiGateController {
         warning("AI gate: agent database content hash mismatch");
         _publishTerminal(
           checkoutId,
-          const AiGateState.downloadFailed(reason: AiGateDownloadFailureReason.integrity),
+          AiGateState.downloadFailed(
+            reason: AiGateDownloadFailureReason.integrity,
+            error: Errors.agentDbDownloadIntegrity(),
+          ),
         );
         return;
       }
@@ -200,7 +212,10 @@ class AiGateController extends _$AiGateController {
       warning("AI gate: agent database download failed: $e", stackTrace: st);
       _publishTerminal(
         checkoutId,
-        const AiGateState.downloadFailed(reason: AiGateDownloadFailureReason.unknown),
+        AiGateState.downloadFailed(
+          reason: AiGateDownloadFailureReason.unknown,
+          error: e is ErrorInfo ? e : Errors.unexpected(),
+        ),
       );
     } finally {
       _downloadInFlight = false;

@@ -1,0 +1,10 @@
+id: 12015
+tag: fit.import.killmail.invalid-json
+severity: error
+content:
+  en:
+    title: Invalid killmail JSON
+    short: The pasted killmail JSON is invalid or incomplete. Copy the full ESI killmail JSON and try again.
+  zh:
+    title: 击毁报告 JSON 无效
+    short: 粘贴的击毁报告 JSON 无效或不完整。请复制完整的 ESI 击毁报告 JSON 后重试。

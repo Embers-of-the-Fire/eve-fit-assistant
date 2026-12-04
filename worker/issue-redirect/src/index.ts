@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { z } from "zod";
+import { IssueRedirectErrors, registeredErrorFields } from "./errors.js";
 import { formatIssueBody, resolveLabels, resolveTitle } from "./format.js";
 import { createIssue, validateConfig } from "./github.js";
 import {
@@ -34,7 +35,10 @@ async function handleCreateIssue(
     try {
         body = await c.req.json();
     } catch {
-        const err: ErrorResponse = { error: "Invalid JSON body" };
+        const err: ErrorResponse = {
+            error: "Invalid JSON body",
+            ...registeredErrorFields(IssueRedirectErrors.invalidJson()),
+        };
         return c.json(err, 400);
     }
 
@@ -44,7 +48,11 @@ async function handleCreateIssue(
             path: issue.path.join("."),
             message: issue.message,
         }));
-        const err: ErrorResponse = { error: "Validation failed", details };
+        const err: ErrorResponse = {
+            error: "Validation failed",
+            details,
+            ...registeredErrorFields(IssueRedirectErrors.validationFailed()),
+        };
         return c.json(err, 400);
     }
 
@@ -55,6 +63,7 @@ async function handleCreateIssue(
         const err: ErrorResponse = {
             error: "Server misconfigured",
             details: `Missing required environment variables: ${configResult.missing.join(", ")}`,
+            ...registeredErrorFields(IssueRedirectErrors.misconfigured()),
         };
         return c.json(err, 500);
     }
@@ -72,11 +81,12 @@ async function handleCreateIssue(
         };
         return c.json(resp, 201);
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-
+        // Upstream GitHub faults are unexpected failures: log the real cause
+        // server-side and scrub it from the client response.
+        console.error("Failed to create issue", error);
         const err: ErrorResponse = {
             error: "Failed to create issue",
-            details: message,
+            ...registeredErrorFields(IssueRedirectErrors.unexpected()),
         };
         return c.json(err, 502);
     }
@@ -97,8 +107,11 @@ app.post("/platform-feedback", (c) =>
 );
 
 app.onError((err, c) => {
-    const message = err instanceof Error ? err.message : String(err);
-    const resp: ErrorResponse = { error: "Internal server error", details: message };
+    console.error("Unhandled error", err);
+    const resp: ErrorResponse = {
+        error: "Internal server error",
+        ...registeredErrorFields(IssueRedirectErrors.unexpected()),
+    };
     return c.json(resp, 500);
 });
 

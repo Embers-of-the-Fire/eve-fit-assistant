@@ -1,0 +1,17 @@
+id: 12022
+tag: fit.link.version-unsupported
+severity: error
+attributes:
+  version:
+    type: uint32
+    optional: true
+    description:
+      en: The payload format version declared by the link, when known.
+      zh: 链接声明的数据格式版本（已知时）。
+content:
+  en:
+    title: Unsupported fit link version
+    short: This fit link was created by a newer app version. Update the app and try again.
+  zh:
+    title: 不支持的配置链接版本
+    short: 该配置链接来自较新的应用版本。请更新应用后重试。

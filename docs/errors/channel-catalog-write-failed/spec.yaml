@@ -1,0 +1,10 @@
+id: 22003
+tag: app.storage.channel-catalog-write-failed
+severity: error
+content:
+  en:
+    title: Channel data could not be saved
+    short: Channel data could not be saved on this device. Check available storage and retry.
+  zh:
+    title: 无法保存频道数据
+    short: 无法在此设备上保存频道数据。请检查可用存储空间后重试。

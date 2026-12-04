@@ -1,0 +1,11 @@
+id: 30012
+tag: platform.account.invalid-credentials
+severity: error
+http_status: 401
+content:
+  en:
+    title: Incorrect password
+    short: The password is incorrect. Enter the account's current password to confirm deletion.
+  zh:
+    title: 密码不正确
+    short: 密码不正确。请输入账户当前密码以确认注销。

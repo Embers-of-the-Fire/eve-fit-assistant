@@ -1,13 +1,13 @@
 @TestOn("vm")
 library;
 
-import "dart:async";
 import "dart:io";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
+import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
-import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_service.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_status.dart";
 import "package:eve_fit_assistant/features/app_update/providers.dart";
@@ -32,10 +32,11 @@ class _FakeUpdateNotificationService implements UpdateNotificationService {
   void Function()? onCancelRequested;
 
   final progressCalls = <(int, int)>[];
-  var readyCalls = 0;
-  var failedCalls = 0;
-  var dismissCalls = 0;
-  var permissionCalls = 0;
+  int readyCalls = 0;
+  int failedCalls = 0;
+  int dismissCalls = 0;
+  int permissionCalls = 0;
+  ErrorInfo? lastFailure;
 
   @override
   Future<void> initialize() async {}
@@ -57,8 +58,9 @@ class _FakeUpdateNotificationService implements UpdateNotificationService {
   }
 
   @override
-  Future<void> showFailed() async {
+  Future<void> showFailed({required ErrorInfo error}) async {
     failedCalls += 1;
+    lastFailure = error;
   }
 
   @override
@@ -93,6 +95,7 @@ void main() {
     final logDir = Directory.systemTemp.createTempSync("efa_app_update_controller_test_log_");
     GlobalLogger.init(logDir.path, enableDebugLog: false);
     registerFallbackValue(CancelToken());
+    registerFallbackValue(AndroidArtifacts());
   });
 
   setUp(() {
@@ -144,7 +147,6 @@ void main() {
       final sub = container.listen(
         appUpdateControllerProvider(release),
         (_, next) => states.add(next),
-        fireImmediately: false,
       );
       addTearDown(sub.close);
 
@@ -161,12 +163,14 @@ void main() {
 
       when(
         () => mockService.resolveArtifact(release.index.android),
-      ).thenAnswer((_) async => const Left(AppUpdateNoArtifactError(message: "no artifact")));
+      ).thenAnswer((_) async => Left(Errors.appUpdateNoArtifact()));
 
       await container.read(appUpdateControllerProvider(release).notifier).download();
 
       final status = container.read(appUpdateControllerProvider(release));
       expect(status, isA<AppUpdateStatusFailed>());
+      expect((status as AppUpdateStatusFailed).error.id, ErrorIds.appUpdateNoAndroidApk);
+      expect(status.canRetry, isFalse);
     });
 
     test("install transitions to installing then readyToInstall on success", () async {
@@ -181,7 +185,6 @@ void main() {
       final sub = container.listen(
         appUpdateControllerProvider(release),
         (_, next) => states.add(next),
-        fireImmediately: false,
       );
       addTearDown(sub.close);
 
@@ -197,12 +200,17 @@ void main() {
       container.read(appUpdateControllerProvider(release).notifier).state =
           const AppUpdateStatus.readyToInstall(apkPath: "/tmp/update.apk");
 
-      when(() => mockService.canInstall()).thenAnswer((_) async => false);
+      when(
+        () => mockService.install("/tmp/update.apk"),
+      ).thenAnswer((_) async => Left(Errors.appUpdateInstallPermission()));
 
       await container.read(appUpdateControllerProvider(release).notifier).install();
 
       final status = container.read(appUpdateControllerProvider(release));
       expect(status, isA<AppUpdateStatusFailed>());
+      expect((status as AppUpdateStatusFailed).error.id, ErrorIds.appUpdateInstallPermission);
+      expect(status.permissionRequired, isTrue);
+      expect(status.retryOperation, AppUpdateRetry.install);
     });
   });
 
@@ -290,7 +298,7 @@ void main() {
           onProgress: any(named: "onProgress"),
           cancelToken: any(named: "cancelToken"),
         ),
-      ).thenAnswer((_) async => const Left(AppUpdateCancelledError()));
+      ).thenAnswer((_) async => const Left(AppUpdateCancelled()));
 
       await sessionContainer.read(appUpdateControllerProvider(release).notifier).download();
 
@@ -320,7 +328,7 @@ void main() {
           onProgress: any(named: "onProgress"),
           cancelToken: any(named: "cancelToken"),
         ),
-      ).thenAnswer((_) async => const Left(AppUpdateDownloadError(message: "network down")));
+      ).thenAnswer((_) async => Left(AppUpdateFailure(Errors.networkUnavailable())));
 
       await sessionContainer.read(appUpdateControllerProvider(release).notifier).download();
 
@@ -329,6 +337,7 @@ void main() {
         isA<AppUpdateStatusFailed>(),
       );
       expect(notifications.failedCalls, 1);
+      expect(notifications.lastFailure!.id, ErrorIds.networkUnavailable);
       expect(notifications.readyCalls, 0);
       expect(versionStore.pendingInstall, isNull);
     });
@@ -343,6 +352,58 @@ void main() {
         sessionContainer.read(appUpdateControllerProvider(release)),
         const AppUpdateStatus.readyToInstall(apkPath: "/tmp/staged.apk"),
       );
+    });
+
+    test("permission retry installs staged APK without downloading again", () async {
+      final release = _release();
+      final controller = sessionContainer.read(appUpdateControllerProvider(release).notifier)
+        ..markReadyToInstall("/tmp/staged.apk");
+      when(
+        () => mockService.install("/tmp/staged.apk"),
+      ).thenAnswer((_) async => Left(Errors.appUpdateInstallPermission()));
+      await controller.install();
+      final status =
+          sessionContainer.read(appUpdateControllerProvider(release)) as AppUpdateStatusFailed;
+      expect(status.permissionRequired, isTrue);
+      when(
+        () => mockService.openInstallPermissionSettings(),
+      ).thenAnswer((_) async => Left(Errors.appUpdateOpenSettingsFailed()));
+      await controller.openPermissionSettings();
+      final settingsStatus =
+          sessionContainer.read(appUpdateControllerProvider(release)) as AppUpdateStatusFailed;
+      expect(settingsStatus.error.id, ErrorIds.appUpdateOpenSettingsFailed);
+      expect(settingsStatus.permissionRequired, isTrue);
+      expect(settingsStatus.retryOperation, AppUpdateRetry.install);
+      when(() => mockService.install("/tmp/staged.apk")).thenAnswer((_) async => const Right(unit));
+      controller.retry();
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        sessionContainer.read(appUpdateControllerProvider(release)),
+        const AppUpdateStatus.readyToInstall(apkPath: "/tmp/staged.apk"),
+      );
+      verify(() => mockService.install("/tmp/staged.apk")).called(2);
+      verifyNever(() => mockService.resolveArtifact(any()));
+    });
+
+    test("unknown server ID reaches state and failure notification intact", () async {
+      final release = _release();
+      final artifact = stubSuccessfulDownload(release, "/tmp/update.apk");
+      const info = ErrorInfo(id: 4294967295, tag: "future.release");
+      when(
+        () => mockService.downloadArtifact(
+          artifact,
+          onProgress: any(named: "onProgress"),
+          cancelToken: any(named: "cancelToken"),
+        ),
+      ).thenAnswer((_) async => const Left(AppUpdateFailure(info)));
+      await sessionContainer.read(appUpdateControllerProvider(release).notifier).download();
+      final status =
+          sessionContainer.read(appUpdateControllerProvider(release)) as AppUpdateStatusFailed;
+      expect(status.error, same(info));
+      expect(notifications.lastFailure, same(info));
+      expect(formatInlineError(status.error), startsWith("[E4294967295] "));
+      expect(status.canRetry, isTrue);
+      expect(status.retryOperation, AppUpdateRetry.download);
     });
   });
 }

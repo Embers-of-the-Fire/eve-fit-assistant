@@ -1,0 +1,10 @@
+id: 24029
+tag: manual.feedback-document-missing
+severity: error
+content:
+  en:
+    title: Manual page identity is missing
+    short: This feedback has no manual page identifier. Reopen feedback from the manual page and try again.
+  zh:
+    title: 缺少手册页面标识
+    short: 此反馈缺少手册页面标识。请从对应手册页面重新打开反馈后重试。

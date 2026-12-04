@@ -6,6 +6,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/storage/fs/file_blob_store.dart";
@@ -45,30 +46,30 @@ class _FakeRemoteCatalogService extends RemoteCatalogService {
 
   @override
   Future<Either<CatalogError, ChannelRegistry>> fetchChannelRegistry() async {
-    return channelRegistryResult ?? Left(const CatalogNetworkError(message: "not configured"));
+    return channelRegistryResult ?? Left(CatalogNetworkError(message: "not configured"));
   }
 
   @override
   Future<Either<CatalogError, ChannelHeadMeta>> fetchHeadMeta(String channelName) async {
     lastHeadMetaChannel = channelName;
-    return headMetaResult ?? Left(const CatalogNetworkError(message: "not configured"));
+    return headMetaResult ?? Left(CatalogNetworkError(message: "not configured"));
   }
 
   @override
   Future<Either<CatalogError, Uint8List>> fetchServerIndex(String generationHash) async =>
-      serverIndexResult ?? Left(const CatalogNetworkError(message: "not configured"));
+      serverIndexResult ?? Left(CatalogNetworkError(message: "not configured"));
 
   @override
   Future<Either<CatalogError, Uint8List>> fetchGenerationResources(String generationHash) async =>
-      generationResourcesResult ?? Left(const CatalogNetworkError(message: "not configured"));
+      generationResourcesResult ?? Left(CatalogNetworkError(message: "not configured"));
 
   @override
   Future<Either<CatalogError, Uint8List>> fetchGenerationPointer(String generationHash) async =>
-      generationPointerResult ?? Left(const CatalogNetworkError(message: "not configured"));
+      generationPointerResult ?? Left(CatalogNetworkError(message: "not configured"));
 
   @override
   Future<Either<CatalogError, Uint8List>> fetchServerHistory(String generationHash) async =>
-      serverHistoryResult ?? Left(const CatalogNetworkError(message: "not configured"));
+      serverHistoryResult ?? Left(CatalogNetworkError(message: "not configured"));
 }
 
 void main() {
@@ -188,7 +189,7 @@ void main() {
           ),
         ),
         serverIndexResult: Right(Uint8List.fromList([1, 2, 3])),
-        generationResourcesResult: Left(const CatalogNetworkError(message: "timeout")),
+        generationResourcesResult: Left(CatalogNetworkError(message: "timeout")),
         generationPointerResult: Right(Uint8List.fromList([7, 8, 9])),
         serverHistoryResult: Right(Uint8List.fromList([4, 5, 6])),
       );
@@ -197,10 +198,7 @@ void main() {
       final result = await service.syncChannelGeneration("testing");
 
       expect(result.isLeft(), isTrue);
-      expect(
-        result.getLeft().toNullable(),
-        "Network error fetching generation resources for testing: timeout",
-      );
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
 
       // The new head must NOT be published: the previous generation hash stays.
       final metaJson = jsonDecode(File(headPath).readAsStringSync()) as Map<String, dynamic>;
@@ -213,7 +211,7 @@ void main() {
 
     test("returns Right when channel not yet initialized on remote (404)", () async {
       final fakeRemote = _FakeRemoteCatalogService(
-        headMetaResult: Left(const CatalogNotFoundError(message: "not found")),
+        headMetaResult: Left(CatalogNotFoundError(message: "not found")),
       );
       final service = _makeService(fakeRemote);
 
@@ -225,17 +223,14 @@ void main() {
 
     test("returns Left on network error when fetching head meta", () async {
       final fakeRemote = _FakeRemoteCatalogService(
-        headMetaResult: Left(const CatalogNetworkError(message: "connection refused")),
+        headMetaResult: Left(CatalogNetworkError(message: "connection refused")),
       );
       final service = _makeService(fakeRemote);
 
       final result = await service.syncChannelGeneration("testing");
 
       expect(result.isLeft(), isTrue);
-      expect(
-        result.getLeft().toNullable(),
-        "Network error fetching channel head meta: connection refused",
-      );
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
     });
 
     test("writes files atomically via tmp + rename", () async {
@@ -291,26 +286,26 @@ void main() {
 
     test("returns Left on CatalogNetworkError", () async {
       final fakeRemote = _FakeRemoteCatalogService(
-        channelRegistryResult: Left(const CatalogNetworkError(message: "timeout")),
+        channelRegistryResult: Left(CatalogNetworkError(message: "timeout")),
       );
       final service = _makeService(fakeRemote);
 
       final result = await service.discoverChannels();
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Network error fetching channels: timeout");
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
     });
 
     test("returns Left on other catalog error", () async {
       final fakeRemote = _FakeRemoteCatalogService(
-        channelRegistryResult: Left(const CatalogParseError(message: "bad json")),
+        channelRegistryResult: Left(CatalogParseError(message: "bad json")),
       );
       final service = _makeService(fakeRemote);
 
       final result = await service.discoverChannels();
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable(), "Failed to parse channel registry: bad json");
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.catalogSchemaError);
     });
   });
 
@@ -338,7 +333,7 @@ void main() {
 
     test("returns Right(unit) on 404 (channel not initialized)", () async {
       final fakeRemote = _FakeRemoteCatalogService(
-        headMetaResult: Left(const CatalogNotFoundError(message: "not found")),
+        headMetaResult: Left(CatalogNotFoundError(message: "not found")),
       );
       final service = _makeService(fakeRemote);
 
@@ -350,17 +345,14 @@ void main() {
 
     test("returns Left on network error", () async {
       final fakeRemote = _FakeRemoteCatalogService(
-        headMetaResult: Left(const CatalogNetworkError(message: "connection refused")),
+        headMetaResult: Left(CatalogNetworkError(message: "connection refused")),
       );
       final service = _makeService(fakeRemote);
 
       final result = await service.fetchChannelInfo("testing");
 
       expect(result.isLeft(), isTrue);
-      expect(
-        result.getLeft().toNullable(),
-        "Network error fetching channel info: connection refused",
-      );
+      expect(result.getLeft().toNullable()!.error.id, ErrorIds.networkUnavailable);
     });
 
     test("succeeds when server index fetch fails but head meta succeeds", () async {
@@ -373,7 +365,7 @@ void main() {
             label: IMap(const {"en": "Test Release"}),
           ),
         ),
-        serverIndexResult: Left(const CatalogNetworkError(message: "timeout")),
+        serverIndexResult: Left(CatalogNetworkError(message: "timeout")),
       );
       final service = _makeService(fakeRemote);
 
@@ -458,7 +450,7 @@ void main() {
 
     test("returns false on network error", () async {
       final fakeRemote = _FakeRemoteCatalogService(
-        headMetaResult: Left(const CatalogNetworkError(message: "timeout")),
+        headMetaResult: Left(CatalogNetworkError(message: "timeout")),
       );
       final service = _makeService(fakeRemote);
 

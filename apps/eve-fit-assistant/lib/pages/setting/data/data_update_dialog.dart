@@ -1,5 +1,7 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/error_details.dart";
 import "package:eve_fit_assistant/storage/repo/data_update_status.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -92,8 +94,17 @@ class CheckoutDataUpdateOperationDialog extends ConsumerWidget {
         );
       case DataUpdateStatusApplied():
         return Text(l10n.dataUpdateDialogSuccessBody);
-      case DataUpdateStatusFailed(:final message):
-        return Text("${l10n.dataUpdateDialogFailureBody}\n\n$message");
+      case DataUpdateStatusFailed(:final error):
+        final content = resolveErrorContent(error, locale: context.locale.languageCode);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(content.short),
+            const SizedBox(height: 8),
+            AppErrorDetails(error: error),
+          ],
+        );
     }
   }
 

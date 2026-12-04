@@ -1,0 +1,10 @@
+id: 24123
+tag: app.agent-db.download-unavailable
+severity: error
+content:
+  en:
+    title: Assistant database unavailable
+    short: The AI assistant database is not included in the current game data. Update the game data and try again.
+  zh:
+    title: 助手数据库不可用
+    short: 当前游戏数据不包含 AI 助手数据库。请更新游戏数据后重试。

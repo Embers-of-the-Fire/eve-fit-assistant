@@ -8,6 +8,7 @@
 
 import { applyD1Migrations, reset } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { ErrorIds } from "efa-error-ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setUserAclRoles } from "../src/auth/acl.ts";
 import { createAuthApp } from "../src/auth/router.ts";
@@ -320,6 +321,99 @@ describe("POST /posts auth", () => {
         const res = await upload(pair.accessToken);
         expect(res.status).toBe(403);
         expect(await res.json()).toMatchObject({ error: "forbidden" });
+    });
+});
+
+describe("fit-storage error passthrough", () => {
+    function jsonStorageResponse(status: number, body: unknown): Response {
+        return new Response(JSON.stringify(body), {
+            status,
+            headers: { "Content-Type": "application/json" },
+        });
+    }
+
+    it("forwards an already-registered fit-storage error unchanged", async () => {
+        // A numeric identity from the storage service must survive the
+        // passthrough byte-identical: ErrorID, tag, attributes, and the
+        // legacy sibling fields (issues, latest_snapshot_hash).
+        const upstream = {
+            error: "snapshot_incomplete",
+            message: "the requested snapshot is incomplete",
+            error_id: 32004,
+            tag: "platform.fit-storage.snapshot-incomplete",
+            attributes: { server_id: "tranquility" },
+            latest_snapshot_hash: "ab".repeat(32),
+        };
+        const { upload, register } = setup({
+            storageResponse: jsonStorageResponse(409, upstream),
+        });
+        const pair = await register("passthrough-registered@example.com");
+
+        const res = await upload(pair.accessToken);
+        expect(res.status).toBe(409);
+        expect(res.headers.get("Content-Type")).toBe("application/json");
+        expect(await res.json()).toEqual(upstream);
+    });
+
+    it("forwards a registered validation_failed error with its issues", async () => {
+        const upstream = {
+            error: "validation_failed",
+            message: "fit failed validation",
+            error_id: 32006,
+            tag: "platform.fit-storage.validation-failed",
+            attributes: { issue_count: 2 },
+            issues: [
+                { code: "unknown-type", message: "unknown item" },
+                { code: "slot-conflict", message: "slot conflict" },
+            ],
+        };
+        const { upload, register } = setup({
+            storageResponse: jsonStorageResponse(422, upstream),
+        });
+        const pair = await register("passthrough-issues@example.com");
+
+        const res = await upload(pair.accessToken);
+        expect(res.status).toBe(422);
+        expect(await res.json()).toEqual(upstream);
+    });
+
+    it("enriches a legacy-only fit-storage error without overriding its fields", async () => {
+        const { upload, register } = setup({
+            storageResponse: jsonStorageResponse(409, {
+                error: "snapshot_incomplete",
+                message: "the requested snapshot is incomplete",
+                latest_snapshot_hash: "cd".repeat(32),
+            }),
+        });
+        const pair = await register("passthrough-legacy@example.com");
+
+        const res = await upload(pair.accessToken);
+        expect(res.status).toBe(409);
+        expect(await res.json()).toEqual({
+            error: "snapshot_incomplete",
+            message: "the requested snapshot is incomplete",
+            latest_snapshot_hash: "cd".repeat(32),
+            error_id: ErrorIds.platformPublicFitStorageRequestFailed,
+            tag: "platform.public.fit-storage-request-failed",
+            attributes: {},
+        });
+    });
+
+    it("wraps a non-JSON fit-storage failure in the registered envelope", async () => {
+        const { upload, register } = setup({
+            storageResponse: new Response("upstream boom", { status: 502 }),
+        });
+        const pair = await register("passthrough-text@example.com");
+
+        const res = await upload(pair.accessToken);
+        expect(res.status).toBe(502);
+        expect(await res.json()).toEqual({
+            error: "internal",
+            message: "fit storage request failed",
+            error_id: ErrorIds.platformPublicFitStorageRequestFailed,
+            tag: "platform.public.fit-storage-request-failed",
+            attributes: {},
+        });
     });
 });
 

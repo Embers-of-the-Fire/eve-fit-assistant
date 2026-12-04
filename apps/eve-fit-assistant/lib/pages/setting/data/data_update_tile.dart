@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/pages/setting/data/batch_data_update_dialog.dart";
 import "package:eve_fit_assistant/storage/repo/batch_data_update_status.dart";
@@ -53,7 +54,10 @@ class _DataUpdateTileState extends ConsumerState<DataUpdateTile> {
     BatchDataUpdateStatusAvailable() => l10n.dataUpdateTileAvailableSubtitle,
     BatchDataUpdateStatusDownloading() => l10n.dataUpdateTileDownloadingSubtitle,
     BatchDataUpdateStatusApplied() => l10n.dataUpdateTileAppliedSubtitle,
-    BatchDataUpdateStatusFailed(:final message) => message,
+    BatchDataUpdateStatusFailed(:final error) => formatInlineError(
+      error,
+      locale: context.locale.languageCode,
+    ),
   };
 
   Widget? _trailing(BatchDataUpdateStatus status) {

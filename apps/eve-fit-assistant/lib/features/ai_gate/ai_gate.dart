@@ -1,6 +1,8 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate_controller.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate_state.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -21,26 +23,31 @@ class AiFeatureGate extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => switch (ref.watch(
-    aiGateControllerProvider,
-  )) {
-    AiGateReady() => child,
-    AiGateDisclaimer() => const _DisclaimerView(),
-    AiGateEnable() => const _EnableView(),
-    AiGateLoading() => const Center(child: CircularProgressIndicator()),
-    AiGateDownloading(:final downloadedBytes, :final totalBytes) => _DownloadingView(
-      downloadedBytes: downloadedBytes,
-      totalBytes: totalBytes,
-    ),
-    AiGateDownloadFailed(:final reason) => _DownloadFailedView(reason: reason),
-    AiGateDataRequiredNoCheckout() => const _DataRequiredView(
-      description: _DataRequiredKind.noCheckout,
-    ),
-    AiGateDataRequiredUpdate() => const _DataRequiredView(description: _DataRequiredKind.update),
-    AiGateDataRequiredDownload() => const _DataRequiredView(
-      description: _DataRequiredKind.download,
-    ),
-  };
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(aiGateControllerProvider)) {
+        AiGateReady() => child,
+        AiGateDisclaimer() => const _DisclaimerView(),
+        AiGateEnable() => const _EnableView(),
+        AiGateLoading() => const Center(child: CircularProgressIndicator()),
+        AiGateDownloading(:final downloadedBytes, :final totalBytes) => _DownloadingView(
+          downloadedBytes: downloadedBytes,
+          totalBytes: totalBytes,
+        ),
+        AiGateDownloadFailed(:final error, :final canRetry) => _DownloadFailedView(
+          error: error,
+          canRetry: canRetry,
+        ),
+        AiGateDataRequiredNoCheckout() => const _DataRequiredView(
+          description: _DataRequiredKind.noCheckout,
+        ),
+        AiGateDataRequiredUpdate(:final error) =>
+          error == null
+              ? const _DataRequiredView(description: _DataRequiredKind.update)
+              : _DownloadFailedView(error: error, canRetry: false),
+        AiGateDataRequiredDownload() => const _DataRequiredView(
+          description: _DataRequiredKind.download,
+        ),
+      };
 }
 
 class _NoticeView extends StatelessWidget {
@@ -142,23 +149,25 @@ class _DownloadingView extends StatelessWidget {
 }
 
 class _DownloadFailedView extends ConsumerWidget {
-  const _DownloadFailedView({required this.reason});
+  const _DownloadFailedView({required this.error, required this.canRetry});
 
-  final AiGateDownloadFailureReason reason;
+  final ErrorInfo error;
+  final bool canRetry;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _NoticeView(
-    icon: Icons.error_outline,
-    title: context.l10n.aiDownloadFailedTitle,
-    description: switch (reason) {
-      .network => context.l10n.aiDownloadFailedNetworkDescription,
-      .integrity => context.l10n.aiDownloadFailedIntegrityDescription,
-      .unknown => context.l10n.aiDownloadFailedUnknownDescription,
-    },
-    action: ElevatedButton(
-      onPressed: () => unawaited(ref.read(aiGateControllerProvider.notifier).downloadAgentDb()),
-      child: Text(context.l10n.retry),
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => AppErrorView(
+    error: error,
+    actions: [
+      if (canRetry)
+        ElevatedButton(
+          onPressed: () => unawaited(ref.read(aiGateControllerProvider.notifier).refreshAgentDb()),
+          child: Text(context.l10n.retry),
+        ),
+      TextButton(
+        onPressed: () => unawaited(context.router.push(const StorageManagement())),
+        child: Text(context.l10n.aiManageDataButton),
+      ),
+    ],
   );
 }
 

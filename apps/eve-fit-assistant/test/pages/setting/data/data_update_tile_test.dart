@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/pages/setting/data/data_update_tile.dart";
@@ -132,21 +133,21 @@ void main() {
 
     testWidgets("failed state shows error message and Retry when canRetry is true", (tester) async {
       await tester.pumpWidget(
-        buildTile(const BatchDataUpdateStatus.failed(message: "连接错误", canRetry: true)),
+        buildTile(BatchDataUpdateStatus.failed(error: Errors.networkUnavailable(), canRetry: true)),
       );
       await tester.pump();
 
-      expect(find.text("连接错误"), findsOneWidget);
+      expect(find.textContaining("[E1001]"), findsOneWidget);
       expect(find.text("重试"), findsOneWidget);
     });
 
     testWidgets("failed state shows error icon when canRetry is false", (tester) async {
       await tester.pumpWidget(
-        buildTile(const BatchDataUpdateStatus.failed(message: "无法恢复", canRetry: false)),
+        buildTile(BatchDataUpdateStatus.failed(error: Errors.unexpected(), canRetry: false)),
       );
       await tester.pump();
 
-      expect(find.text("无法恢复"), findsOneWidget);
+      expect(find.textContaining("[E1000]"), findsOneWidget);
       expect(find.byIcon(Icons.error_outline), findsOneWidget);
     });
   });

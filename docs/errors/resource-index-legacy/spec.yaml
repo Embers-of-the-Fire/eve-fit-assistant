@@ -1,0 +1,21 @@
+id: 21005
+tag: resource-index.legacy-format
+severity: error
+attributes:
+  format_version:
+    type: uint32
+    description:
+      en: The resource index format version carried by the rejected data.
+      zh: 被拒绝数据携带的资源索引格式版本。
+  min_supported:
+    type: uint32
+    description:
+      en: The minimum resource index format version the web app accepts.
+      zh: 网页版应用接受的最低资源索引格式版本。
+content:
+  en:
+    title: Game data format too old
+    short: "This channel's game data uses format v{format_version}. The web app needs v{min_supported} or later. Use the desktop app or wait for the channel to update."
+  zh:
+    title: 游戏数据格式过旧
+    short: "该频道的游戏数据格式为 v{format_version}，网页版需要 v{min_supported} 或更高版本。请使用桌面应用或等待频道更新。"

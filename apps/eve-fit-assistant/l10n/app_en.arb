@@ -1298,5 +1298,8 @@
   "priceDetailUnavailable": "N/A",
   "priceDetailLoadFailed": "Failed to load prices",
   "priceDetailNoData": "No price data available",
-  "priceDetailPartial": "{count} price(s) failed to load; totals are incomplete"
+  "priceDetailPartial": "{count} price(s) failed to load; totals are incomplete",
+  "errorDetailsAction": "Error details",
+  "errorHideDetailsAction": "Hide error details",
+  "errorManualEntry": "Manual entry"
 }

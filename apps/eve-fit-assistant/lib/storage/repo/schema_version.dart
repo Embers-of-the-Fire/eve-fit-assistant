@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/storage/fs/blob_store.dart";
 import "package:eve_fit_assistant/storage/fs/repo_store.dart";
@@ -26,16 +27,15 @@ class SchemaVersionService {
   /// the file only once.
   Future<void> ensure() async {
     final path = RepoPaths.schemaVersionPath;
-    if (await _store.exists(path)) return;
-
     try {
+      if (await _store.exists(path)) return;
       await _store.write(
         path,
         Uint8List.fromList(utf8.encode(jsonEncode({"schemaVersion": _defaultSchemaVersion}))),
       );
     } catch (e, stackTrace) {
       warning("Failed to write schema_version.json", stackTrace: stackTrace);
-      rethrow;
+      throw Errors.repositorySchemaWriteFailed();
     }
   }
 

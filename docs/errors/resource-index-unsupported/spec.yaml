@@ -1,0 +1,21 @@
+id: 21004
+tag: resource-index.unsupported
+severity: error
+attributes:
+  format_version:
+    type: uint32
+    description:
+      en: The resource index format version carried by the rejected data.
+      zh: 被拒绝数据携带的资源索引格式版本。
+  max_supported:
+    type: uint32
+    description:
+      en: The maximum resource index format version this app supports.
+      zh: 当前应用支持的最高资源索引格式版本。
+content:
+  en:
+    title: Game data format not supported
+    short: "This channel's game data uses format v{format_version}, newer than the supported v{max_supported}. Update the app to continue."
+  zh:
+    title: 游戏数据格式不受支持
+    short: "该频道的游戏数据格式为 v{format_version}，高于当前应用支持的 v{max_supported}。请更新应用后继续。"

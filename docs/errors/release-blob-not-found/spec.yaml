@@ -1,0 +1,11 @@
+id: 35007
+tag: release.blob.not-found
+severity: error
+http_status: 404
+content:
+  en:
+    title: Download file missing
+    short: The requested download file is missing from storage. Try again later or contact the site operator.
+  zh:
+    title: 下载文件缺失
+    short: 请求的下载文件在存储中缺失。请稍后重试或联系站点运维人员。

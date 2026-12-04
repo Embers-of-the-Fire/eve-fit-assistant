@@ -1,10 +1,13 @@
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/generation_resources.pb.dart";
 import "package:efa_proto/server_history.pb.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/cadence.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
 import "package:eve_fit_assistant/storage/repo/assets.dart";
 import "package:eve_fit_assistant/storage/repo/channel_service.dart";
 import "package:eve_fit_assistant/storage/repo/checkout_service.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
 import "package:eve_fit_assistant/storage/repo/models/models.dart" show CheckoutRegistryEntry;
 import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
@@ -24,7 +27,7 @@ sealed class DataUpdateCheckResult with _$DataUpdateCheckResult {
     required String newGenerationHash,
   }) = DataUpdateCheckResultAvailable;
 
-  const factory DataUpdateCheckResult.failed({required String message, required bool canRetry}) =
+  const factory DataUpdateCheckResult.failed({required ErrorInfo error, required bool canRetry}) =
       DataUpdateCheckResultFailed;
 }
 
@@ -43,7 +46,7 @@ sealed class BatchUpdateProgress with _$BatchUpdateProgress {
 sealed class BatchUpdateResult with _$BatchUpdateResult {
   const factory BatchUpdateResult({
     required List<String> successes,
-    required Map<String, String> failures,
+    required Map<String, RepoFailure> failures,
     required List<String> skipped,
   }) = _BatchUpdateResult;
 }
@@ -71,7 +74,7 @@ class DataUpdateService {
   Future<DataUpdateCheckResult> checkForCheckout(String checkoutId) async {
     final checkout = _readCheckout(checkoutId);
     if (checkout.isNone()) {
-      return const DataUpdateCheckResult.failed(message: "Checkout not found", canRetry: false);
+      return DataUpdateCheckResult.failed(error: Errors.checkoutNotFound(), canRetry: false);
     }
 
     final entry = checkout.toNullable()!;
@@ -98,30 +101,21 @@ class DataUpdateService {
     final headResult = await remoteCatalogService.fetchHeadMeta(channelName);
     if (headResult.isLeft()) {
       final err = headResult.getLeft().toNullable()!;
-      return Left(
-        DataUpdateCheckResultFailed(
-          message: err is CatalogNetworkError ? err.message : "Failed to check for updates",
-          canRetry: true,
-        ),
-      );
+      return Left(DataUpdateCheckResultFailed(error: err.error, canRetry: true));
     }
 
     final remoteHead = headResult.getRight().toNullable()!;
     final remoteGenerationHash = remoteHead.generationHash;
 
-    final generationResources = await _resolveGenerationResources(
+    final resourcesResult = await _resolveGenerationResources(
       channelName: channelName,
       remoteGenerationHash: remoteGenerationHash,
       localGenerationHash: localHash,
     );
-    if (generationResources == null) {
-      return const Left(
-        DataUpdateCheckResultFailed(
-          message: "Server not found in latest generation",
-          canRetry: true,
-        ),
-      );
+    if (resourcesResult.isLeft()) {
+      return Left(resourcesResult.getLeft().toNullable()!);
     }
+    final generationResources = resourcesResult.getRight().toNullable()!;
 
     final history = await _resolveServerHistory(
       channelName: channelName,
@@ -141,7 +135,7 @@ class DataUpdateService {
   /// Resolves the generation resources for [channelName]. Prefers locally-cached
   /// resources when the remote generation matches the local one; otherwise
   /// fetches from remote. Returns `null` when the fetch fails.
-  Future<GenerationResources?> _resolveGenerationResources({
+  Future<Either<DataUpdateCheckResultFailed, GenerationResources>> _resolveGenerationResources({
     required String channelName,
     required String remoteGenerationHash,
     required String localGenerationHash,
@@ -156,12 +150,23 @@ class DataUpdateService {
     if (genResourcesOpt.isNone()) {
       final result = await remoteCatalogService.fetchGenerationResources(remoteGenerationHash);
       if (result.isLeft()) {
-        return null;
+        final failure = result.getLeft().toNullable()!;
+        return Left(DataUpdateCheckResultFailed(error: failure.error, canRetry: failure.retryable));
       }
-      genResourcesOpt = Some(GenerationResources.fromBuffer(result.getRight().toNullable()!));
+      try {
+        genResourcesOpt = Some(GenerationResources.fromBuffer(result.getRight().toNullable()!));
+      } catch (error, stackTrace) {
+        warning("Invalid generation resources: $error", stackTrace: stackTrace);
+        return Left(
+          DataUpdateCheckResultFailed(
+            error: Errors.checkoutResourceIndexInvalid(),
+            canRetry: false,
+          ),
+        );
+      }
     }
 
-    return genResourcesOpt.toNullable();
+    return Right(genResourcesOpt.toNullable()!);
   }
 
   /// Resolves the promoted history for [channelName]. Prefers the locally
@@ -280,8 +285,8 @@ class DataUpdateService {
     }
 
     if (info.generationResources == null) {
-      return const DataUpdateCheckResult.failed(
-        message: "Server not found in latest generation",
+      return DataUpdateCheckResult.failed(
+        error: Errors.checkoutServerUnavailable(),
         canRetry: true,
       );
     }
@@ -294,9 +299,9 @@ class DataUpdateService {
         (e) => e.serverId == checkout.serverId,
       );
       return DataUpdateCheckResult.failed(
-        message: inResources
-            ? "Promoted history unavailable"
-            : "Server not found in latest generation",
+        error: inResources
+            ? Errors.checkoutHistoryUnavailable()
+            : Errors.checkoutServerUnavailable(),
         canRetry: true,
       );
     }
@@ -312,14 +317,14 @@ class DataUpdateService {
     );
   }
 
-  Future<Either<String, String>> applyCheckoutUpdate(
+  Future<Either<RepoFailure, String>> applyCheckoutUpdate(
     String checkoutId, {
     required void Function(int downloaded, int total) onProgress,
   }) async {
     final registry = repoService.checkoutRegistry.readRegistry();
     final entry = registry.flatMap((r) => Option.fromNullable(r.checkouts[checkoutId]));
     if (entry.isNone()) {
-      return const Left("Checkout not found");
+      return Left(RepoFailure(error: Errors.checkoutNotFound()));
     }
 
     final checkout = entry.toNullable()!;
@@ -333,7 +338,8 @@ class DataUpdateService {
     String? targetSnapshotHash;
     final channelResult = await _checkChannel(channelName);
     if (channelResult.isLeft()) {
-      return Left(channelResult.getLeft().toNullable()!.message);
+      final failure = channelResult.getLeft().toNullable()!;
+      return Left(RepoFailure(error: failure.error, canRetry: failure.canRetry));
     }
     final info = channelResult.getRight().toNullable()!;
     if (info.generationResources != null) {
@@ -343,7 +349,12 @@ class DataUpdateService {
           (e) => e.serverId == checkout.serverId,
         );
         return Left(
-          inResources ? "Promoted history unavailable" : "Server not found in latest generation",
+          RepoFailure(
+            error: inResources
+                ? Errors.checkoutHistoryUnavailable()
+                : Errors.checkoutServerUnavailable(),
+            canRetry: true,
+          ),
         );
       }
       targetSnapshotHash = target.snapshotHash;
@@ -365,7 +376,7 @@ class DataUpdateService {
 
     final resourceIndex = await assetStore.readResourceIndex(newSnapshotHash);
     if (resourceIndex.isNone()) {
-      return const Left("Updated snapshot is missing its resource index");
+      return Left(RepoFailure(error: Errors.checkoutResourceIndexInvalid(), canRetry: true));
     }
 
     return Right(newSnapshotHash);
@@ -426,7 +437,7 @@ class DataUpdateService {
     final checkResults = await checkAllCheckouts();
 
     final successes = <String>[];
-    final failures = <String, String>{};
+    final failures = <String, RepoFailure>{};
     final skipped = <String>[];
 
     final availableIds = checkResults.entries
@@ -475,7 +486,7 @@ class DataUpdateService {
         skipped.add(entry.key);
       } else if (result is DataUpdateCheckResultFailed) {
         if (!failures.containsKey(entry.key)) {
-          failures[entry.key] = result.message;
+          failures[entry.key] = RepoFailure(error: result.error, canRetry: result.canRetry);
         }
       }
     }

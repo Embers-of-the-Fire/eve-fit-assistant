@@ -1,0 +1,22 @@
+id: 20004
+tag: chat.config.invalid
+severity: error
+attributes:
+  provider:
+    type: string
+    description:
+      en: "The chat provider kind: openai, anthropic, or deepseek."
+      zh: "聊天提供商类型：openai、anthropic 或 deepseek。"
+  field:
+    type: string
+    optional: true
+    description:
+      en: "The configuration field that failed validation, when known: api_key, model, or proxy_url."
+      zh: "未通过验证的配置字段（已知时）：api_key、model 或 proxy_url。"
+content:
+  en:
+    title: Invalid chat configuration
+    short: The chat configuration is invalid. Check the API key, model, and proxy settings, then try again.
+  zh:
+    title: 聊天配置无效
+    short: 聊天配置无效。请检查 API 密钥、模型和代理设置后重试。

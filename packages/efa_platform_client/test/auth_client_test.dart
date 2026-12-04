@@ -2,10 +2,13 @@
 library;
 
 import "dart:convert";
+import "dart:io";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/src/auth_client.dart";
+import "package:efa_platform_client/src/error_envelope.dart";
 import "package:efa_platform_client/src/jwt.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -173,10 +176,53 @@ void main() {
           throwsA(
             isA<AccountApiException>()
                 .having((e) => e.statusCode, "statusCode", isNull)
-                .having((e) => e.message, "message", "malformed account info"),
+                .having((e) => e.message, "message", "malformed account info")
+                .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.unexpected),
           ),
         );
       }
+    });
+
+    test("rejects a malformed token pair as a local parsing failure", () async {
+      for (final body in [
+        {"accessToken": 1, "refreshToken": "refresh-1", "expiresIn": 900},
+        {"accessToken": "access-1", "expiresIn": 900},
+        {"accessToken": "access-1", "refreshToken": "refresh-1", "expiresIn": "900"},
+      ]) {
+        final client = _clientWith((options) async => _json(body));
+
+        await expectLater(
+          () => client.login(email: "a@b.c", password: "pw"),
+          throwsA(
+            isA<AccountApiException>()
+                .having((e) => e.statusCode, "statusCode", isNull)
+                .having((e) => e.message, "message", "malformed token pair")
+                .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.unexpected),
+          ),
+        );
+      }
+    });
+
+    test("a null success body is a malformed boundary (1000)", () async {
+      final client = _clientWith(
+        (options) async => ResponseBody.fromString(
+          "null",
+          200,
+          headers: {
+            Headers.contentTypeHeader: ["application/json"],
+          },
+        ),
+      );
+
+      await expectLater(
+        () => client.verifyEmail(email: "a@b.c", code: "123456"),
+        throwsA(
+          isA<AccountApiException>()
+              .having((e) => e.statusCode, "statusCode", isNull)
+              .having((e) => e.message, "message", "empty response body")
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.unexpected),
+        ),
+      );
     });
 
     test("logout posts the refresh token", () async {
@@ -255,7 +301,82 @@ void main() {
   });
 
   group("errors", () {
-    test("the error envelope is mapped to AccountApiException", () async {
+    test("legacy auth mapping preserves numeric identities and required attributes", () {
+      final cases = {
+        "invalid_credentials": ErrorIds.platformAccountInvalidCredentials,
+        "rate_limited": ErrorIds.platformAccountRateLimited,
+        "bad_request": ErrorIds.platformAccountBadRequest,
+        "email_taken": ErrorIds.platformAccountEmailTaken,
+        "already_verified": ErrorIds.platformAccountAlreadyVerified,
+        "email_unverified": ErrorIds.platformAccountEmailUnverified,
+        "otp_invalid": ErrorIds.platformAccountOtpInvalid,
+        "otp_expired": ErrorIds.platformAccountOtpExpired,
+        "invalid_refresh_token": ErrorIds.platformAccountRefreshTokenInvalid,
+        "invalid_access_token": ErrorIds.platformAccountAccessTokenInvalid,
+        "stale_access_token": ErrorIds.platformAccountAccessTokenStale,
+        "deregister_invalid_credentials": ErrorIds.platformAccountDeregisterInvalidCredentials,
+        "forbidden": ErrorIds.platformAccountPermissionDenied,
+      };
+      for (final entry in cases.entries) {
+        final envelope = decodePlatformErrorEnvelope({"error": entry.key}, enrichLegacyAuth: true);
+        expect(envelope?.errorInfo?.id, entry.value, reason: entry.key);
+      }
+      final unknown = decodePlatformErrorEnvelope(
+        {
+          "error": "rate_limited",
+          "error_id": 4294967295,
+          "tag": "future.error",
+          "attributes": {"retry_after_seconds": 99},
+        },
+        enrichLegacyAuth: true,
+        retryAfterSec: 42,
+      );
+      expect(unknown?.errorInfo?.id, 4294967295);
+      expect(unknown?.errorInfo?.attributes, {"retry_after_seconds": 99});
+      expect(
+        decodePlatformErrorEnvelope({"error": "future_error"}, enrichLegacyAuth: true)?.errorInfo,
+        isNull,
+      );
+    });
+
+    test("legacy ambiguous auth codes use the request endpoint", () async {
+      final invalidToken = _clientWith((options) async => _json({"error": "invalid_token"}, 401));
+      await expectLater(
+        () => invalidToken.refresh(refreshToken: "dead"),
+        throwsA(
+          isA<AccountApiException>().having(
+            (e) => e.errorInfo?.id,
+            "errorInfo.id",
+            ErrorIds.platformAccountRefreshTokenInvalid,
+          ),
+        ),
+      );
+      await expectLater(
+        () => invalidToken.account(accessToken: "dead"),
+        throwsA(
+          isA<AccountApiException>().having(
+            (e) => e.errorInfo?.id,
+            "errorInfo.id",
+            ErrorIds.platformAccountAccessTokenInvalid,
+          ),
+        ),
+      );
+      final credentials = _clientWith(
+        (options) async => _json({"error": "invalid_credentials"}, 401),
+      );
+      await expectLater(
+        () => credentials.deregister(accessToken: "token", password: "wrong"),
+        throwsA(
+          isA<AccountApiException>().having(
+            (e) => e.errorInfo?.id,
+            "errorInfo.id",
+            ErrorIds.platformAccountDeregisterInvalidCredentials,
+          ),
+        ),
+      );
+    });
+
+    test("the legacy invalid_credentials code is enriched with its ErrorID", () async {
       final client = _clientWith(
         (options) async =>
             _json({"error": "invalid_credentials", "message": "invalid email or password"}, 401),
@@ -267,12 +388,17 @@ void main() {
           isA<AccountApiException>()
               .having((e) => e.statusCode, "statusCode", 401)
               .having((e) => e.code, "code", "invalid_credentials")
-              .having((e) => e.message, "message", "invalid email or password"),
+              .having((e) => e.message, "message", "invalid email or password")
+              .having(
+                (e) => e.errorInfo?.id,
+                "errorInfo.id",
+                ErrorIds.platformAccountInvalidCredentials,
+              ),
         ),
       );
     });
 
-    test("429 captures the Retry-After header", () async {
+    test("legacy rate_limited uses Retry-After in the required registry attribute", () async {
       final client = _clientWith(
         (options) async => _json(
           {"error": "rate_limited", "message": "too many requests"},
@@ -287,9 +413,187 @@ void main() {
         () => client.signup(email: "a@b.c", password: "pw"),
         throwsA(
           isA<AccountApiException>()
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.platformAccountRateLimited)
+              .having(
+                (e) => e.errorInfo?.attributes["retry_after_seconds"],
+                "retry_after_seconds",
+                42,
+              ),
+        ),
+      );
+    });
+
+    test("legacy forbidden code supplies the required action attribute", () async {
+      final client = _clientWith(
+        (options) async => _json({"error": "forbidden", "message": "forbidden"}, 403),
+      );
+
+      await expectLater(
+        () => client.signup(email: "a@b.c", password: "pw"),
+        throwsA(
+          isA<AccountApiException>()
+              .having(
+                (e) => e.errorInfo?.id,
+                "errorInfo.id",
+                ErrorIds.platformAccountPermissionDenied,
+              )
+              .having((e) => e.errorInfo?.attributes["action"], "action", "unknown"),
+        ),
+      );
+    });
+
+    test("decodes the canonical ErrorInfo envelope", () async {
+      final client = _clientWith(
+        (options) async => _json({
+          "error": {
+            "id": ErrorIds.platformAccountInvalidCredentials,
+            "tag": "platform.account.invalid-credentials",
+            "attributes": <String, Object?>{},
+          },
+        }, 401),
+      );
+
+      await expectLater(
+        () => client.login(email: "a@b.c", password: "wrong"),
+        throwsA(
+          isA<AccountApiException>()
+              .having((e) => e.statusCode, "statusCode", 401)
+              .having((e) => e.code, "code", isNull)
+              .having(
+                (e) => e.errorInfo?.id,
+                "errorInfo.id",
+                ErrorIds.platformAccountInvalidCredentials,
+              )
+              .having(
+                (e) => e.errorInfo?.tag,
+                "errorInfo.tag",
+                "platform.account.invalid-credentials",
+              ),
+        ),
+      );
+    });
+
+    test("the numeric ID wins over a conflicting tag", () async {
+      final client = _clientWith(
+        (options) async => _json({
+          "error": {
+            "id": ErrorIds.platformAccountInvalidCredentials,
+            "tag": "fit.import.unknown-type",
+          },
+        }, 401),
+      );
+
+      await expectLater(
+        () => client.login(email: "a@b.c", password: "wrong"),
+        throwsA(
+          isA<AccountApiException>().having(
+            (e) => e.errorInfo?.definition?.slug,
+            "errorInfo.definition.slug",
+            "platform-account-invalid-credentials",
+          ),
+        ),
+      );
+    });
+
+    test("preserves unknown IDs and attributes", () async {
+      final client = _clientWith(
+        (options) async => _json({
+          "error": {
+            "id": 4294967295,
+            "tag": "future.unknown",
+            "attributes": {"detail": "x", "count": 2},
+          },
+        }, 500),
+      );
+
+      await expectLater(
+        () => client.login(email: "a@b.c", password: "pw"),
+        throwsA(
+          isA<AccountApiException>()
+              .having((e) => e.errorInfo?.id, "errorInfo.id", 4294967295)
+              .having((e) => e.errorInfo?.tag, "errorInfo.tag", "future.unknown")
+              .having((e) => e.errorInfo?.attributes, "attributes", {"detail": "x", "count": 2})
+              .having((e) => e.errorInfo?.definition, "errorInfo.definition", isNull),
+        ),
+      );
+    });
+
+    test("an undecodable error body is a malformed boundary (1000)", () async {
+      final client = _clientWith(
+        (options) async => ResponseBody.fromString(
+          "<html>Bad Gateway</html>",
+          502,
+          headers: {
+            Headers.contentTypeHeader: ["text/html"],
+          },
+        ),
+      );
+
+      await expectLater(
+        () => client.login(email: "a@b.c", password: "pw"),
+        throwsA(
+          isA<AccountApiException>()
+              .having((e) => e.statusCode, "statusCode", 502)
+              .having((e) => e.code, "code", isNull)
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.unexpected),
+        ),
+      );
+    });
+
+    test("connection failures map to the network-unavailable ErrorInfo (1001)", () async {
+      final client = _clientWith(
+        (options) async => throw DioException(
+          requestOptions: options,
+          error: const HandshakeException("Connection terminated during handshake"),
+        ),
+      );
+
+      await expectLater(
+        () => client.login(email: "a@b.c", password: "pw"),
+        throwsA(
+          isA<AccountApiException>()
+              .having((e) => e.statusCode, "statusCode", isNull)
+              .having((e) => e.code, "code", isNull)
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.networkUnavailable)
+              .having(
+                (e) => e.message,
+                "message",
+                contains("Connection terminated during handshake"),
+              ),
+        ),
+      );
+    });
+
+    test("429 captures the Retry-After header", () async {
+      final client = _clientWith(
+        (options) async => _json(
+          {
+            "error": "rate_limited",
+            "message": "too many requests",
+            "error_id": ErrorIds.platformAccountRateLimited,
+            "tag": "platform.account.rate-limited",
+            "attributes": {"retry_after_seconds": 42},
+          },
+          429,
+          {
+            "retry-after": ["42"],
+          },
+        ),
+      );
+
+      await expectLater(
+        () => client.signup(email: "a@b.c", password: "pw"),
+        throwsA(
+          isA<AccountApiException>()
               .having((e) => e.statusCode, "statusCode", 429)
               .having((e) => e.code, "code", "rate_limited")
-              .having((e) => e.retryAfterSec, "retryAfterSec", 42),
+              .having((e) => e.retryAfterSec, "retryAfterSec", 42)
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.platformAccountRateLimited)
+              .having(
+                (e) => e.errorInfo?.attributes["retry_after_seconds"],
+                "retry_after_seconds",
+                42,
+              ),
         ),
       );
     });

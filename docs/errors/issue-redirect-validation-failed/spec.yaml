@@ -1,0 +1,11 @@
+id: 33002
+tag: issue.redirect.validation-failed
+severity: error
+http_status: 400
+content:
+  en:
+    title: Invalid report submission
+    short: Some report fields are missing or invalid. Review the form and try again.
+  zh:
+    title: 反馈提交无效
+    short: 部分反馈字段缺失或无效。请检查表单后重试。

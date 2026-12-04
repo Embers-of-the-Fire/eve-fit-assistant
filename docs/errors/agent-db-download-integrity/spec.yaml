@@ -1,0 +1,10 @@
+id: 24124
+tag: app.agent-db.download-integrity
+severity: error
+content:
+  en:
+    title: Assistant database verification failed
+    short: The downloaded AI assistant database did not pass integrity verification. Retry the download; if it keeps failing, update the game data.
+  zh:
+    title: 助手数据库校验失败
+    short: 下载的 AI 助手数据库未通过完整性校验。请重试下载；若仍失败，请更新游戏数据。

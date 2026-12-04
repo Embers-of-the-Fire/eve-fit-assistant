@@ -1,0 +1,10 @@
+id: 34005
+tag: data-sync.frame.validation-failed
+severity: error
+content:
+  en:
+    title: Sync frame validation failed
+    short: The sync frame failed schema validation. See the details field for the rejected fields, fix the payload, and resend the frame.
+  zh:
+    title: 同步帧校验失败
+    short: 同步帧未通过架构校验。请查看 details 字段了解被拒绝的字段，修正负载后重新发送。

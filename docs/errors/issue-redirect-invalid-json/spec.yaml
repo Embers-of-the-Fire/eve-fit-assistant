@@ -1,0 +1,11 @@
+id: 33001
+tag: issue.redirect.invalid-json
+severity: error
+http_status: 400
+content:
+  en:
+    title: Unreadable report submission
+    short: The report submission could not be read. Refresh the page and try again.
+  zh:
+    title: 无法读取反馈提交
+    short: 无法读取反馈提交内容。请刷新页面后重试。

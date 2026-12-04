@@ -4,12 +4,13 @@ library;
 import "dart:async";
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
+import "package:efa_proto/generation_pointer.pb.dart";
+import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
-import "package:efa_proto/generation_pointer.pb.dart";
-import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/features/app_update/platform/update_platform.dart";
 import "package:eve_fit_assistant/features/app_update/state/app_version_state_notifier.dart";
 import "package:eve_fit_assistant/features/app_update/state/app_version_state_store.dart";
@@ -19,8 +20,8 @@ import "package:eve_fit_assistant/storage/repo/models/remote_app_release.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
 import "package:eve_fit_assistant/storage/repo/release_sync.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
-import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:fixnum/fixnum.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:fpdart/fpdart.dart";
 import "package:mocktail/mocktail.dart";
@@ -82,7 +83,7 @@ void main() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
 
-  ProviderContainer _container({
+  ProviderContainer createContainer({
     required bool remoteEnabled,
     String channel = "testing",
     bool ignoreBugfixUpdates = false,
@@ -109,7 +110,7 @@ void main() {
   );
 
   test("returns None when remote content is disabled", () async {
-    final container = _container(remoteEnabled: false);
+    final container = createContainer(remoteEnabled: false);
     addTearDown(container.dispose);
 
     final result = await container.read(availableAppReleaseProvider.future);
@@ -118,7 +119,7 @@ void main() {
   });
 
   test("returns None when configured channel is empty", () async {
-    final container = _container(remoteEnabled: true, channel: "");
+    final container = createContainer(remoteEnabled: true, channel: "");
     addTearDown(container.dispose);
 
     final result = await container.read(availableAppReleaseProvider.future);
@@ -127,10 +128,12 @@ void main() {
   });
 
   test("returns None when no release pointer is available locally", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => const None());
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => const None());
 
     final result = await container.read(availableAppReleaseProvider.future);
 
@@ -138,11 +141,13 @@ void main() {
   });
 
   test("returns available release when remote version is newer", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -165,13 +170,15 @@ void main() {
   });
 
   test("hides acknowledged release", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
     versionStore.acknowledgeRelease("rel-2");
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -191,11 +198,13 @@ void main() {
   });
 
   test("acknowledge hides the release", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -219,11 +228,13 @@ void main() {
   });
 
   test("re-detects release after pointer is cached and base provider is invalidated", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
     // First-run state: the release pointer is not cached locally yet.
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => const None());
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => const None());
 
     // Keep the provider alive for the whole scenario, mirroring the
     // AppReleaseUpdateGate listener in production.
@@ -236,7 +247,9 @@ void main() {
     // The startup background sync persists the pointer, then invalidates the
     // base provider so the fresh pointer is re-read.
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -259,10 +272,12 @@ void main() {
   });
 
   test("re-detection requires invalidating the base appReleaseCheckStatusProvider", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => const None());
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => const None());
 
     final sub = container.listen(availableAppReleaseProvider, (_, _) {});
     addTearDown(sub.close);
@@ -271,7 +286,9 @@ void main() {
     expect(initial, const None());
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -298,10 +315,12 @@ void main() {
   });
 
   test("status provider reports unavailable when no release pointer is cached", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => const None());
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => const None());
 
     final status = await container.read(appReleaseCheckStatusProvider.future);
 
@@ -309,13 +328,15 @@ void main() {
   });
 
   test("status provider reports upToDate when the pointer has no snapshot hash", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
     // Channels without any published app release have a generation pointer
     // with an empty snapshot hash.
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
 
     final status = await container.read(appReleaseCheckStatusProvider.future);
 
@@ -324,11 +345,13 @@ void main() {
   });
 
   test("status provider reports upToDate when versions match", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -343,11 +366,13 @@ void main() {
   });
 
   test("status provider reports aheadOfRemote without surfacing a release", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -363,20 +388,24 @@ void main() {
   });
 
   test("surfaces sync errors as AsyncError", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
         ignoreBugfix: any(named: "ignoreBugfix"),
       ),
-    ).thenAnswer((_) async => Left(ReleaseSyncNetworkError(message: "network down")));
+    ).thenAnswer((_) async => Left(Errors.networkUnavailable()));
 
     final errorObserved = Completer<void>();
     final sub = container.listen(appReleaseCheckStatusProvider, (previous, next) {
-      if (next.hasError && next.error is ReleaseSyncNetworkError && !errorObserved.isCompleted) {
+      if (next.error case ErrorInfo(
+        id: ErrorIds.networkUnavailable,
+      ) when !errorObserved.isCompleted) {
         errorObserved.complete();
       }
     });
@@ -386,11 +415,13 @@ void main() {
   });
 
   test("forwards the ignoreBugfixUpdates setting to the sync service", () async {
-    final container = _container(remoteEnabled: true, ignoreBugfixUpdates: true);
+    final container = createContainer(remoteEnabled: true, ignoreBugfixUpdates: true);
     addTearDown(container.dispose);
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -410,32 +441,30 @@ void main() {
   });
 
   test("defaults to forwarding ignoreBugfix as false", () async {
-    final container = _container(remoteEnabled: true);
+    final container = createContainer(remoteEnabled: true);
     addTearDown(container.dispose);
 
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
     when(
-      () => mockReleaseSyncService.checkStatusFromSnapshotHash(
-        snapshotHash: "release_snapshot",
-        ignoreBugfix: false,
-      ),
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockReleaseSyncService.checkStatusFromSnapshotHash(snapshotHash: "release_snapshot"),
     ).thenAnswer((_) async => const Right(ReleaseCheckUpToDate()));
 
     final status = await container.read(appReleaseCheckStatusProvider.future);
 
     expect(status, isA<ReleaseCheckUpToDate>());
     verify(
-      () => mockReleaseSyncService.checkStatusFromSnapshotHash(
-        snapshotHash: "release_snapshot",
-        ignoreBugfix: false,
-      ),
+      () => mockReleaseSyncService.checkStatusFromSnapshotHash(snapshotHash: "release_snapshot"),
     ).called(1);
   });
 
   void stubUpdateAvailable(RemoteAppRelease release) {
     final pointer = GenerationPointer(schemaVersion: 1, snapshotHash: "release_snapshot");
-    when(() => mockChannelService.readReleasePointer("testing")).thenAnswer((_) async => Some(pointer));
+    when(
+      () => mockChannelService.readReleasePointer("testing"),
+    ).thenAnswer((_) async => Some(pointer));
     when(
       () => mockReleaseSyncService.checkStatusFromSnapshotHash(
         snapshotHash: "release_snapshot",
@@ -445,7 +474,7 @@ void main() {
   }
 
   test("filters out a release without artifacts for the current platform", () async {
-    final container = _container(
+    final container = createContainer(
       remoteEnabled: true,
       platformAdapter: const LinuxAppUpdateAdapter(),
     );
@@ -461,7 +490,7 @@ void main() {
   });
 
   test("surfaces a release with artifacts for the current platform", () async {
-    final container = _container(
+    final container = createContainer(
       remoteEnabled: true,
       platformAdapter: const LinuxAppUpdateAdapter(),
     );
@@ -477,7 +506,7 @@ void main() {
   });
 
   test("filters out every release on an unsupported platform", () async {
-    final container = _container(
+    final container = createContainer(
       remoteEnabled: true,
       platformAdapter: const UnsupportedAppUpdateAdapter(),
     );

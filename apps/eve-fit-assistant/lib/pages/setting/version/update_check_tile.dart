@@ -1,6 +1,9 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_gate.dart";
+import "package:eve_fit_assistant/features/app_update/errors.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart"
     show appReleaseCheckStatusProvider, repoServiceProvider;
 import "package:eve_fit_assistant/storage/repo/release_sync.dart";
@@ -27,13 +30,13 @@ class AppUpdateCheckTile extends ConsumerStatefulWidget {
 
 class _AppUpdateCheckTileState extends ConsumerState<AppUpdateCheckTile> {
   bool _checking = false;
-  bool _syncFailed = false;
+  ErrorInfo? _checkError;
 
   Future<void> _check() async {
     if (_checking) return;
     setState(() {
       _checking = true;
-      _syncFailed = false;
+      _checkError = null;
     });
     try {
       final settings = ref.read(appSettingServiceProvider);
@@ -45,7 +48,10 @@ class _AppUpdateCheckTileState extends ConsumerState<AppUpdateCheckTile> {
         // reporting a status derived from outdated data.
         final syncResult = await ref.read(repoServiceProvider).syncChannelGeneration(channel);
         if (syncResult.isLeft()) {
-          if (mounted) setState(() => _syncFailed = true);
+          final failure = syncResult.getLeft().toNullable()!;
+          if (failure.cancelled) return;
+          error("App update generation refresh failed: $failure");
+          if (mounted) setState(() => _checkError = appUpdateCheckError(failure));
           return;
         }
       }
@@ -56,8 +62,10 @@ class _AppUpdateCheckTileState extends ConsumerState<AppUpdateCheckTile> {
       await ref
           .read(appReleaseCheckStatusProvider.future)
           .then((_) => null)
-          .catchError((Object _) => null)
-          .timeout(const Duration(seconds: 20), onTimeout: () => null);
+          .timeout(const Duration(seconds: 20));
+    } on Object catch (e, stackTrace) {
+      error("App update check failed: $e", stackTrace: stackTrace);
+      if (mounted) setState(() => _checkError = appUpdateCheckError(e));
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -68,9 +76,11 @@ class _AppUpdateCheckTileState extends ConsumerState<AppUpdateCheckTile> {
     final statusAsync = ref.watch(appReleaseCheckStatusProvider);
     final status = statusAsync.value;
     final busy = _checking || statusAsync.isLoading;
-    final hasError = statusAsync.hasError || _syncFailed;
+    final failure =
+        _checkError ?? (statusAsync.hasError ? appUpdateCheckError(statusAsync.error!) : null);
+    final hasError = failure != null;
 
-    if (status is ReleaseCheckUpdateAvailable) {
+    if (!hasError && status is ReleaseCheckUpdateAvailable) {
       return _UpdateAvailableCard(
         status: status,
         onTap: () async {
@@ -88,7 +98,7 @@ class _AppUpdateCheckTileState extends ConsumerState<AppUpdateCheckTile> {
 
     final subtitle = switch (status) {
       _ when busy => l10n.versionPageCheckUpdateChecking,
-      _ when hasError => l10n.versionPageCheckUpdateFailed,
+      _ when failure != null => formatInlineError(failure, locale: context.locale.languageCode),
       ReleaseCheckUpToDate() => l10n.versionPageCheckUpdateUpToDate,
       ReleaseCheckAheadOfRemote(:final remoteVersion) => l10n.versionPageCheckUpdateAhead(
         version: remoteVersion,

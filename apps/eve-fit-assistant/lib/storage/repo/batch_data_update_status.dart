@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/storage/repo/data_update_service.dart";
 import "package:freezed_annotation/freezed_annotation.dart";
 
@@ -20,6 +21,9 @@ sealed class BatchDataUpdateStatus with _$BatchDataUpdateStatus {
   const factory BatchDataUpdateStatus.applied(BatchUpdateResult result) =
       BatchDataUpdateStatusApplied;
 
-  const factory BatchDataUpdateStatus.failed({required String message, required bool canRetry}) =
-      BatchDataUpdateStatusFailed;
+  const factory BatchDataUpdateStatus.failed({
+    required ErrorInfo error,
+    required bool canRetry,
+    @Default(false) bool requiresAppUpdate,
+  }) = BatchDataUpdateStatusFailed;
 }

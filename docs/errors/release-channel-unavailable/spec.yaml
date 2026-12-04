@@ -1,0 +1,10 @@
+id: 35003
+tag: release.channel.unavailable
+severity: error
+content:
+  en:
+    title: Release channel unavailable
+    short: One release channel could not be loaded. Other channels may still be available; try again later.
+  zh:
+    title: 发布频道不可用
+    short: 某个发布频道暂时无法加载。其他频道可能仍然可用，请稍后重试。

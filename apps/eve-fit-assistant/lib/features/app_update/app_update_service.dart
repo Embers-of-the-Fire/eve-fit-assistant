@@ -4,6 +4,7 @@ import "package:convert/convert.dart";
 import "package:crypto/crypto.dart";
 import "package:dio/dio.dart";
 import "package:efa_compat/io.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
@@ -14,60 +15,29 @@ import "package:flutter/services.dart";
 import "package:fpdart/fpdart.dart";
 import "package:path/path.dart" as p;
 
+/// Failure of an app-update operation.
+///
+/// Expected failures carry a registered [ErrorInfo] for presentation; raw
+/// exceptions stay in the logs. Cancellation is control flow, not an error
+/// surface, and never reaches user-facing presentation.
 sealed class AppUpdateError implements Exception {
   const AppUpdateError();
 }
 
-class AppUpdateNoArtifactError extends AppUpdateError {
-  const AppUpdateNoArtifactError({required this.message});
+/// A registered, user-presentable update failure.
+final class AppUpdateFailure extends AppUpdateError {
+  const AppUpdateFailure(this.info);
 
-  final String message;
+  final ErrorInfo info;
 
   @override
-  String toString() => message;
+  String toString() => "AppUpdateFailure(${info.id} ${info.tag})";
 }
 
-class AppUpdateDownloadError extends AppUpdateError {
-  const AppUpdateDownloadError({required this.message});
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-class AppUpdateCancelledError extends AppUpdateError {
-  const AppUpdateCancelledError();
-
-  @override
-  String toString() => "Download cancelled";
-}
-
-class AppUpdateVerifyError extends AppUpdateError {
-  const AppUpdateVerifyError({required this.message});
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-class AppUpdateInstallError extends AppUpdateError {
-  const AppUpdateInstallError({required this.message});
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-class AppUpdatePermissionError extends AppUpdateError {
-  const AppUpdatePermissionError({required this.message});
-
-  final String message;
-
-  @override
-  String toString() => message;
+/// Control-flow signal for a user-cancelled download. The partial file is
+/// kept for later resume; nothing is presented to the user.
+final class AppUpdateCancelled extends AppUpdateError {
+  const AppUpdateCancelled();
 }
 
 final RegExp _contentRangePattern = RegExp(r"^bytes\s+(\d+)-\d+/(\d+|\*)$");
@@ -78,6 +48,18 @@ int? _contentRangeStart(String? header) {
   if (match == null) return null;
   return int.tryParse(match.group(1)!);
 }
+
+/// Whether [error] is an actual network-unavailable transport failure
+/// (`common.network.unavailable`, 1001): the service could not be reached or
+/// the connection dropped before the response completed. HTTP error statuses
+/// and other download failures are app-originated and use 23003 instead.
+bool _isNetworkUnavailable(DioException error) => switch (error.type) {
+  DioExceptionType.connectionError ||
+  DioExceptionType.connectionTimeout ||
+  DioExceptionType.sendTimeout ||
+  DioExceptionType.receiveTimeout => true,
+  _ => false,
+};
 
 /// Platform API for Android install-related operations.
 abstract class AppUpdatePlatform {
@@ -121,13 +103,19 @@ class AppUpdateService {
 
   /// Picks the best Android artifact variant for this device.
   ///
-  /// Returns an [AppUpdateNoArtifactError] when no suitable artifact exists.
-  Future<Either<AppUpdateError, AppUpdateArtifact>> resolveArtifact(
-    AndroidArtifacts artifacts,
-  ) async {
-    final supported = await platform.getSupportedAbis();
+  /// Returns [ErrorIds.appUpdateNoArtifact] when no suitable artifact exists.
+  Future<Either<ErrorInfo, AppUpdateArtifact>> resolveArtifact(AndroidArtifacts artifacts) async {
+    final List<String> supported;
+    try {
+      supported = await platform.getSupportedAbis();
+    } on ErrorInfo catch (e) {
+      return Left(e);
+    } on Object catch (e, stackTrace) {
+      error("App update ABI detection failed: $e", stackTrace: stackTrace);
+      return Left(Errors.unexpected());
+    }
     if (supported.isEmpty) {
-      return const Left(AppUpdateNoArtifactError(message: "No supported ABIs reported by device"));
+      return Left(Errors.appUpdateNoArtifact());
     }
 
     final candidates = <_AbiCandidate>[];
@@ -144,9 +132,7 @@ class AppUpdateService {
 
     if (candidates.isEmpty) {
       if (!artifacts.hasGeneral()) {
-        return const Left(
-          AppUpdateNoArtifactError(message: "Release has no general APK artifact to fall back to"),
-        );
+        return Left(Errors.appUpdateNoArtifact());
       }
       final general = artifacts.general;
       return Right(
@@ -174,18 +160,16 @@ class AppUpdateService {
   /// Android artifact variant of [artifacts].
   ///
   /// Intended for manual-download fallbacks: the returned URI can be opened in
-  /// a browser on any platform. Returns `null` when no suitable artifact
-  /// exists.
-  Future<Uri?> resolveDownloadUri(AndroidArtifacts artifacts) async {
+  /// a browser on any platform. Returns [ErrorIds.appUpdateNoArtifact] when no
+  /// suitable artifact exists.
+  Future<Either<ErrorInfo, Uri>> resolveDownloadUri(AndroidArtifacts artifacts) async {
     final result = await resolveArtifact(artifacts);
-    return result
-        .map(
-          (artifact) => remoteCatalogService.blobUri(
-            RepoHash.hashIdent(artifact.identifier),
-            artifact.contentHash,
-          ),
-        )
-        .toNullable();
+    return result.map(
+      (artifact) => remoteCatalogService.blobUri(
+        RepoHash.hashIdent(artifact.identifier),
+        artifact.contentHash,
+      ),
+    );
   }
 
   /// Downloads and verifies the APK for [artifact] into the app cache.
@@ -196,7 +180,7 @@ class AppUpdateService {
   /// transfer from scratch. [onProgress] receives cumulative bytes received
   /// and the total artifact size in bytes. Cancelling [cancelToken] aborts the
   /// transfer, keeps the `.part` file for later resume, and returns
-  /// [AppUpdateCancelledError].
+  /// [AppUpdateCancelled].
   Future<Either<AppUpdateError, String>> downloadArtifact(
     AppUpdateArtifact artifact, {
     void Function(int received, int total)? onProgress,
@@ -212,7 +196,7 @@ class AppUpdateService {
       if (apkFile.existsSync()) {
         final existingLength = apkFile.lengthSync();
         if (existingLength == artifact.size) {
-          final verifyResult = await _verifyApk(apkFile.path, artifact.contentHash);
+          final verifyResult = await verifyArtifact(apkFile.path, artifact.contentHash);
           if (verifyResult.isRight()) {
             onProgress?.call(artifact.size, artifact.size);
             return Right(apkFile.path);
@@ -233,7 +217,7 @@ class AppUpdateService {
         } else if (partialLength == artifact.size) {
           // Transfer completed but the rename was interrupted.
           tempFile.renameSync(apkFile.path);
-          final verifyResult = await _verifyApk(apkFile.path, artifact.contentHash);
+          final verifyResult = await verifyArtifact(apkFile.path, artifact.contentHash);
           if (verifyResult.isRight()) {
             onProgress?.call(artifact.size, artifact.size);
             return Right(apkFile.path);
@@ -276,7 +260,10 @@ class AppUpdateService {
 
         final body = response.data;
         if (body == null) {
-          return const Left(AppUpdateDownloadError(message: "Download returned no data"));
+          warning("App update download returned no data for ${artifact.contentHash}");
+          return Left(
+            AppUpdateFailure(Errors.appUpdateDownloadFailed(statusCode: response.statusCode)),
+          );
         }
         var received = appending ? resumedBytes : 0;
         sink = tempFile.openWrite(mode: appending ? FileMode.append : FileMode.write);
@@ -295,43 +282,67 @@ class AppUpdateService {
         }
 
         if (received != artifact.size) {
+          warning("App update download incomplete: expected ${artifact.size} bytes, got $received");
           return Left(
-            AppUpdateDownloadError(
-              message: "Incomplete download: expected ${artifact.size} bytes, got $received",
+            AppUpdateFailure(
+              Errors.appUpdateDownloadIncomplete(
+                expectedBytes: artifact.size,
+                receivedBytes: received,
+              ),
             ),
           );
         }
 
         tempFile.renameSync(apkFile.path);
 
-        final verifyResult = await _verifyApk(apkFile.path, artifact.contentHash);
+        final verifyResult = await verifyArtifact(apkFile.path, artifact.contentHash);
         if (verifyResult.isLeft()) apkFile.deleteSync();
-        return verifyResult.map((_) => apkFile.path);
+        return verifyResult.mapLeft(AppUpdateFailure.new).map((_) => apkFile.path);
       } finally {
         if (sink != null) await sink.close();
         dio.close();
       }
     } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel) return const Left(AppUpdateCancelledError());
-      return Left(AppUpdateDownloadError(message: "Download failed: ${e.message ?? e.toString()}"));
+      if (e.type == DioExceptionType.cancel) return const Left(AppUpdateCancelled());
+      if (_isNetworkUnavailable(e)) {
+        warning("App update download failed (network unavailable): $e");
+        return Left(AppUpdateFailure(Errors.networkUnavailable()));
+      }
+      warning("App update download failed: $e");
+      final serverError = ErrorInfo.tryParse(e.response?.data);
+      return Left(
+        AppUpdateFailure(
+          serverError ??
+              (e.type == DioExceptionType.unknown
+                  ? Errors.unexpected()
+                  : Errors.appUpdateDownloadFailed(statusCode: e.response?.statusCode)),
+        ),
+      );
     } on FileSystemException catch (e) {
-      return Left(AppUpdateDownloadError(message: "File system error: ${e.message}"));
+      warning("App update download storage failure: $e");
+      return Left(AppUpdateFailure(Errors.appUpdateDownloadStorage()));
+    } on ErrorInfo catch (e) {
+      return Left(AppUpdateFailure(e));
     } on AppUpdateError catch (e) {
       return Left(e);
-    } on Exception catch (e) {
-      return Left(AppUpdateDownloadError(message: "Unexpected error: $e"));
+    } on Object catch (e, stackTrace) {
+      error("App update download unexpected failure: $e", stackTrace: stackTrace);
+      return Left(AppUpdateFailure(Errors.unexpected()));
     }
   }
 
   /// Verifies that the file at [apkPath] matches [expectedContentHash].
-  Future<Either<AppUpdateError, Unit>> verifyArtifact(
-    String apkPath,
-    String expectedContentHash,
-  ) async {
+  Future<Either<ErrorInfo, Unit>> verifyArtifact(String apkPath, String expectedContentHash) async {
     try {
       return await _verifyApk(apkPath, expectedContentHash);
-    } on Exception catch (e) {
-      return Left(AppUpdateVerifyError(message: "Verification failed: $e"));
+    } on ErrorInfo catch (e) {
+      return Left(e);
+    } on FileSystemException catch (e) {
+      warning("App update verification read failed: $e");
+      return Left(Errors.appUpdateVerificationReadFailed());
+    } on Object catch (e, stackTrace) {
+      error("App update verification unexpected failure: $e", stackTrace: stackTrace);
+      return Left(Errors.unexpected());
     }
   }
 
@@ -339,28 +350,38 @@ class AppUpdateService {
   Future<bool> canInstall() => platform.canRequestPackageInstalls();
 
   /// Opens Android settings so the user can grant install permission.
-  Future<Either<AppUpdateError, Unit>> openInstallPermissionSettings() async {
+  Future<Either<ErrorInfo, Unit>> openInstallPermissionSettings() async {
     try {
       await platform.openInstallPermissionSettings();
       return const Right(unit);
-    } on Exception catch (e) {
-      return Left(AppUpdatePermissionError(message: "Could not open settings: $e"));
+    } on ErrorInfo catch (e) {
+      return Left(e);
+    } on PlatformException catch (e) {
+      warning("App update could not open install permission settings: $e");
+      return Left(Errors.appUpdateOpenSettingsFailed());
+    } on Object catch (e, stackTrace) {
+      error("App update settings unexpected failure: $e", stackTrace: stackTrace);
+      return Left(Errors.unexpected());
     }
   }
 
   /// Launches the Android package installer for [apkPath].
-  Future<Either<AppUpdateError, Unit>> install(String apkPath) async {
+  Future<Either<ErrorInfo, Unit>> install(String apkPath) async {
     try {
       final allowed = await platform.canRequestPackageInstalls();
       if (!allowed) {
-        return const Left(AppUpdatePermissionError(message: "Install permission not granted"));
+        return Left(Errors.appUpdateInstallPermission());
       }
       await platform.installApk(apkPath);
       return const Right(unit);
+    } on ErrorInfo catch (e) {
+      return Left(e);
     } on PlatformException catch (e) {
-      return Left(AppUpdateInstallError(message: "Install failed: ${e.message ?? e.code}"));
-    } on Exception catch (e) {
-      return Left(AppUpdateInstallError(message: "Install failed: $e"));
+      warning("App update install failed (${e.code}): ${e.message}");
+      return Left(Errors.appUpdateInstallFailed(code: e.code));
+    } on Object catch (e, stackTrace) {
+      error("App update install unexpected failure: $e", stackTrace: stackTrace);
+      return Left(Errors.unexpected());
     }
   }
 
@@ -377,10 +398,11 @@ class AppUpdateService {
     }
   }
 
-  Future<Either<AppUpdateError, Unit>> _verifyApk(String apkPath, String expectedHash) async {
+  Future<Either<ErrorInfo, Unit>> _verifyApk(String apkPath, String expectedHash) async {
     final file = File(apkPath);
     if (!file.existsSync()) {
-      return Left(AppUpdateVerifyError(message: "APK file not found at $apkPath"));
+      warning("App update artifact missing at $apkPath");
+      return Left(Errors.appUpdateArtifactMissing());
     }
 
     final output = AccumulatorSink<Digest>();
@@ -391,8 +413,9 @@ class AppUpdateService {
     input.close();
     final actual = output.events.single.toString();
     if (actual != expectedHash) {
+      warning("App update hash mismatch: expected $expectedHash, got $actual");
       return Left(
-        AppUpdateVerifyError(message: "APK hash mismatch: expected $expectedHash, got $actual"),
+        Errors.appUpdateVerificationFailed(expectedHash: expectedHash, actualHash: actual),
       );
     }
     return const Right(unit);

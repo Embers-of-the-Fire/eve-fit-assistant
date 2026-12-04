@@ -2108,10 +2108,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "efa-error"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "efa-platform-fit-storage"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "efa-error",
  "eve-fit-os",
  "futures",
  "prost",
@@ -5336,6 +5345,7 @@ name = "release"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "efa-error",
  "prost",
  "prost-build",
  "serde",
@@ -5659,6 +5669,7 @@ version = "1.0.0"
 dependencies = [
  "anyhow",
  "efa-chat",
+ "efa-error",
  "eve-fit-os",
  "flutter_rust_bridge",
  "futures",
@@ -5666,6 +5677,7 @@ dependencies = [
  "log",
  "ndk-context",
  "rustls-platform-verifier",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,6 +1,8 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/resource_index.pb.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/components/wizard/wizard_tokens.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
@@ -18,6 +20,7 @@ import "package:eve_fit_assistant/utils/context.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:protobuf/protobuf.dart" show InvalidProtocolBufferException;
 
 class ProvisioningStepPage extends ConsumerStatefulWidget {
   const ProvisioningStepPage({
@@ -60,6 +63,8 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
   bool _cancelled = false;
   bool _started = false;
   Timer? _progressTimer;
+  // Keep successful targets across retries after a later target fails.
+  final _createdCheckouts = <String, String>{};
   late final AnimationController _enterAnimCtrl;
   late final AnimationController _titleAnimCtrl;
 
@@ -107,7 +112,18 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
   }
 
   Future<void> _provision() async {
-    final l10n = context.l10n;
+    try {
+      await _runProvisioning();
+    } catch (e, stackTrace) {
+      warning("Welcome provisioning failed: $e", stackTrace: stackTrace);
+      _emit(MultiProvisionerFatal(error: Errors.unexpected(), retryable: true));
+    } finally {
+      _progressTimer?.cancel();
+      _progressTimer = null;
+    }
+  }
+
+  Future<void> _runProvisioning() async {
     final remoteCatalog = ref.read(remoteCatalogServiceProvider);
     final assetStore = ref.read(assetStoreProvider);
     final checkoutService = ref.read(checkoutServiceProvider);
@@ -131,16 +147,31 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
       if (_cancelled) return;
       result.match(
         (err) {
-          final msg = err is CatalogNetworkError
-              ? err.message
-              : l10n.checkoutCreateProgressIndexFailed;
-          _emit(MultiProvisionerFatal(message: msg, retryable: err is CatalogNetworkError));
+          if (!err.cancelled) {
+            _emit(MultiProvisionerFatal(error: err.error, retryable: err.retryable));
+          } else {
+            _cancelled = true;
+          }
         },
         (bytes) {
           try {
             targetToIndex[target] = decodeResourceIndex(bytes);
           } on UnsupportedResourceIndexError catch (e) {
-            _emit(MultiProvisionerFatal(message: e.toString(), retryable: false));
+            _emit(
+              MultiProvisionerFatal(
+                error: e.error,
+                retryable: e.retryable,
+                requiresAppUpdate: e.requiresAppUpdate,
+              ),
+            );
+          } on InvalidProtocolBufferException catch (e, stackTrace) {
+            warning("Invalid welcome resource index: $e", stackTrace: stackTrace);
+            _emit(
+              MultiProvisionerFatal(
+                error: Errors.welcomeProvisioningIndexInvalid(),
+                retryable: false,
+              ),
+            );
           }
         },
       );
@@ -233,7 +264,7 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
               downloaded++;
               tracker.blobComplete(idx, blobSize);
             } catch (e, stackTrace) {
-              warning("Failed to write blob: ${entry.resourceId}", stackTrace: stackTrace);
+              warning("Failed to write blob: ${entry.resourceId}: $e", stackTrace: stackTrace);
               tracker.blobAborted(idx);
               failedBlobs.add(entry.resourceId);
             }
@@ -284,8 +315,15 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
     _emit(MultiProvisionerCreating(total: targets.length));
 
     final checkoutIds = <String>[];
+    final failedServers = <String>[];
     for (final target in targets) {
       if (_cancelled) return;
+
+      final existing = _createdCheckouts[target.serverId];
+      if (existing != null) {
+        checkoutIds.add(existing);
+        continue;
+      }
 
       final resourceIndex = targetToIndex[target];
       if (resourceIndex == null) continue;
@@ -320,7 +358,11 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
       );
 
       if (result.isSome()) {
-        checkoutIds.add(result.toNullable()!);
+        final checkoutId = result.toNullable()!;
+        _createdCheckouts[target.serverId] = checkoutId;
+        checkoutIds.add(checkoutId);
+      } else {
+        failedServers.add(target.serverId);
       }
 
       _emit(MultiProvisionerCreating(done: checkoutIds.length, total: targets.length));
@@ -330,7 +372,7 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
 
     if (checkoutIds.isEmpty) {
       _emit(
-        MultiProvisionerFatal(message: l10n.checkoutCreateProgressCheckoutFailed, retryable: false),
+        MultiProvisionerFatal(error: Errors.welcomeProvisioningCheckoutFailed(), retryable: false),
       );
       return;
     }
@@ -338,7 +380,13 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
     // Re-initialize repo state so the active checkout is picked up
     await ref.read(repoStateProvider.notifier).initialize();
 
-    _emit(MultiProvisionerComplete(checkoutIds: checkoutIds.toIList()));
+    _emit(
+      MultiProvisionerComplete(
+        checkoutIds: checkoutIds.toIList(),
+        failedBlobs: failedBlobs.toIList(),
+        failedServers: failedServers.toIList(),
+      ),
+    );
   }
 
   Future<void> _persistServerIndex(RemoteCatalogService remoteCatalog) async {
@@ -363,13 +411,37 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
     final state = _currentState;
     final theme = Theme.of(context);
 
+    if (state is MultiProvisionerFatal) {
+      return Scaffold(
+        body: SafeArea(
+          child: AppErrorView(
+            error: state.error,
+            actions: [
+              TextButton(onPressed: widget.onBack, child: Text(l10n.welcomeBackButton)),
+              if (state.retryable)
+                FilledButton(
+                  onPressed: () {
+                    _currentState = const MultiProvisionerFetching();
+                    unawaited(_provision());
+                  },
+                  child: Text(l10n.fitPageRetryAction),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final statusText = switch (state) {
       MultiProvisionerFetching() => l10n.checkoutCreateProgressFetchingIndex,
       MultiProvisionerDownloading(:final downloaded, :final total) =>
         l10n.checkoutCreateProgressDownloading2(current: downloaded, total: total),
       MultiProvisionerCreating() => l10n.checkoutCreateProgressCreatingCheckout,
       MultiProvisionerComplete() => l10n.checkoutCreateProgressComplete,
-      MultiProvisionerFatal(:final message) => message,
+      MultiProvisionerFatal(:final error) => formatInlineError(
+        error,
+        locale: context.locale.languageCode,
+      ),
     };
 
     final speedText = switch (state) {
@@ -381,8 +453,6 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
       _ => "",
     };
 
-    final showError = state is MultiProvisionerFatal;
-    final canRetry = showError && state.retryable;
     final showComplete = state is MultiProvisionerComplete;
 
     final t = _enterAnimCtrl.value;
@@ -455,14 +525,15 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
                     ],
                   ),
                 ),
-                // Error state
-                if (showError) ...[
-                  SizedBox(height: tokens.spacingMd),
-                  const Icon(Icons.error_outline, color: Colors.red, size: 48),
-                ],
                 // Complete state — fades in, user taps anywhere to enter
                 if (showComplete) ...[
                   SizedBox(height: tokens.spacingMd),
+                  if (state case MultiProvisionerComplete(warning: final warning?))
+                    Text(
+                      formatInlineError(warning, locale: context.locale.languageCode),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
                   Opacity(
                     opacity: fadeInEnter,
                     child: Text(
@@ -476,28 +547,7 @@ class _ProvisioningStepPageState extends ConsumerState<ProvisioningStepPage>
                     ),
                   ),
                 ],
-                // Action buttons
-                if (showError || showComplete) ...[
-                  SizedBox(height: tokens.spacingXl),
-                  if (showError)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        TextButton(onPressed: widget.onBack, child: Text(l10n.welcomeBackButton)),
-                        if (canRetry) ...[
-                          SizedBox(width: tokens.spacingLg),
-                          FilledButton(
-                            onPressed: () {
-                              _cancelled = false;
-                              _currentState = const MultiProvisionerFetching();
-                              unawaited(_provision());
-                            },
-                            child: Text(l10n.fitPageRetryAction),
-                          ),
-                        ],
-                      ],
-                    ),
-                ],
+                if (showComplete) SizedBox(height: tokens.spacingXl),
                 const Spacer(),
               ],
             ),

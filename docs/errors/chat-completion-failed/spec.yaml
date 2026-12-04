@@ -1,0 +1,16 @@
+id: 20005
+tag: chat.completion.failed
+severity: error
+attributes:
+  provider:
+    type: string
+    description:
+      en: "The chat provider kind: openai, anthropic, or deepseek."
+      zh: "聊天提供商类型：openai、anthropic 或 deepseek。"
+content:
+  en:
+    title: Chat request failed
+    short: The chat request failed. Check the API key, model, base URL, and network connection, then try again.
+  zh:
+    title: 聊天请求失败
+    short: 聊天请求失败。请检查 API 密钥、模型、Base URL 和网络连接后重试。

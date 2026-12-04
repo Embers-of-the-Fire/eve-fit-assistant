@@ -4,6 +4,9 @@ library;
 import "dart:convert";
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/features/schema_guard/schema_guard.dart";
@@ -56,15 +59,15 @@ void main() {
   });
 
   testWidgets("error state renders a retry screen without Directionality errors", (tester) async {
-    await tester.pumpWidget(
-      _buildHarness(const RepoState.error(error: RepoError.storage(message: "boom"))),
-    );
+    final error = RepoError(error: Errors.repositoryInitializationFailed(), canRetry: true);
+    await tester.pumpWidget(_buildHarness(RepoState.error(error: error)));
 
     await tester.pump();
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(find.text("boom"), findsOneWidget);
+    expect(find.byType(AppErrorView), findsOneWidget);
+    expect(find.text("boom"), findsNothing);
     expect(find.byType(FilledButton), findsOneWidget);
   });
 }

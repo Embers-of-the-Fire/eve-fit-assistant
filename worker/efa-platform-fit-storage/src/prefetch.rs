@@ -1073,6 +1073,8 @@ mod tests {
         let err = run(prefetch(&mut data, &simple_state(), fixture.fetcher())).unwrap_err();
         assert_eq!(err.status, 422);
         assert_eq!(err.code, "unknown_type");
+        assert_eq!(err.info.id, 32005);
+        assert_eq!(err.info.attributes["type_id"], 100);
     }
 
     #[test]

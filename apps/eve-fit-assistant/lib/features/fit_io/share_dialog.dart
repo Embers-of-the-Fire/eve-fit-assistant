@@ -1,7 +1,9 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
+import "package:eve_fit_assistant/components/error/error_details.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/fit_io/share_operation.dart";
 import "package:eve_fit_assistant/features/fit_io/snapshot_upload_api.dart";
@@ -13,6 +15,8 @@ import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+/// Registry ID of the share dialog's fit-load failure
+/// (docs/errors/fit-share-load-failed).
 Future<void> showFitShareDialog(
   BuildContext context, {
   required String fitId,
@@ -40,7 +44,7 @@ class FitShareDialog extends ConsumerStatefulWidget {
 
 class _FitShareDialogState extends ConsumerState<FitShareDialog> {
   FitStorage? _fit;
-  Object? _loadingError;
+  ErrorInfo? _loadError;
   String? _actionError;
   bool _isSharing = false;
   FitPostSubmitResult? _shareResult;
@@ -68,8 +72,8 @@ class _FitShareDialogState extends ConsumerState<FitShareDialog> {
       title: context.l10n.fitShareDialogTitle,
       content: SizedBox(
         width: 420,
-        child: _loadingError != null
-            ? Text(context.l10n.fitExportLoadError)
+        child: _loadError != null
+            ? _buildLoadError(context, _loadError!)
             : fit == null
             ? const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
@@ -135,6 +139,23 @@ class _FitShareDialogState extends ConsumerState<FitShareDialog> {
     );
   }
 
+  /// The fit could not be loaded: a blocking in-dialog state, so it presents
+  /// the resolved registry content with the identity in technical details
+  /// rather than an inline errno prefix.
+  Widget _buildLoadError(BuildContext context, ErrorInfo error) {
+    final content = resolveErrorContent(error, locale: context.locale.languageCode);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(content.title, style: context.theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Text(content.short, style: context.theme.textTheme.bodyMedium),
+        AppErrorDetails(error: error),
+      ],
+    );
+  }
+
   Widget _buildShareResult(BuildContext context, FitPostSubmitResult result) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,9 +199,10 @@ class _FitShareDialogState extends ConsumerState<FitShareDialog> {
       final fit = decodeFitStorage(jsonDecode(text) as Map<String, dynamic>).fit;
       if (!mounted) return;
       setState(() => _fit = fit);
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      warning("Fit share: unable to load fit ${widget.fitId}: $error", stackTrace: stackTrace);
       if (!mounted) return;
-      setState(() => _loadingError = error);
+      setState(() => _loadError = Errors.fitShareLoadFailed());
     }
   }
 
@@ -204,17 +226,24 @@ class _FitShareDialogState extends ConsumerState<FitShareDialog> {
     } on Object catch (error, stackTrace) {
       logFitShareFailure(error, stackTrace);
       if (!mounted) return;
-      // The platform offers its latest snapshot as a fallback candidate:
-      // turn the hard failure into a consent prompt instead of an error.
-      // Once offered, a repeated snapshot_incomplete (a race against data
-      // ingestion, or no completed snapshot at all) stays an error.
+      // The platform offers its latest snapshot as a fallback candidate
+      // (dedicated snapshot-incomplete ErrorID): turn the hard failure into a
+      // consent prompt instead of an error. Once offered, a repeated
+      // snapshot-incomplete (a race against data ingestion, or no completed
+      // snapshot at all) stays an error.
       if (!_fallbackOffered &&
           error is FitUploadException &&
-          error.code == FitUploadErrorCode.snapshotIncomplete &&
+          error.errorInfo.id == ErrorIds.platformFitStorageSnapshotIncomplete &&
           error.latestSnapshotHash != null) {
         setState(() => _fallbackOffered = true);
       } else {
-        setState(() => _actionError = describeFitShareError(context.l10n, error));
+        setState(
+          () => _actionError = describeFitShareError(
+            context.l10n,
+            error,
+            locale: context.locale.languageCode,
+          ),
+        );
       }
     } finally {
       if (mounted) {
@@ -223,18 +252,11 @@ class _FitShareDialogState extends ConsumerState<FitShareDialog> {
     }
   }
 
-  Future<void> _handleOpenPost(FitPostSubmitResult result) async {
-    try {
-      await const FitShareOperation().openPost(ref, result.postUrl);
-    } on Object catch (error, stackTrace) {
-      warning(
-        "Fit share: failed to open the post page ${result.postUrl}: $error",
-        stackTrace: stackTrace,
-      );
-      if (!mounted) return;
-      setState(() => _actionError = context.l10n.fitShareOpenPostError);
-    }
-  }
+  /// Opening the post page is best-effort: [FitShareOperation.openPost] logs
+  /// launcher failures itself, and the copy-link action stays as the
+  /// fallback.
+  Future<void> _handleOpenPost(FitPostSubmitResult result) =>
+      const FitShareOperation().openPost(ref, result.postUrl);
 
   Future<void> _handleCopyShareLink(FitPostSubmitResult result) async {
     try {

@@ -54,7 +54,7 @@ class _SlowFakeRemoteCatalogService extends RemoteCatalogService {
     ProgressCallback? onReceiveProgress,
   }) async {
     await completer.future;
-    return const Left(CatalogNetworkError(message: "test"));
+    return Left(CatalogNetworkError(message: "test"));
   }
 }
 
@@ -72,7 +72,7 @@ class _ServingFakeRemoteCatalogService extends RemoteCatalogService {
   }) async {
     final data = blobs[contentHash];
     if (data == null) {
-      return const Left(CatalogNotFoundError(message: "not found"));
+      return Left(CatalogNotFoundError(message: "not found"));
     }
     return Right(data);
   }

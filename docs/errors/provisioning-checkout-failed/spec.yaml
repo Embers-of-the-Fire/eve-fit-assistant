@@ -1,0 +1,10 @@
+id: 21006
+tag: provisioning.checkout-failed
+severity: error
+content:
+  en:
+    title: Setup could not finish
+    short: The downloaded game data could not be set up. Go back and select the game data again.
+  zh:
+    title: 无法完成安装
+    short: 下载的游戏数据无法完成安装。请返回并重新选择游戏数据。

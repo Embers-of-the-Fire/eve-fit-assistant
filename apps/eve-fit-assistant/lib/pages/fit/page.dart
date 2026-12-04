@@ -6,11 +6,13 @@ import "package:auto_route/auto_route.dart";
 import "package:efa_compat/io.dart";
 import "package:efa_component/efa_component.dart";
 import "package:efa_constant/eve.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/dynamic.pb.dart" as pb_dynamic;
 import "package:efa_proto/fit.pb.dart";
 import "package:efa_proto/types.pb.dart" as pb_types;
 import "package:efa_proto/utils.pb.dart" as pb_utils;
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/components/icon/eve_icon.dart";
 import "package:eve_fit_assistant/components/icon/fit_item_state_ext.dart";
 import "package:eve_fit_assistant/components/layout.dart";
@@ -502,6 +504,7 @@ class _FitPageErrorState extends StatelessWidget {
     required this.title,
     required this.message,
     this.details,
+    this.errorInfo,
     this.actions = const <Widget>[],
   });
 
@@ -509,10 +512,13 @@ class _FitPageErrorState extends StatelessWidget {
   final String title;
   final String message;
   final String? details;
+  final ErrorInfo? errorInfo;
   final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
+    final info = errorInfo;
+    if (info != null) return AppErrorView(error: info, actions: actions);
     final colorScheme = Theme.of(context).colorScheme;
 
     return Center(

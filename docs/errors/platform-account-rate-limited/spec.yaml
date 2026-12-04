@@ -1,0 +1,17 @@
+id: 30002
+tag: platform.account.rate-limited
+severity: warning
+http_status: 429
+attributes:
+  retry_after_seconds:
+    type: uint32
+    description:
+      en: The number of seconds the client should wait before retrying.
+      zh: 客户端在重试之前应等待的秒数。
+content:
+  en:
+    title: Too many attempts
+    short: "Too many requests were made. Try again in {retry_after_seconds} seconds."
+  zh:
+    title: 尝试次数过多
+    short: "请求次数过多。请在 {retry_after_seconds} 秒后重试。"

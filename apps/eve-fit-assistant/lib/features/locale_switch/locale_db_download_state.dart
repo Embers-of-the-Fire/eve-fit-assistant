@@ -1,10 +1,10 @@
+import "package:efa_error/efa_error.dart";
 import "package:freezed_annotation/freezed_annotation.dart";
 
 part "locale_db_download_state.freezed.dart";
 
-/// Why a per-locale localization database download failed. The dialog maps
-/// this reason to a localized message; the raw error text is only written to
-/// the logs.
+/// Download reason metadata retained alongside the registry presentation.
+/// Raw error text is only written to the logs.
 enum LocaleDbDownloadFailureReason {
   /// The fetch failed at the network layer.
   network,
@@ -30,8 +30,11 @@ sealed class LocaleDbDownloadState with _$LocaleDbDownloadState {
   }) = LocaleDbDownloading;
 
   /// The download failed and can be retried.
-  const factory LocaleDbDownloadState.failed({required LocaleDbDownloadFailureReason reason}) =
-      LocaleDbDownloadFailed;
+  const factory LocaleDbDownloadState.failed({
+    required LocaleDbDownloadFailureReason reason,
+    required ErrorInfo error,
+    @Default(true) bool canRetry,
+  }) = LocaleDbDownloadFailed;
 
   /// The database blob is downloaded and hash-verified; the localization
   /// service has been invalidated so names re-resolve.

@@ -1,7 +1,10 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/native_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/chat/api_key_store.dart";
+import "package:eve_fit_assistant/features/chat/errors.dart";
 import "package:eve_fit_assistant/features/chat/fit_context.dart";
 import "package:eve_fit_assistant/features/chat/manual_corpus.dart";
 import "package:eve_fit_assistant/features/chat/provider.dart";
@@ -26,7 +29,7 @@ abstract class ChatState with _$ChatState {
     ChatConversation? conversation,
     @Default(false) bool sending,
     List<ChatSegment>? streamingSegments,
-    String? error,
+    ErrorInfo? error,
     String? failedText,
   }) = _ChatState;
 }
@@ -85,15 +88,14 @@ class ChatController extends _$ChatController {
 
     state = state.copyWith(sending: true);
 
-    final apiKey = await ref.read(aiChatApiKeyProvider.future);
-    if (apiKey == null || apiKey.isEmpty) {
-      state = state.copyWith(sending: false, error: "missing-api-key", failedText: trimmed);
-      return;
-    }
-
-    final session = _ensureSession(apiKey);
-    if (session == null) {
-      state = state.copyWith(sending: false, error: "session-init-failed", failedText: trimmed);
+    final native_chat.ChatSession session;
+    try {
+      final apiKey = await ref.read(aiChatApiKeyProvider.future);
+      // Let the native config validator classify a missing key.
+      session = _ensureSession(apiKey ?? "");
+    } on Object catch (e, st) {
+      error("chat: failed to prepare session", error: e, stackTrace: st);
+      state = state.copyWith(sending: false, error: chatErrorInfo(e), failedText: trimmed);
       return;
     }
 
@@ -176,13 +178,17 @@ class ChatController extends _$ChatController {
             );
             state = ChatState(conversation: completed);
             await _persist(completed);
-          case native_chat.ChatStreamEvent_Error(:final message):
-            warning("chat: stream error: $message");
+          case native_chat.ChatStreamEvent_Error(:final error):
+            warning("chat: stream error: ${error.id}");
             if (isStale()) break;
             // The Rust session never commits a failed turn, so drop the
             // unsent user message too; retry() re-appends it via send().
             final reverted = _removeMessage(conversation, userMessage.id);
-            state = ChatState(conversation: reverted, error: message, failedText: trimmed);
+            state = ChatState(
+              conversation: reverted,
+              error: errorInfoFromNativeError(error),
+              failedText: trimmed,
+            );
             await _persist(reverted);
         }
       }
@@ -190,7 +196,7 @@ class ChatController extends _$ChatController {
       error("chat: stream failed", error: e, stackTrace: st);
       if (isStale()) return;
       final reverted = _removeMessage(conversation, userMessage.id);
-      state = ChatState(conversation: reverted, error: e.toString(), failedText: trimmed);
+      state = ChatState(conversation: reverted, error: chatErrorInfo(e), failedText: trimmed);
       await _persist(reverted);
     }
   }
@@ -219,7 +225,7 @@ class ChatController extends _$ChatController {
     state = state.copyWith(error: null, failedText: null);
   }
 
-  native_chat.ChatSession? _ensureSession(String apiKey) {
+  native_chat.ChatSession _ensureSession(String apiKey) {
     final settings = ref.read(appSettingServiceProvider).aiChat;
     final locale = ref.read(localeProvider).name;
     final proxy = chatProxyRoutingFor(settings.provider, settings.baseUrl);
@@ -267,7 +273,7 @@ class ChatController extends _$ChatController {
       return session;
     } on Object catch (e, st) {
       error("chat: failed to create session", error: e, stackTrace: st);
-      return null;
+      rethrow;
     }
   }
 

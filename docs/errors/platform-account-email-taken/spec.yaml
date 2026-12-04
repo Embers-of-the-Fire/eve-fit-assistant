@@ -1,0 +1,11 @@
+id: 30004
+tag: platform.account.email-taken
+severity: error
+http_status: 409
+content:
+  en:
+    title: Email already registered
+    short: An account with this email address already exists. Sign in instead, or reset the password if you lost access.
+  zh:
+    title: 邮箱已被注册
+    short: 该邮箱地址已注册账户。请直接登录；如果无法访问账户，请重置密码。

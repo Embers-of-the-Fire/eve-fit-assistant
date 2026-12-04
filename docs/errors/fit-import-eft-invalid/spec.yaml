@@ -1,0 +1,10 @@
+id: 12007
+tag: fit.import.eft-invalid
+severity: error
+content:
+  en:
+    title: Invalid EFT text
+    short: The EFT text is invalid or contains unsupported sections. Check the text and try again.
+  zh:
+    title: 无效的 EFT 文本
+    short: 该 EFT 文本无效或包含暂不支持的段落。请检查文本后重试。

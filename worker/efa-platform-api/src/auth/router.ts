@@ -4,8 +4,10 @@
 // state lives in the AUTH_OTP / AUTH_RATE_LIMIT Durable Objects; AUTH_KV
 // holds the short-lived rotation stash and the resolved-ACL cache.
 
+import { Errors } from "efa-error-ts";
 import { Hono } from "hono";
 import { z } from "zod";
+import { registeredErrorJson } from "../error-response.ts";
 import { getUserAcl } from "./acl.ts";
 import { type OtpEmailEnv, type OtpEmailInput, sendOtpEmail } from "./email.ts";
 import { getAuthClaims, requireAccessToken } from "./middleware.ts";
@@ -60,15 +62,62 @@ export interface AuthDeps {
     sendEmail?: (env: OtpEmailEnv, input: OtpEmailInput) => Promise<boolean>;
 }
 
-type ErrorStatus = 400 | 401 | 403 | 409 | 429 | 500;
+// Every expected failure on this sub-app is a registered error (see
+// docs/dev/error-registry.md); the legacy `error` code, `message`, status,
+// and Retry-After header are preserved additively by the shared helper.
+function badRequest(): Response {
+    return registeredErrorJson(Errors.platformAccountBadRequest(), {
+        status: 400,
+        code: "bad_request",
+        message: "invalid request body",
+    });
+}
 
-function errorJson(
-    status: ErrorStatus,
-    code: string,
-    message: string,
-    headers?: Record<string, string>,
-): Response {
-    return Response.json({ error: code, message }, { status, headers });
+function internalError(): Response {
+    return registeredErrorJson(Errors.unexpected(), {
+        status: 500,
+        code: "internal",
+        message: "internal server error",
+    });
+}
+
+function emailTaken(): Response {
+    return registeredErrorJson(Errors.platformAccountEmailTaken(), {
+        status: 409,
+        code: "email_taken",
+        message: "an account with this email already exists",
+    });
+}
+
+function rateLimitExceeded(retryAfterSec: number): Response {
+    return registeredErrorJson(
+        Errors.platformAccountRateLimited({ retryAfterSeconds: retryAfterSec }),
+        {
+            status: 429,
+            code: "rate_limited",
+            message: "too many requests",
+            headers: { "Retry-After": String(retryAfterSec) },
+        },
+    );
+}
+
+function invalidToken(message: string): Response {
+    return registeredErrorJson(Errors.platformAccountRefreshTokenInvalid(), {
+        status: 401,
+        code: "invalid_token",
+        message,
+    });
+}
+
+// The access token verified, but the account state it was issued against is
+// gone (deregistered) or was bumped past it (password reset, token
+// invalidation): the deregister/account re-check call graph.
+function staleAccessToken(): Response {
+    return registeredErrorJson(Errors.platformAccountAccessTokenStale(), {
+        status: 401,
+        code: "invalid_token",
+        message: "missing or invalid access token",
+    });
 }
 
 // D1 (and node:sqlite in tests) reports key violations only in the message.
@@ -190,9 +239,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         if (outcome.allowed) {
             return null;
         }
-        return errorJson(429, "rate_limited", "too many requests", {
-            "Retry-After": String(outcome.retryAfterSec),
-        });
+        return rateLimitExceeded(outcome.retryAfterSec);
     }
 
     type OtpSendOutcome = "sent" | "cooldown" | "limited" | "failed";
@@ -274,12 +321,10 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     ): Promise<Response> {
         const send = await sendOtp(c, secret, "verify", email, locale ?? "en");
         if (send.outcome === "failed") {
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
         if (send.outcome === "limited" || (cooldownAs429 && send.outcome === "cooldown")) {
-            return errorJson(429, "rate_limited", "too many requests", {
-                "Retry-After": String(send.retryAfterSec),
-            });
+            return rateLimitExceeded(send.retryAfterSec);
         }
         return Response.json({ ok: true });
     }
@@ -339,14 +384,22 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
 
     function otpFailureResponse(result: "invalid" | "expired"): Response {
         return result === "invalid"
-            ? errorJson(401, "otp_invalid", "incorrect code")
-            : errorJson(401, "otp_expired", "code expired or never issued");
+            ? registeredErrorJson(Errors.platformAccountOtpInvalid(), {
+                  status: 401,
+                  code: "otp_invalid",
+                  message: "incorrect code",
+              })
+            : registeredErrorJson(Errors.platformAccountOtpExpired(), {
+                  status: 401,
+                  code: "otp_expired",
+                  message: "code expired or never issued",
+              });
     }
 
     app.post("/signup", async (c) => {
         const parsed = SignupSchema.safeParse(await c.req.json().catch(() => null));
         if (!parsed.success) {
-            return errorJson(400, "bad_request", "invalid request body");
+            return badRequest();
         }
         const limited = await rateLimited(
             c,
@@ -360,7 +413,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         }
         const secret = requireSecret(c);
         if (!secret) {
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
         const { email, password, locale } = parsed.data;
 
@@ -369,7 +422,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         // initial signup is kept.
         const existing = await getUserByEmail(c.env.FIT_DB, email);
         if (existing?.status === "active") {
-            return errorJson(409, "email_taken", "an account with this email already exists");
+            return emailTaken();
         }
         if (existing?.status === "pending") {
             return resendSignupOtp(c, secret, email, locale);
@@ -389,7 +442,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
             }
             const raced = await getUserByEmail(c.env.FIT_DB, email);
             if (raced?.status === "active") {
-                return errorJson(409, "email_taken", "an account with this email already exists");
+                return emailTaken();
             }
             if (raced?.status === "pending") {
                 return resendSignupOtp(c, secret, email, locale);
@@ -401,12 +454,10 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         const send = await sendOtp(c, secret, "verify", email, locale ?? "en");
         if (send.outcome === "failed") {
             // The pending row stays; a retried signup follows the resend path.
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
         if (send.outcome === "limited") {
-            return errorJson(429, "rate_limited", "too many requests", {
-                "Retry-After": String(send.retryAfterSec),
-            });
+            return rateLimitExceeded(send.retryAfterSec);
         }
         return c.json({ userId }, 201);
     });
@@ -421,7 +472,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     app.post("/signup/resend", async (c) => {
         const parsed = SignupResendSchema.safeParse(await c.req.json().catch(() => null));
         if (!parsed.success) {
-            return errorJson(400, "bad_request", "invalid request body");
+            return badRequest();
         }
         // Shares the /signup per-IP budget: both endpoints send verification
         // emails and nothing else.
@@ -437,7 +488,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         }
         const secret = requireSecret(c);
         if (!secret) {
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
         const { email, locale } = parsed.data;
 
@@ -455,20 +506,28 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     app.post("/verify-email", async (c) => {
         const parsed = VerifyEmailSchema.safeParse(await c.req.json().catch(() => null));
         if (!parsed.success) {
-            return errorJson(400, "bad_request", "invalid request body");
+            return badRequest();
         }
         const secret = requireSecret(c);
         if (!secret) {
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
         const { email, code } = parsed.data;
 
         const user = await getUserByEmail(c.env.FIT_DB, email);
         if (!user) {
-            return errorJson(401, "otp_expired", "code expired or never issued");
+            return registeredErrorJson(Errors.platformAccountOtpExpired(), {
+                status: 401,
+                code: "otp_expired",
+                message: "code expired or never issued",
+            });
         }
         if (user.status === "active") {
-            return errorJson(409, "already_verified", "email is already verified");
+            return registeredErrorJson(Errors.platformAccountAlreadyVerified(), {
+                status: 409,
+                code: "already_verified",
+                message: "email is already verified",
+            });
         }
         const result = await verifyOtp(c.env.AUTH_OTP, secret, "verify", email, code);
         if (result !== "ok") {
@@ -481,7 +540,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     app.post("/login", async (c) => {
         const parsed = LoginSchema.safeParse(await c.req.json().catch(() => null));
         if (!parsed.success) {
-            return errorJson(400, "bad_request", "invalid request body");
+            return badRequest();
         }
         const limitedIp = await rateLimited(
             c,
@@ -509,21 +568,33 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         }
         const secret = requireSecret(c);
         if (!secret) {
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
 
         const user = await getUserByEmail(c.env.FIT_DB, email);
         if (!user) {
             await verifyPassword(password, DUMMY_PASSWORD_HASH);
-            return errorJson(401, "invalid_credentials", "invalid email or password");
+            return registeredErrorJson(Errors.platformAccountInvalidCredentials(), {
+                status: 401,
+                code: "invalid_credentials",
+                message: "invalid email or password",
+            });
         }
         if (user.status === "pending") {
             // Best-effort verification nudge; cooldown and caps apply silently.
             await sendOtp(c, secret, "verify", email, "en");
-            return errorJson(403, "email_unverified", "email address is not verified");
+            return registeredErrorJson(Errors.platformAccountEmailUnverified(), {
+                status: 403,
+                code: "email_unverified",
+                message: "email address is not verified",
+            });
         }
         if (!(await verifyPassword(password, user.password_hash))) {
-            return errorJson(401, "invalid_credentials", "invalid email or password");
+            return registeredErrorJson(Errors.platformAccountInvalidCredentials(), {
+                status: 401,
+                code: "invalid_credentials",
+                message: "invalid email or password",
+            });
         }
         // The quota counts failed attempts only, so refund the hit taken
         // above: a correct password must never consume the budget.
@@ -539,7 +610,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     app.post("/refresh", async (c) => {
         const parsed = RefreshSchema.safeParse(await c.req.json().catch(() => null));
         if (!parsed.success) {
-            return errorJson(400, "bad_request", "invalid request body");
+            return badRequest();
         }
         const limited = await rateLimited(
             c,
@@ -553,7 +624,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         }
         const secret = requireSecret(c);
         if (!secret) {
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
         const { refreshToken } = parsed.data;
         const refreshHash = await hashRefreshToken(refreshToken);
@@ -562,7 +633,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
         const nowIso = new Date(nowMs).toISOString();
 
         if (!session || session.revoked_at !== null || session.expires_at <= nowIso) {
-            return errorJson(401, "invalid_token", "refresh token is invalid or expired");
+            return invalidToken("refresh token is invalid or expired");
         }
         if (session.replaced_by !== null) {
             if (session.rotation_grace_until !== null && nowIso < session.rotation_grace_until) {
@@ -572,18 +643,18 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
                 if (stashed !== null) {
                     return c.json(JSON.parse(stashed) as TokenPair, 200);
                 }
-                return errorJson(401, "invalid_token", "refresh token is invalid or expired");
+                return invalidToken("refresh token is invalid or expired");
             }
             // A token older than the grace window is a genuine reuse signal:
             // revoke the user's whole session chain and bump token_version so
             // access tokens issued before the detection are invalidated too.
             await invalidateUserTokens(c.env.FIT_DB, session.user_id);
-            return errorJson(401, "invalid_token", "refresh token is invalid or expired");
+            return invalidToken("refresh token is invalid or expired");
         }
 
         const user = await getUserById(c.env.FIT_DB, session.user_id);
         if (user?.status !== "active") {
-            return errorJson(401, "invalid_token", "refresh token is invalid or expired");
+            return invalidToken("refresh token is invalid or expired");
         }
 
         const minted = await mintSession(c, user.user_id, nowMs);
@@ -602,7 +673,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
             if (stashed !== null) {
                 return c.json(JSON.parse(stashed) as TokenPair, 200);
             }
-            return errorJson(401, "invalid_token", "refresh token is invalid or expired");
+            return invalidToken("refresh token is invalid or expired");
         }
         const pair: TokenPair = {
             accessToken: await signAccessToken(secret, user.user_id, user.token_version, nowMs),
@@ -627,7 +698,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     app.post("/logout", async (c) => {
         const parsed = RefreshSchema.safeParse(await c.req.json().catch(() => null));
         if (!parsed.success) {
-            return errorJson(400, "bad_request", "invalid request body");
+            return badRequest();
         }
         const limited = await rateLimited(
             c,
@@ -654,14 +725,14 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
             validateClaims: async (c, claims) => {
                 const user = await getUserById(c.env.FIT_DB, claims.sub);
                 if (user?.status !== "active" || user.token_version !== claims.tv) {
-                    return errorJson(401, "invalid_token", "missing or invalid access token");
+                    return staleAccessToken();
                 }
             },
         }),
         async (c) => {
             const parsed = DeregisterSchema.safeParse(await c.req.json().catch(() => null));
             if (!parsed.success) {
-                return errorJson(400, "bad_request", "invalid request body");
+                return badRequest();
             }
             const claims = getAuthClaims(c);
             // Keyed on account+IP like /login: one source can only exhaust its
@@ -683,10 +754,14 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
             // stale row could accept the old password.
             const user = await getUserById(c.env.FIT_DB, claims.sub);
             if (user?.status !== "active" || user.token_version !== claims.tv) {
-                return errorJson(401, "invalid_token", "missing or invalid access token");
+                return staleAccessToken();
             }
             if (!(await verifyPassword(parsed.data.password, user.password_hash))) {
-                return errorJson(401, "invalid_credentials", "incorrect password");
+                return registeredErrorJson(Errors.platformAccountDeregisterInvalidCredentials(), {
+                    status: 401,
+                    code: "invalid_credentials",
+                    message: "incorrect password",
+                });
             }
             // The quota counts failed attempts only; a correct password refunds
             // its hit so a legitimate deregistration never consumes budget.
@@ -702,7 +777,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
             // aborts instead of destroying the account with a stale credential.
             const applied = await deregisterUser(c.env.FIT_DB, user.user_id, user.token_version);
             if (!applied) {
-                return errorJson(401, "invalid_token", "missing or invalid access token");
+                return staleAccessToken();
             }
             return c.json({ ok: true }, 200);
         },
@@ -718,7 +793,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
             validateClaims: async (c, claims) => {
                 const user = await getUserById(c.env.FIT_DB, claims.sub);
                 if (user?.status !== "active" || user.token_version !== claims.tv) {
-                    return errorJson(401, "invalid_token", "missing or invalid access token");
+                    return staleAccessToken();
                 }
             },
         }),
@@ -728,7 +803,7 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
             // handler ran, and it carries the acl_roles source of truth.
             const user = await getUserById(c.env.FIT_DB, claims.sub);
             if (user?.status !== "active" || user.token_version !== claims.tv) {
-                return errorJson(401, "invalid_token", "missing or invalid access token");
+                return staleAccessToken();
             }
             const acl = await getUserAcl(c.env, user);
             return c.json(
@@ -746,11 +821,11 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     app.post("/reset-password", async (c) => {
         const parsed = ResetRequestSchema.safeParse(await c.req.json().catch(() => null));
         if (!parsed.success) {
-            return errorJson(400, "bad_request", "invalid request body");
+            return badRequest();
         }
         const secret = requireSecret(c);
         if (!secret) {
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
         const { email, locale } = parsed.data;
 
@@ -774,17 +849,21 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     app.post("/reset-password/confirm", async (c) => {
         const parsed = ResetConfirmSchema.safeParse(await c.req.json().catch(() => null));
         if (!parsed.success) {
-            return errorJson(400, "bad_request", "invalid request body");
+            return badRequest();
         }
         const secret = requireSecret(c);
         if (!secret) {
-            return errorJson(500, "internal", "internal server error");
+            return internalError();
         }
         const { email, code, newPassword } = parsed.data;
 
         const user = await getUserByEmail(c.env.FIT_DB, email);
         if (user?.status !== "active") {
-            return errorJson(401, "otp_expired", "code expired or never issued");
+            return registeredErrorJson(Errors.platformAccountOtpExpired(), {
+                status: 401,
+                code: "otp_expired",
+                message: "code expired or never issued",
+            });
         }
         const result = await verifyOtp(c.env.AUTH_OTP, secret, "reset", email, code);
         if (result !== "ok") {
@@ -799,8 +878,10 @@ export function createAuthApp(deps: AuthDeps = {}): Hono<{ Bindings: AuthEnv }> 
     });
 
     app.onError((err, _c) => {
+        // The real chain stays in the logs; the response is the safe shared
+        // unexpected failure (common.unexpected).
         console.error("Unhandled error", err);
-        return errorJson(500, "internal", "internal server error");
+        return internalError();
     });
 
     return app;

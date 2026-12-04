@@ -1,4 +1,4 @@
-use crate::core::error::ChatError;
+use crate::core::error::{ChatError, ConfigField};
 use crate::core::prompt::SystemPromptContext;
 
 pub const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
@@ -291,10 +291,16 @@ impl ChatProviderConfig {
 
     pub fn validate(&self) -> Result<(), ChatError> {
         if self.api_key.trim().is_empty() {
-            return Err(ChatError::InvalidConfig("api key must not be empty".into()));
+            return Err(ChatError::InvalidConfig {
+                field: ConfigField::ApiKey,
+                message: "api key must not be empty".into(),
+            });
         }
         if self.model.trim().is_empty() {
-            return Err(ChatError::InvalidConfig("model must not be empty".into()));
+            return Err(ChatError::InvalidConfig {
+                field: ConfigField::Model,
+                message: "model must not be empty".into(),
+            });
         }
         Ok(())
     }
@@ -363,8 +369,9 @@ impl ProxyMatcher {
                 Some(proxy) => reqwest::Url::parse(proxy)
                     .or_else(|_| reqwest::Url::parse(&format!("http://{proxy}")))
                     .map(Some)
-                    .map_err(|e| {
-                        ChatError::InvalidConfig(format!("invalid proxy url {proxy:?}: {e}"))
+                    .map_err(|e| ChatError::InvalidConfig {
+                        field: ConfigField::ProxyUrl,
+                        message: format!("invalid proxy url {proxy:?}: {e}"),
                     }),
             }
         }
@@ -580,7 +587,10 @@ mod tests {
                 .with_proxy("not a url");
         assert!(matches!(
             config.http_client(),
-            Err(ChatError::InvalidConfig(_))
+            Err(ChatError::InvalidConfig {
+                field: ConfigField::ProxyUrl,
+                ..
+            })
         ));
     }
 

@@ -1,0 +1,21 @@
+id: 21010
+tag: welcome.provisioning.incomplete
+severity: warning
+attributes:
+  blob_count:
+    type: uint32
+    description:
+      en: The number of missing resource blobs after welcome provisioning.
+      zh: 欢迎向导安装后缺失的资源数量。
+  server_count:
+    type: uint32
+    description:
+      en: The number of selected servers whose checkouts could not be created.
+      zh: 所选服务器中无法创建检出的数量。
+content:
+  en:
+    title: Setup partially completed
+    short: "Setup finished with {blob_count} missing resources and {server_count} unavailable servers. Use data settings to repair resources or add the remaining servers."
+  zh:
+    title: 安装部分完成
+    short: "安装已完成，但有 {blob_count} 个资源缺失、{server_count} 个服务器未能安装。请在数据设置中修复资源或添加剩余服务器。"

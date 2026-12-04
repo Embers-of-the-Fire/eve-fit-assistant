@@ -1,0 +1,10 @@
+id: 21011
+tag: provisioning.index-invalid
+severity: error
+content:
+  en:
+    title: Unreadable game data index
+    short: The checkout's resource index could not be decoded. Select another server or wait for the channel to be republished.
+  zh:
+    title: 游戏数据索引无法读取
+    short: 无法解码检出的资源索引。请选择其他服务器，或等待频道重新发布。

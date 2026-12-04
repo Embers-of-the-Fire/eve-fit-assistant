@@ -3,6 +3,7 @@ import "dart:async";
 import "package:auto_route/auto_route.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:eve_fit_assistant/components/layout.dart";
+import "package:eve_fit_assistant/features/platform/errors.dart";
 import "package:eve_fit_assistant/features/platform/providers.dart";
 import "package:eve_fit_assistant/pages/platform/common.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -61,8 +62,8 @@ class _PlatformShipsPageState extends ConsumerState<PlatformShipsPage> {
   Future<void> _loadMore() async {
     try {
       await ref.read(platformShipDirectoryProvider(_shipQuery).notifier).loadMore();
-    } on Object {
-      if (mounted) showPlatformLoadMoreError(context);
+    } on Object catch (error) {
+      if (mounted) showPlatformLoadMoreError(context, platformErrorInfo(error));
     }
   }
 
@@ -110,6 +111,7 @@ class _PlatformShipsPageState extends ConsumerState<PlatformShipsPage> {
                 ),
               ),
               error: (error, _) => PlatformErrorView(
+                error: platformErrorInfo(error),
                 onRetry: () => ref.invalidate(platformShipDirectoryProvider(_shipQuery)),
               ),
             ),

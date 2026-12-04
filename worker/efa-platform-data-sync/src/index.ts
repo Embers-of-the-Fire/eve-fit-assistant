@@ -1,5 +1,6 @@
+import { Errors } from "efa-error-ts";
 import { Hono } from "hono";
-import type { SyncSession } from "./session.ts";
+import { errorRegistryFields, type SyncSession } from "./session.ts";
 
 export { SyncSession } from "./session.ts";
 
@@ -46,11 +47,28 @@ app.use("*", async (c, next) => {
     }
     const token = c.env.SYNC_TOKEN;
     if (!token) {
-        return c.json({ ok: false, error: "Server misconfigured: SYNC_TOKEN is not set" }, 500);
+        // Unexpected 500: log the real reason, scrub the response (the route
+        // runs before auth, so config state must not leak to callers).
+        console.error("SYNC_TOKEN is not set");
+        return c.json(
+            {
+                ok: false,
+                error: "Internal server error",
+                ...errorRegistryFields(Errors.unexpected()),
+            },
+            500,
+        );
     }
     const header = c.req.header("Authorization") ?? "";
     if (!timingSafeEqual(header, `Bearer ${token}`)) {
-        return c.json({ ok: false, error: "Unauthorized" }, 401);
+        return c.json(
+            {
+                ok: false,
+                error: "Unauthorized",
+                ...errorRegistryFields(Errors.dataSyncAuthUnauthorized()),
+            },
+            401,
+        );
     }
     return next();
 });
@@ -66,7 +84,14 @@ app.get("/health", async (c) => {
 app.get("/sync", async (c) => {
     const upgrade = c.req.header("Upgrade");
     if (upgrade?.toLowerCase() !== "websocket") {
-        return c.json({ ok: false, error: "Expected a WebSocket upgrade request" }, 426);
+        return c.json(
+            {
+                ok: false,
+                error: "Expected a WebSocket upgrade request",
+                ...errorRegistryFields(Errors.dataSyncUpgradeRequired()),
+            },
+            426,
+        );
     }
     const id = c.env.SYNC_SESSION.idFromName("sync");
     return c.env.SYNC_SESSION.get(id).fetch(c.req.raw);
@@ -76,7 +101,14 @@ app.get("/snapshot", async (c) => {
     const serverId = c.req.query("server_id");
     const snapshotHash = c.req.query("snapshot_hash");
     if (!serverId || !snapshotHash || !HASH_RE.test(snapshotHash)) {
-        return c.json({ ok: false, error: "Invalid server_id or snapshot_hash" }, 400);
+        return c.json(
+            {
+                ok: false,
+                error: "Invalid server_id or snapshot_hash",
+                ...errorRegistryFields(Errors.dataSyncSnapshotInvalidSelector()),
+            },
+            400,
+        );
     }
     // A snapshot is complete only once the uploader's `complete` frame has
     // frozen it; pending rows (completed_at IS NULL) are incomplete.
@@ -98,8 +130,16 @@ app.get("/snapshot", async (c) => {
 });
 
 app.onError((err, c) => {
+    // Unexpected 500: log the real exception, scrub the response.
     console.error("Unhandled error", err);
-    return c.json({ ok: false, error: "Internal server error" }, 500);
+    return c.json(
+        {
+            ok: false,
+            error: "Internal server error",
+            ...errorRegistryFields(Errors.unexpected()),
+        },
+        500,
+    );
 });
 
 const root = new Hono<{ Bindings: Env }>();

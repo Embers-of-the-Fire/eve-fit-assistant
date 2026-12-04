@@ -1,0 +1,17 @@
+id: 31003
+tag: platform.public.forbidden
+severity: error
+http_status: 403
+attributes:
+  action:
+    type: string
+    description:
+      en: "The ACL action whose resource qualifier check failed, such as post:delete."
+      zh: "未通过资源限定符校验的 ACL 操作，例如 post:delete。"
+content:
+  en:
+    title: Permission denied
+    short: Your account does not have permission to modify this content.
+  zh:
+    title: 权限不足
+    short: 您的账户没有权限修改此内容。

@@ -5,9 +5,10 @@ import "dart:async";
 import "dart:io";
 import "dart:typed_data";
 
+import "package:efa_error/efa_error.dart";
+import "package:efa_proto/resource_index.pb.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
-import "package:efa_proto/resource_index.pb.dart";
 import "package:eve_fit_assistant/features/locale_switch/locale_db_download_controller.dart";
 import "package:eve_fit_assistant/features/locale_switch/locale_db_download_state.dart";
 import "package:eve_fit_assistant/storage/repo/assets.dart";
@@ -29,7 +30,7 @@ class _MockAssetStore extends Mock implements AssetStore {}
 final _zhDbBytes = Uint8List.fromList(List.generate(32, (i) => i));
 final _zhDbHash = RepoHash.hashContent(_zhDbBytes);
 final _zhDbId = localeLocalizationDbResourceId("zh");
-final _legacyDbId = kLocalizationDbResourceId;
+const _legacyDbId = kLocalizationDbResourceId;
 
 ResourceIndex_Entry _entry(String resourceId, String contentHash, {int size = 32}) =>
     ResourceIndex_Entry()
@@ -68,19 +69,24 @@ void main() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
 
-  ProviderContainer makeContainer({List<String> indexIds = const [], Set<String> present = const {}}) {
+  ProviderContainer makeContainer({
+    List<String> indexIds = const [],
+    Set<String> present = const {},
+  }) {
     final index = ResourceIndex()
       ..schemaVersion = 1
       ..formatVersion = 2;
     for (final id in indexIds) {
-      final hash = id == _zhDbId ? _zhDbHash : RepoHash.hashContent(Uint8List.fromList(id.codeUnits));
+      final hash = id == _zhDbId
+          ? _zhDbHash
+          : RepoHash.hashContent(Uint8List.fromList(id.codeUnits));
       index.entries.add(_entry(id, hash));
     }
     final proxy = ResourceBlobProxy(mockAssetStore, index);
 
-    when(() => mockAssetStore.blobExists(any(), any())).thenAnswer(
-      (inv) async => present.contains(inv.positionalArguments.first as String),
-    );
+    when(
+      () => mockAssetStore.blobExists(any(), any()),
+    ).thenAnswer((inv) async => present.contains(inv.positionalArguments.first as String));
 
     container = ProviderContainer(
       overrides: [
@@ -103,9 +109,7 @@ void main() {
 
     test("downloadable with size when the per-locale blob is absent", () async {
       makeContainer(indexIds: [_zhDbId]);
-      final availability = await container.read(
-        localizationDbAvailabilityProvider("zh").future,
-      );
+      final availability = await container.read(localizationDbAvailabilityProvider("zh").future);
       expect(availability, isA<LocalizationDbDownloadable>());
       expect((availability as LocalizationDbDownloadable).sizeBytes, 32);
     });
@@ -137,10 +141,10 @@ void main() {
     test("downloadable → downloading → ready; providers invalidated", () async {
       makeContainer(indexIds: [_zhDbId]);
       when(
-        () => mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
       ).thenAnswer((inv) async {
-        final onProgress =
-            inv.namedArguments[#onReceiveProgress] as void Function(int, int)?;
+        final onProgress = inv.namedArguments[#onReceiveProgress] as void Function(int, int)?;
         onProgress?.call(16, 32);
         return Right(_zhDbBytes);
       });
@@ -156,7 +160,10 @@ void main() {
 
       await container.read(localeDbDownloadControllerProvider("zh").notifier).download();
 
-      expect(container.read(localeDbDownloadControllerProvider("zh")), isA<LocaleDbDownloadReady>());
+      expect(
+        container.read(localeDbDownloadControllerProvider("zh")),
+        isA<LocaleDbDownloadReady>(),
+      );
       expect(states, contains(isA<LocaleDbDownloading>()));
       verify(
         () => mockCatalog.fetchBlob(
@@ -179,12 +186,11 @@ void main() {
       makeContainer(indexIds: [_zhDbId]);
       var attempt = 0;
       when(
-        () => mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
       ).thenAnswer((_) async {
         attempt++;
-        return attempt == 1
-            ? const Left(CatalogNetworkError(message: "boom"))
-            : Right(_zhDbBytes);
+        return attempt == 1 ? Left(CatalogNetworkError(message: "boom")) : Right(_zhDbBytes);
       });
       when(() => mockAssetStore.writeBlobUncheckedAt(any(), any())).thenAnswer((_) async {});
 
@@ -194,6 +200,8 @@ void main() {
       final first = container.read(localeDbDownloadControllerProvider("zh"));
       expect(first, isA<LocaleDbDownloadFailed>());
       expect((first as LocaleDbDownloadFailed).reason, LocaleDbDownloadFailureReason.network);
+      expect(first.error.id, 1001);
+      expect(first.canRetry, isTrue);
 
       await controller.download();
       final second = container.read(localeDbDownloadControllerProvider("zh"));
@@ -203,7 +211,8 @@ void main() {
     test("content hash mismatch → failed(integrity)", () async {
       makeContainer(indexIds: [_zhDbId]);
       when(
-        () => mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
       ).thenAnswer((_) async => Right(Uint8List.fromList([1, 2, 3])));
 
       await container.read(localeDbDownloadControllerProvider("zh").notifier).download();
@@ -211,6 +220,7 @@ void main() {
       final state = container.read(localeDbDownloadControllerProvider("zh"));
       expect(state, isA<LocaleDbDownloadFailed>());
       expect((state as LocaleDbDownloadFailed).reason, LocaleDbDownloadFailureReason.integrity);
+      expect(state.error.id, 24122);
       verifyNever(() => mockAssetStore.writeBlobUncheckedAt(any(), any()));
     });
 
@@ -218,7 +228,8 @@ void main() {
       makeContainer(indexIds: [_zhDbId]);
       final gate = Completer<void>();
       when(
-        () => mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
       ).thenAnswer((_) async {
         await gate.future;
         return Right(_zhDbBytes);
@@ -236,9 +247,13 @@ void main() {
       gate.complete();
       await first;
 
-      expect(container.read(localeDbDownloadControllerProvider("zh")), isA<LocaleDbDownloadReady>());
+      expect(
+        container.read(localeDbDownloadControllerProvider("zh")),
+        isA<LocaleDbDownloadReady>(),
+      );
       verify(
-        () => mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
       ).called(1);
       verify(() => mockAssetStore.writeBlobUncheckedAt(any(), any())).called(1);
     });
@@ -252,9 +267,43 @@ void main() {
         container.read(localeDbDownloadControllerProvider("zh")),
         isA<LocaleDbDownloadFailed>(),
       );
-      verifyNever(
-        () => mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+      expect(
+        (container.read(localeDbDownloadControllerProvider("zh")) as LocaleDbDownloadFailed)
+            .error
+            .id,
+        24121,
       );
+      verifyNever(
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+      );
+    });
+    test("unknown catalog ID passes through with reason and retry", () async {
+      makeContainer(indexIds: [_zhDbId]);
+      const error = ErrorInfo(id: 4294967295, tag: "future.download");
+      when(
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+      ).thenAnswer((_) async => Left(CatalogNetworkError(error: error)));
+
+      await container.read(localeDbDownloadControllerProvider("zh").notifier).download();
+      final state =
+          container.read(localeDbDownloadControllerProvider("zh")) as LocaleDbDownloadFailed;
+      expect(state.error, same(error));
+      expect(state.reason, LocaleDbDownloadFailureReason.unknown);
+      expect(state.canRetry, isTrue);
+    });
+
+    test("cancelled fetch returns to idle without publishing a failure", () async {
+      makeContainer(indexIds: [_zhDbId]);
+      when(
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+      ).thenAnswer((_) async => Left(CatalogNetworkError(cancelled: true)));
+
+      await container.read(localeDbDownloadControllerProvider("zh").notifier).download();
+      expect(container.read(localeDbDownloadControllerProvider("zh")), isA<LocaleDbDownloadIdle>());
+      verifyNever(() => mockAssetStore.writeBlobUncheckedAt(any(), any()));
     });
   });
 }

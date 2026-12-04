@@ -1,0 +1,10 @@
+id: 23008
+tag: app.update.install-permission
+severity: warning
+content:
+  en:
+    title: Install permission required
+    short: Allow installing apps from this source to update the app, then try again.
+  zh:
+    title: 需要安装权限
+    short: 请允许来自此来源的应用安装以更新应用，然后重试。

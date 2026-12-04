@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
 
 sealed class MultiProvisionerState {
@@ -48,14 +49,32 @@ class MultiProvisionerCreating extends MultiProvisionerState {
 }
 
 class MultiProvisionerComplete extends MultiProvisionerState {
-  const MultiProvisionerComplete({required this.checkoutIds});
+  const MultiProvisionerComplete({
+    required this.checkoutIds,
+    this.failedBlobs = const IList.empty(),
+    this.failedServers = const IList.empty(),
+  });
 
   final IList<String> checkoutIds;
+  final IList<String> failedBlobs;
+  final IList<String> failedServers;
+
+  ErrorInfo? get warning => failedBlobs.isEmpty && failedServers.isEmpty
+      ? null
+      : Errors.welcomeProvisioningIncomplete(
+          blobCount: failedBlobs.length,
+          serverCount: failedServers.length,
+        );
 }
 
 class MultiProvisionerFatal extends MultiProvisionerState {
-  const MultiProvisionerFatal({required this.message, this.retryable = true});
+  const MultiProvisionerFatal({
+    required this.error,
+    required this.retryable,
+    this.requiresAppUpdate = false,
+  });
 
-  final String message;
+  final ErrorInfo error;
   final bool retryable;
+  final bool requiresAppUpdate;
 }

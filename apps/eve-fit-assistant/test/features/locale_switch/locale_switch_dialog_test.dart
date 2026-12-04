@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
@@ -23,6 +24,21 @@ class _CountingDownloadController extends LocaleDbDownloadController {
 
   @override
   LocaleDbDownloadState build(String locale) => const LocaleDbDownloadState.idle();
+
+  @override
+  Future<void> download() async {
+    downloadCalls++;
+  }
+}
+
+class _FailedDownloadController extends LocaleDbDownloadController {
+  int downloadCalls = 0;
+
+  @override
+  LocaleDbDownloadState build(String locale) => const LocaleDbDownloadState.failed(
+    reason: LocaleDbDownloadFailureReason.unknown,
+    error: ErrorInfo(id: 4294967295, tag: "future.locale-download"),
+  );
 
   @override
   Future<void> download() async {
@@ -67,6 +83,29 @@ class _Harness extends ConsumerWidget {
 }
 
 void main() {
+  testWidgets("failure dialog retains unknown identity and a working retry action", (tester) async {
+    late _FailedDownloadController controller;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localeDbDownloadControllerProvider(
+            "zh",
+          ).overrideWith(() => controller = _FailedDownloadController()),
+        ],
+        child: testApp(const Scaffold(body: LocaleDbDownloadDialog(locale: "zh"))),
+      ),
+    );
+    expect(controller.downloadCalls, 1);
+    expect(find.textContaining("[E4294967295] "), findsOneWidget);
+    expect(find.textContaining("future.locale-download"), findsNothing);
+    await tester.tap(find.text("错误详情"));
+    await tester.pumpAndSettle();
+    expect(find.text("ErrorID 4294967295 · future.locale-download"), findsOneWidget);
+    await tester.tap(find.text("重试"));
+    expect(controller.downloadCalls, 2);
+    expect(find.text("取消"), findsOneWidget);
+  });
+
   AppSetting testAppSetting(Locale locale) => AppSetting(
     locale: locale,
     enableDebugLog: false,

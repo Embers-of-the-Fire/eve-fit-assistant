@@ -1,10 +1,11 @@
 <script lang="ts">
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { type ErrorInfo, formatInlineError } from "efa-error-ts";
 import { FitSnapshotView } from "efa-fit-snapshot-ts";
 import { FitSnapshotSchema } from "efa-proto-ts/fit_snapshot_pb";
 import { deletePost } from "../lib/account-api";
 import { accountAclState, loadAccountAcl } from "../lib/acl.svelte";
-import { localizedName } from "../lib/api";
+import { localizedName, platformErrorInfo } from "../lib/api";
 import { authState, getSession } from "../lib/auth.svelte";
 import { locale, t } from "../lib/i18n.svelte";
 import { registeredSharePageUrl } from "../lib/share-target";
@@ -37,7 +38,7 @@ const isServer = typeof window === "undefined";
 
 let confirmingDelete = $state(false);
 let deleteBusy = $state(false);
-let deleteError = $state<string | null>(null);
+let deleteError = $state<ErrorInfo | null>(null);
 
 $effect(() => {
     if (authState.ready) {
@@ -63,10 +64,7 @@ async function doDelete() {
         await deletePost(session, snapshot.postId);
         window.location.assign("/");
     } catch (err) {
-        deleteError =
-            err instanceof Error && err.message === "forbidden"
-                ? t("post.deleteForbidden")
-                : t("post.deleteFailed");
+        deleteError = platformErrorInfo(err);
         deleteBusy = false;
         confirmingDelete = false;
     }
@@ -124,7 +122,7 @@ async function doDelete() {
         </div>
         {#if deleteError !== null}
             <p class="mt-2 rounded border border-console-danger/50 bg-console-danger/10 px-3 py-2 text-sm text-console-danger">
-                {deleteError}
+                {formatInlineError(deleteError, locale.current)}
             </p>
         {/if}
         <p class="mt-1 text-sm text-console-text-dim">

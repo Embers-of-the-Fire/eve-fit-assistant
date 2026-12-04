@@ -1,0 +1,17 @@
+id: 23010
+tag: app.update.install-failed
+severity: error
+attributes:
+  code:
+    type: string
+    optional: true
+    description:
+      en: The platform installer error code reported for the failed installation, when available.
+      zh: 平台安装程序为失败安装报告的错误代码（如果可用）。
+content:
+  en:
+    title: Update install failed
+    short: The system could not install the downloaded update. Try again or install the downloaded APK manually.
+  zh:
+    title: 更新安装失败
+    short: 系统无法安装下载的更新。请重试，或手动安装已下载的 APK。

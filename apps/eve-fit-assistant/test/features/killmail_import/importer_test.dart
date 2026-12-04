@@ -3,6 +3,7 @@ library;
 
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/collections.pb.dart";
 import "package:efa_proto/fit.pb.dart" as proto_fit;
 import "package:eve_fit_assistant/config/logger.dart";
@@ -213,11 +214,9 @@ void main() {
       expect(
         () => KillmailImporter(ref).importFromJson("not json"),
         throwsA(
-          isA<KillmailImportException>().having(
-            (e) => e.code,
-            "code",
-            KillmailImportErrorCode.invalidKillmail,
-          ),
+          isA<KillmailImportException>()
+              .having((e) => e.code, "code", KillmailImportErrorCode.invalidKillmail)
+              .having((e) => e.info.id, "info.id", ErrorIds.fitImportKillmailInvalidJson),
         ),
       );
     });
@@ -228,11 +227,9 @@ void main() {
       expect(
         () => KillmailImporter(ref).importFromJson("  "),
         throwsA(
-          isA<KillmailImportException>().having(
-            (e) => e.code,
-            "code",
-            KillmailImportErrorCode.emptyInput,
-          ),
+          isA<KillmailImportException>()
+              .having((e) => e.code, "code", KillmailImportErrorCode.emptyInput)
+              .having((e) => e.info.id, "info.id", ErrorIds.fitImportKillmailEmptyInput),
         ),
       );
     });
@@ -248,11 +245,14 @@ void main() {
       expect(
         () => KillmailImporter(ref).importFromJson(_killmailJson),
         throwsA(
-          isA<KillmailImportException>().having(
-            (e) => e.code,
-            "code",
-            KillmailImportErrorCode.unavailableShip,
-          ),
+          isA<KillmailImportException>()
+              .having((e) => e.code, "code", KillmailImportErrorCode.unavailableShip)
+              .having((e) => e.info.id, "info.id", ErrorIds.fitImportKillmailShipUnavailable)
+              .having(
+                (e) => e.info.attributes["ship_type_id"],
+                "info.attributes.ship_type_id",
+                _shipTypeId,
+              ),
         ),
       );
     });
@@ -265,11 +265,9 @@ void main() {
       expect(
         () => KillmailImporter(ref).importFromUrl("https://example.com/kill/1/"),
         throwsA(
-          isA<KillmailImportException>().having(
-            (e) => e.code,
-            "code",
-            KillmailImportErrorCode.invalidUrl,
-          ),
+          isA<KillmailImportException>()
+              .having((e) => e.code, "code", KillmailImportErrorCode.invalidUrl)
+              .having((e) => e.info.id, "info.id", ErrorIds.fitImportKillmailInvalidUrl),
         ),
       );
     });

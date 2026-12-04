@@ -1,3 +1,5 @@
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/app_update/providers.dart";
 import "package:eve_fit_assistant/storage/repo/models/remote_app_release.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -17,17 +19,32 @@ Future<void> copyReleaseDownloadLink(
   RemoteAppRelease release,
 ) async {
   final service = ref.read(appUpdateServiceProvider);
-  final uri = await service.resolveDownloadUri(release.index.android);
+  final result = await service.resolveDownloadUri(release.index.android);
   if (!context.mounted) return;
 
-  if (uri == null) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.appReleaseUpdateNoArtifact)));
+  final failure = result.getLeft().toNullable();
+  if (failure != null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(formatInlineError(failure, locale: context.locale.languageCode))),
+    );
     return;
   }
 
-  await Clipboard.setData(ClipboardData(text: uri.toString()));
+  final uri = result.getRight().toNullable()!;
+  try {
+    await Clipboard.setData(ClipboardData(text: uri.toString()));
+  } on Object catch (e, stackTrace) {
+    error("App update copy download link failed: $e", stackTrace: stackTrace);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          formatInlineError(Errors.appUpdateCopyLinkFailed(), locale: context.locale.languageCode),
+        ),
+      ),
+    );
+    return;
+  }
   if (!context.mounted) return;
   ScaffoldMessenger.of(
     context,

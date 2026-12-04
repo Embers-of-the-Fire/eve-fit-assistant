@@ -41,17 +41,30 @@ fallback provenance), so a re-upload under the originally requested snapshot —
 once ingested — recomputes into its own variant instead of short-circuiting on
 the fallback entry; reads addressed by bare fit hash serve the newest variant.
 
-Error responses are JSON `{ "error": <code>, "message": <string> }` (+ an
-`issues` array for `validation_failed`, + `latest_snapshot_hash` for
-`snapshot_incomplete` when a fallback candidate exists):
+Error responses are JSON with the legacy envelope plus the additive error-registry
+identity: `{ "error": <code>, "message": <string>, "error_id": <uint32>, "tag":
+<string>, "attributes": <object> }` (+ an `issues` array for `validation_failed`,
++ `latest_snapshot_hash` for `snapshot_incomplete` when a fallback candidate
+exists). `error`/`message` are the legacy compatibility fields; `error_id`/`tag`/
+`attributes` are the shared registry identity (sources in `docs/errors/`, IDs
+32001-32099 for this service) that clients resolve for localized content — the
+numeric ID wins over the legacy code, and the tag is diagnostic metadata only.
+`attributes` carries declared safe scalars only; the `issues` array and
+`latest_snapshot_hash` stay legacy sibling fields and are never JSON-encoded into
+attributes. 5xx responses scrub `message` to `internal server error`, log the raw
+cause server-side, and use the shared `common.unexpected` identity (1000).
 
-| Status | Code                  | Condition                                                                                                                                                  |
-| ------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `bad_request`         | Malformed protobuf, constraint violations                                                                                                                  |
-| 404    | `not_found`           | Unknown fit hash                                                                                                                                           |
-| 409    | `snapshot_incomplete` | `(server_id, snapshot_hash)` has no completed row in the `snapshots` registry; carries `latest_snapshot_hash` when a same-server fallback candidate exists |
-| 422    | `unknown_type`        | A referenced type ID has no row in the snapshot                                                                                                            |
-| 422    | `validation_failed`   | Engine `validate_fit` returned Error-level issues                                                                                                          |
+| Status | Code                  | ErrorID | Condition                                                                                                                                                  |
+| ------ | --------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `bad_request`         | 32001   | Unreadable body or malformed `FitUploadRequest` protobuf                                                                                                   |
+| 400    | `bad_request`         | 32002   | Structural validation failure (slot bounds, item references, value ranges)                                                                                 |
+| 400    | `bad_request`         | 32003   | `snapshot_hash` is not a 64-character ASCII hexadecimal string                                                                                             |
+| 404    | `not_found`           | 32007   | Unknown fit hash                                                                                                                                           |
+| 404    | `not_found`           | 32008   | Unknown route                                                                                                                                              |
+| 409    | `snapshot_incomplete` | 32004   | `(server_id, snapshot_hash)` has no completed row in the `snapshots` registry; carries `latest_snapshot_hash` when a same-server fallback candidate exists |
+| 422    | `unknown_type`        | 32005   | A referenced type ID has no row in the snapshot                                                                                                            |
+| 422    | `validation_failed`   | 32006   | Engine `validate_fit` returned Error-level issues                                                                                                          |
+| 500    | `internal`            | 1000    | Unexpected failure (D1, response construction, binding configuration)                                                                                      |
 
 ## How it works
 

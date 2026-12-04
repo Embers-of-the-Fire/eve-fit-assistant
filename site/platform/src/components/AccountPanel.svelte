@@ -1,8 +1,10 @@
 <script lang="ts">
+import type { ErrorInfo } from "efa-error-ts";
 import { accountAclState, loadAccountAcl, roleLabel } from "../lib/acl.svelte";
 import { authState, getSession } from "../lib/auth.svelte";
-import { accountErrorMessage } from "../lib/auth-errors";
+import { accountErrorInfo } from "../lib/auth-errors";
 import { t } from "../lib/i18n.svelte";
+import ErrorNotice from "./ErrorNotice.svelte";
 
 // Start the cold-start load/rotation as soon as the island evaluates.
 const session = getSession();
@@ -12,7 +14,7 @@ const session = getSession();
 const isServer = typeof window === "undefined";
 
 let busy = $state(false);
-let error = $state<string | null>(null);
+let error = $state<ErrorInfo | null>(null);
 let confirmingLogout = $state(false);
 let confirmingDeregister = $state(false);
 let deregisterPassword = $state("");
@@ -32,7 +34,7 @@ async function logout() {
     try {
         await session.logout();
     } catch (err) {
-        error = accountErrorMessage(err);
+        error = accountErrorInfo(err);
     } finally {
         busy = false;
         confirmingLogout = false;
@@ -46,7 +48,7 @@ async function deregister() {
     try {
         await session.deregister(deregisterPassword);
     } catch (err) {
-        error = accountErrorMessage(err);
+        error = accountErrorInfo(err);
     } finally {
         busy = false;
         confirmingDeregister = false;
@@ -84,9 +86,7 @@ const inputClass =
         <h1 class="mb-4 text-2xl font-bold text-console-text">{t("account.title")}</h1>
 
         {#if error !== null}
-            <p class="mb-4 rounded border border-console-danger/50 bg-console-danger/10 px-3 py-2 text-sm text-console-danger">
-                {error}
-            </p>
+            <ErrorNotice error={error} />
         {/if}
 
         <div class="mb-6 rounded border border-console-border bg-console-deep p-4">

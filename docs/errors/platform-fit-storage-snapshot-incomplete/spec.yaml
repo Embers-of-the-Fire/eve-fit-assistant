@@ -1,0 +1,28 @@
+id: 32004
+tag: platform.fit-storage.snapshot-incomplete
+severity: error
+http_status: 409
+attributes:
+  server_id:
+    type: string
+    description:
+      en: The game server the fit was uploaded for.
+      zh: 配装上传所属的游戏服务器。
+  snapshot_hash:
+    type: string
+    description:
+      en: The requested game data snapshot hash that is not available.
+      zh: 请求的游戏数据快照哈希（当前不可用）。
+  latest_snapshot_hash:
+    type: string
+    optional: true
+    description:
+      en: The server's newest completed snapshot, offered as a fallback candidate.
+      zh: 该服务器最新的已完成快照，作为回退候选。
+content:
+  en:
+    title: Data snapshot not available
+    short: The requested game data snapshot is not available on the platform. Try again later or choose a different snapshot.
+  zh:
+    title: 数据快照不可用
+    short: 平台暂未提供请求的游戏数据快照。请稍后重试或选择其他快照。

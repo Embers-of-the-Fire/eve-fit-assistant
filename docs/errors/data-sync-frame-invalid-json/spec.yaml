@@ -1,0 +1,10 @@
+id: 34004
+tag: data-sync.frame.invalid-json
+severity: error
+content:
+  en:
+    title: Malformed sync frame
+    short: The sync frame was not valid JSON. Fix the client payload and resend the frame.
+  zh:
+    title: 同步帧格式错误
+    short: 同步帧不是有效的 JSON。请修正客户端负载后重新发送该帧。

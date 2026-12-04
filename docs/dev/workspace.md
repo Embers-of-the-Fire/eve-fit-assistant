@@ -38,6 +38,7 @@ the app's `pubspec.yaml`; it is not the main Rust source tree.
 | `packages/efa_acl/` | Product ACL bindings for the EFA platform: the `acl.yaml` schema (domains/actions/qualifiers plus placeholder permission roles) is the source of truth for the generated Dart and TypeScript bindings; regenerate via `./x generate acl`. |
 | `packages/efa_proto/` | Dart protobuf bindings generated from `data/schema/` by `./x generate protobuf`; imported as `package:efa_proto/<name>.pb.dart`. Generated files are gitignored. |
 | `packages/efa_constant/` | Dependency-free EVE constants exposed as `package:efa_constant/eve.dart`; `eve_dogma_unit_generated.dart` is tracked and `eve_attr_generated.dart` is generated/gitignored. |
+| `packages/efa_error/` | Cross-runtime ErrorID registry: pure-Dart, TypeScript, and Rust runtimes plus tracked generated bindings from `docs/errors/`. |
 | `packages/efa_fit/` | Pure-Dart fit formats: EFA(n) payload codecs, EFT import/export, and fit-link URI construction/parsing. |
 | `packages/efa_platform_client/` | Pure-Dart platform API facade: `PlatformSession` owns the account auth flows, the token lifecycle, and the public platform reads. |
 | `packages/efa_compat/` | Shared compatibility helpers, including the web cross-origin-isolation probe. |
@@ -50,11 +51,12 @@ the app's `pubspec.yaml`; it is not the main Rust source tree.
 
 ## Rust Crates
 
-Rust has three main crates:
+Rust has four main crates:
 
 - the Flutter Rust Bridge crate in `apps/eve-fit-assistant/rust/` (`rust/src/api/*`);
 - the fitting engine submodule in `packages/eve-fit-os/`;
-- the AI chat crate in `apps/eve-fit-assistant/rust/lib/efa-chat/` (see [efa-chat](./efa-chat.md)).
+- the AI chat crate in `apps/eve-fit-assistant/rust/lib/efa-chat/` (see [efa-chat](./efa-chat.md));
+- the shared ErrorID runtime in `packages/efa_error/rust/` (see [Error Registry](./error-registry.md)).
 
 The root `Cargo.toml` is the Cargo workspace root. Keep FRB-facing APIs in the bridge crate
 small and put core fitting behavior in `packages/eve-fit-os` where practical.

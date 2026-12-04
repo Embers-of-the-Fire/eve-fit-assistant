@@ -1,0 +1,10 @@
+id: 24021
+tag: character.load-failed
+severity: error
+content:
+  en:
+    title: Character profile could not be loaded
+    short: The character profile could not be read. Reopen the profile or restore it from a backup.
+  zh:
+    title: 无法加载角色档案
+    short: 无法读取角色档案。请重新打开档案或从备份恢复。

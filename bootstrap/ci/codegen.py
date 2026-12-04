@@ -286,6 +286,46 @@ def _run_acl() -> None:
     click.echo(styled([Style.BRIGHT, Fore.GREEN], "ACL code generation completed."))
 
 
+def _run_errors() -> None:
+    """Generate typed error bindings and validate the central registry."""
+
+    from bootstrap.error_registry.generate import OUTPUTS
+    from bootstrap.error_registry.generate import generate_bindings
+
+    if _runtime().is_dry_run():
+        for path in OUTPUTS:
+            info(f"[Dry-Run] Would generate {path.relative_to(PROJECT_ROOT)}")
+        return
+    for path in generate_bindings():
+        click.echo(f"  Generated {path.relative_to(PROJECT_ROOT)}")
+    click.echo(styled([Style.BRIGHT, Fore.GREEN], "Error registry generation completed."))
+
+
+def _format_errors() -> None:
+    _format_dart("packages/efa_error/dart/lib")
+    runtime = _runtime()
+    pnpm = shutil.which("pnpm")
+    if pnpm is not None:
+        runtime.execute(
+            [
+                pnpm,
+                "biome",
+                "check",
+                "--write",
+                "--vcs-enabled=false",
+                "packages/efa_error/ts/",
+            ],
+            "BIOME FORMAT OUTPUT",
+            cwd=PROJECT_ROOT,
+        )
+    cargo = get_command("cargo")
+    runtime.execute(
+        [cargo, "fmt", "--package", "efa-error"],
+        "CARGO FMT OUTPUT",
+        cwd=PROJECT_ROOT,
+    )
+
+
 def _run_dogma_units() -> None:
     """Generate dogma unit ID constants from the selected workspace."""
     from bootstrap.data.codegen.dogma_unit_id import codegen_dart
@@ -346,8 +386,19 @@ STEPS: tuple[Step, ...] = (
     ),
     Step("protobuf_ts", _run_protobuf_ts, outputs=("packages/efa_proto_ts/src/**",)),
     Step(
+        "errors",
+        _run_errors,
+        format=_format_errors,
+        outputs=(
+            "packages/efa_error/dart/lib/src/errors.generated.dart",
+            "packages/efa_error/ts/src/errors.generated.ts",
+            "packages/efa_error/rust/src/errors.generated.rs",
+        ),
+    ),
+    Step(
         "frb",
         _run_frb,
+        requires=("errors",),
         format=_format_frb,
         outputs=(
             "apps/eve-fit-assistant/lib/native/**",
@@ -393,8 +444,8 @@ STEPS: tuple[Step, ...] = (
     Step(
         "app_assets",
         _run_app_assets,
-        # build_manual imports the generated Python protobuf bindings.
-        requires=("protobuf",),
+        # build_manual imports generated protobuf bindings and loads error docs.
+        requires=("protobuf", "errors"),
         outputs=(
             "apps/eve-fit-assistant/assets/content/announcements/generated/**",
             "apps/eve-fit-assistant/assets/content/manual/generated/**",
@@ -491,6 +542,16 @@ def steps_for_packages(package_ids: Iterable[str]) -> list[str]:
     names: set[str] = set()
     for package_id in closure:
         names.update(by_id[package_id].codegen)
+        package_path = by_id[package_id].path.rstrip("/") + "/"
+        # Generated bindings are intentionally ignored, so package manifests
+        # cannot discover them as tracked sources. Include any codegen step
+        # whose declared outputs live inside a package in its check closure.
+        names.update(
+            step.name
+            for step in STEPS
+            if not step.local_only
+            if any(output.startswith(package_path) for output in step.outputs)
+        )
     return resolve_steps(names)
 
 

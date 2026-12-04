@@ -2569,5 +2569,8 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "errorDetailsAction": "错误详情",
+  "errorHideDetailsAction": "隐藏错误详情",
+  "errorManualEntry": "手册条目"
 }

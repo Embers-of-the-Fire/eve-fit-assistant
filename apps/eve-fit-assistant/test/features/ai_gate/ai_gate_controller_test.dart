@@ -5,11 +5,12 @@ import "dart:async";
 import "dart:io";
 import "dart:typed_data";
 
+import "package:efa_error/efa_error.dart";
+import "package:efa_proto/resource_index.pb.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
-import "package:efa_proto/resource_index.pb.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate_controller.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate_state.dart";
 import "package:eve_fit_assistant/storage/repo/agent_resource_db.dart";
@@ -154,6 +155,62 @@ void main() {
   });
 
   group("AiGateController.downloadAgentDb", () {
+    test("preserves unknown numeric errors and retry reason metadata", () async {
+      const error = ErrorInfo(id: 4294967295, tag: "future.agent-download");
+      when(
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+      ).thenAnswer((_) async => Left(CatalogNetworkError(error: error)));
+      final sub = container.listen(aiGateControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(agentDbAvailabilityProvider.future);
+      await pumpEventQueue();
+
+      await container.read(aiGateControllerProvider.notifier).downloadAgentDb();
+      final state = container.read(aiGateControllerProvider) as AiGateDownloadFailed;
+      expect(state.error, same(error));
+      expect(state.reason, AiGateDownloadFailureReason.unknown);
+      expect(state.canRetry, isTrue);
+    });
+
+    test("integrity failure is structured and retry can open the gate", () async {
+      var attempts = 0;
+      when(
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+      ).thenAnswer((_) async => Right(++attempts == 1 ? Uint8List(0) : blobBytes));
+      final sub = container.listen(aiGateControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(agentDbAvailabilityProvider.future);
+      await pumpEventQueue();
+      final controller = container.read(aiGateControllerProvider.notifier);
+
+      await controller.downloadAgentDb();
+      final failed = container.read(aiGateControllerProvider) as AiGateDownloadFailed;
+      expect(failed.error.id, 24124);
+      expect(failed.reason, AiGateDownloadFailureReason.integrity);
+      expect(failed.canRetry, isTrue);
+      await controller.refreshAgentDb();
+      await container.read(agentDbAvailabilityProvider.future);
+      await pumpEventQueue();
+      expect(container.read(aiGateControllerProvider), isA<AiGateReady>());
+    });
+
+    test("cancelled fetch restores the download prompt", () async {
+      when(
+        () =>
+            mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
+      ).thenAnswer((_) async => Left(CatalogNetworkError(cancelled: true)));
+      final sub = container.listen(aiGateControllerProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(agentDbAvailabilityProvider.future);
+      await pumpEventQueue();
+
+      await container.read(aiGateControllerProvider.notifier).downloadAgentDb();
+      expect(container.read(aiGateControllerProvider), isA<AiGateDataRequiredDownload>());
+      verifyNever(() => mockAssetStore.writeBlobUncheckedAt(any(), any()));
+    });
+
     test("checkout switch during download re-derives state instead of opening the gate", () async {
       final completer = Completer<Either<CatalogError, Uint8List>>();
       when(
@@ -223,7 +280,7 @@ void main() {
       container.read(_checkoutIdProvider.notifier).set("checkout-b");
       await pumpEventQueue();
 
-      completer.complete(const Left(CatalogNetworkError(message: "boom")));
+      completer.complete(Left(CatalogNetworkError(message: "boom")));
       await download;
       await pumpEventQueue();
 

@@ -1,0 +1,17 @@
+id: 21001
+tag: catalog.not-found
+severity: error
+http_status: 404
+attributes:
+  path:
+    type: string
+    description:
+      en: The repository-relative path of the catalog resource that was not found.
+      zh: 未找到的目录资源的仓库相对路径。
+content:
+  en:
+    title: Data not found
+    short: The requested game data was not found on the content server. The channel may not have published it yet.
+  zh:
+    title: 未找到数据
+    short: 内容服务器上未找到请求的游戏数据。该频道可能尚未发布此内容。

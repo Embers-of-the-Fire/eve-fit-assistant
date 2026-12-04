@@ -1,0 +1,10 @@
+id: 24026
+tag: report.response-invalid
+severity: error
+content:
+  en:
+    title: Report response could not be read
+    short: The app could not read the report service response. Check whether your issue was created before submitting again.
+  zh:
+    title: 无法读取反馈响应
+    short: 应用无法读取反馈服务响应。请先检查反馈是否已创建，再重新提交。

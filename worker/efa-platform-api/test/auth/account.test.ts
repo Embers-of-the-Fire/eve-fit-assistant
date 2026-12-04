@@ -5,6 +5,7 @@
 // the SQL column default and the schema's declared defaults fails here.
 
 import { aclDefaultRoles, tokensForRoles } from "efa-acl-ts";
+import { ErrorIds } from "efa-error-ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getUserAcl, setUserAclRoles } from "../../src/auth/acl.ts";
 import { getUserById, updateUserAclRoles } from "../../src/auth/store.ts";
@@ -103,6 +104,9 @@ describe("account endpoint", () => {
         expect(await res.json()).toEqual({
             error: "invalid_token",
             message: "missing or invalid access token",
+            error_id: ErrorIds.platformAccountAccessTokenInvalid,
+            tag: "platform.account.invalid-token",
+            attributes: {},
         });
     });
 

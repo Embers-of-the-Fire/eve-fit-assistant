@@ -1,9 +1,11 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/checkout_reflog.pb.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_meta.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
@@ -204,7 +206,12 @@ class _CheckoutHistoryPageState extends ConsumerState<CheckoutHistoryPage> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(l10n.checkoutHistoryRevertFailed(message: "Unknown error")),
+              content: Text(
+                formatInlineError(
+                  Errors.repositoryInitializationFailed(),
+                  locale: context.locale.languageCode,
+                ),
+              ),
               backgroundColor: Colors.red,
             ),
           );
@@ -223,11 +230,14 @@ class _CheckoutHistoryPageState extends ConsumerState<CheckoutHistoryPage> {
           context,
         ).showSnackBar(SnackBar(content: Text(l10n.checkoutHistoryRevertSuccess)));
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      warning("Failed to revert checkout snapshot", stackTrace: stackTrace);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.checkoutHistoryRevertFailed(message: e.toString())),
+            content: Text(
+              formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
+            ),
             backgroundColor: Colors.red,
           ),
         );

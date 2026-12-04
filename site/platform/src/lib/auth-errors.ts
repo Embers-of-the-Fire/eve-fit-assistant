@@ -1,6 +1,5 @@
+import { type ErrorInfo, Errors } from "efa-error-ts";
 import { AccountApiError } from "efa-platform-client-ts";
-import { t } from "./i18n.svelte";
-import type { TranslationKey } from "./translations";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -21,29 +20,14 @@ export function isValidAccountCode(code: string): boolean {
     return CODE_PATTERN.test(code);
 }
 
-/** Maps an auth flow failure to a localized, user-facing message. */
-export function accountErrorMessage(error: unknown): string {
+/** Returns the registered presentation for an auth flow failure. */
+export function accountErrorInfo(error: unknown): ErrorInfo {
     if (error instanceof AccountApiError) {
-        const key = ERROR_KEY_BY_CODE[error.code ?? ""];
-        if (key !== undefined) return t(key);
+        if (error.errorInfo !== null) return error.errorInfo;
         // Only true transport failures (the request never reached the server)
         // warrant the network message; status-less local parsing failures of a
         // received response fall through to the generic message.
-        if (error.transportFailure) return t("account.error.network");
+        if (error.transportFailure) return Errors.networkUnavailable();
     }
-    return t("account.error.generic");
+    return Errors.unexpected();
 }
-
-const ERROR_KEY_BY_CODE: Record<string, TranslationKey> = {
-    invalid_credentials: "account.error.invalidCredentials",
-    email_taken: "account.error.emailTaken",
-    otp_invalid: "account.error.otpInvalid",
-    otp_expired: "account.error.otpExpired",
-    email_unverified: "account.error.emailUnverified",
-    already_verified: "account.error.alreadyVerified",
-    invalid_token: "account.error.invalidToken",
-    rate_limited: "account.error.rateLimited",
-    internal: "account.error.internal",
-    // `bad_request` indicates a client-side bug, not a user-recoverable
-    // condition, so it intentionally falls back to the generic message.
-};

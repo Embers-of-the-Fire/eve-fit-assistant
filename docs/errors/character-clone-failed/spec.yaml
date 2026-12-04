@@ -1,0 +1,10 @@
+id: 24024
+tag: character.clone-failed
+severity: error
+content:
+  en:
+    title: Character profile could not be copied
+    short: The copied character profile could not be stored. Check storage access and available space, then try again.
+  zh:
+    title: 无法复制角色档案
+    short: 无法存储角色档案副本。请检查存储访问权限和可用空间，然后重试。

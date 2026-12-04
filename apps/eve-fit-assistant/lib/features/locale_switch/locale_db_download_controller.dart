@@ -1,10 +1,10 @@
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/locale_switch/locale_db_download_state.dart";
 import "package:eve_fit_assistant/storage/repo/hash.dart";
 import "package:eve_fit_assistant/storage/repo/localization_db.dart";
 import "package:eve_fit_assistant/storage/repo/paths.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
-import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
 import "package:riverpod_annotation/riverpod_annotation.dart";
 
 part "locale_db_download_controller.g.dart";
@@ -35,7 +35,10 @@ class LocaleDbDownloadController extends _$LocaleDbDownloadController {
       final entry = proxy?.entry(resourceId);
       if (entry == null) {
         warning("Locale DB download: $resourceId absent from the checkout index");
-        state = const LocaleDbDownloadState.failed(reason: LocaleDbDownloadFailureReason.unknown);
+        state = LocaleDbDownloadState.failed(
+          reason: LocaleDbDownloadFailureReason.unknown,
+          error: Errors.localeDbDownloadUnavailable(),
+        );
         return;
       }
 
@@ -56,11 +59,16 @@ class LocaleDbDownloadController extends _$LocaleDbDownloadController {
           );
       if (result.isLeft()) {
         final err = result.getLeft().toNullable()!;
-        warning("Locale DB download failed for $locale: $err");
+        warning("Locale DB download failed for $locale: ${err.error}");
+        if (err.cancelled) {
+          state = const LocaleDbDownloadState.idle();
+          return;
+        }
         state = LocaleDbDownloadState.failed(
-          reason: err is CatalogNetworkError
+          reason: err.error.id == 1001
               ? LocaleDbDownloadFailureReason.network
               : LocaleDbDownloadFailureReason.unknown,
+          error: err.error,
         );
         return;
       }
@@ -68,7 +76,10 @@ class LocaleDbDownloadController extends _$LocaleDbDownloadController {
       final bytes = result.getRight().toNullable()!;
       if (RepoHash.hashContent(bytes) != entry.contentHash) {
         warning("Locale DB download content hash mismatch for $locale");
-        state = const LocaleDbDownloadState.failed(reason: LocaleDbDownloadFailureReason.integrity);
+        state = LocaleDbDownloadState.failed(
+          reason: LocaleDbDownloadFailureReason.integrity,
+          error: Errors.localeDbDownloadIntegrity(),
+        );
         return;
       }
       await ref
@@ -83,7 +94,10 @@ class LocaleDbDownloadController extends _$LocaleDbDownloadController {
       state = const LocaleDbDownloadState.ready();
     } on Object catch (e, st) {
       warning("Locale DB download failed for $locale: $e", stackTrace: st);
-      state = const LocaleDbDownloadState.failed(reason: LocaleDbDownloadFailureReason.unknown);
+      state = LocaleDbDownloadState.failed(
+        reason: LocaleDbDownloadFailureReason.unknown,
+        error: e is ErrorInfo ? e : Errors.unexpected(),
+      );
     }
   }
 }

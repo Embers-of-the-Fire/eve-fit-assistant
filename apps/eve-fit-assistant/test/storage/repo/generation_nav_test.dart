@@ -1,9 +1,12 @@
 @TestOn("vm")
 library;
 
+import "dart:typed_data";
+
 import "package:efa_compat/io.dart" show Directory;
-import "package:eve_fit_assistant/config/logger.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/resource_index.pb.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
 import "package:eve_fit_assistant/storage/repo/generation_nav.dart";
 import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
@@ -149,7 +152,7 @@ void main() {
   test("servers whose resource index fetch fails are excluded", () async {
     when(
       () => mockRemote.fetchResourceIndex("snap-a"),
-    ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "boom")));
+    ).thenAnswer((_) async => Left(CatalogNetworkError(message: "boom")));
     when(
       () => mockRemote.fetchResourceIndex("snap-b"),
     ).thenAnswer((_) async => Right(resourceIndexBytes(formatVersion: 2, entries: [])));
@@ -159,5 +162,49 @@ void main() {
     expect(data.servers.map((s) => s.serverId).toList(), ["tranquility"]);
     expect(data.blobsForServer.containsKey("serenity"), isFalse);
     expect(data.snapshotHashForServer["serenity"], "snap-a");
+    expect(data.failuresForServer["serenity"]!.error.id, ErrorIds.networkUnavailable);
+    expect(data.failuresForServer["serenity"]!.retryable, isTrue);
+  });
+
+  test("fully blocked selection exposes unsupported index and update metadata", () async {
+    when(
+      () => mockRemote.fetchResourceIndex(any()),
+    ).thenAnswer((_) async => Right(resourceIndexBytes(formatVersion: 99, entries: [])));
+    final result = await service.fetchServerSelectionData(
+      channel: Channel.testing,
+      channelName: fixtureChannelName,
+      context: const ResourceResolutionContext(locale: "en"),
+    );
+    final failure = result.getLeft().toNullable()!;
+    expect(failure.error.id, ErrorIds.resourceIndexUnsupported);
+    expect(failure.retryable, isFalse);
+    expect(failure.requiresAppUpdate, isTrue);
+  });
+
+  test("malformed protobuf is a registered navigation failure", () async {
+    when(
+      () => mockRemote.fetchServerIndex(any()),
+    ).thenAnswer((_) async => Right(Uint8List.fromList([255])));
+    final result = await service.fetchServers(
+      channel: Channel.testing,
+      channelName: fixtureChannelName,
+    );
+    final failure = result.getLeft().toNullable()!;
+    expect(failure.error.id, ErrorIds.generationNavigationSchema);
+    expect(failure.retryable, isFalse);
+  });
+
+  test("navigation preserves unknown catalog identity and explicit retry metadata", () async {
+    const unknown = ErrorInfo(id: 4294967295, tag: "future.catalog.failure");
+    when(
+      () => mockRemote.fetchHeadMeta(any()),
+    ).thenAnswer((_) async => Left(CatalogNetworkError(error: unknown, retryable: false)));
+    final result = await service.fetchServers(
+      channel: Channel.testing,
+      channelName: fixtureChannelName,
+    );
+    final failure = result.getLeft().toNullable()!;
+    expect(failure.error, same(unknown));
+    expect(failure.retryable, isFalse);
   });
 }

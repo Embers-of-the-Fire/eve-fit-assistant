@@ -1,0 +1,17 @@
+id: 12005
+tag: fit.import.efa-version-unsupported
+severity: error
+attributes:
+  version:
+    type: uint32
+    optional: true
+    description:
+      en: The payload format version declared by the imported text, when known.
+      zh: 导入文本声明的数据格式版本（已知时）。
+content:
+  en:
+    title: Unsupported EFA version
+    short: This EFA export uses a newer format version. Update the app and try again.
+  zh:
+    title: 不支持的 EFA 版本
+    short: 该 EFA 导出使用的格式版本较新。请更新应用后重试。

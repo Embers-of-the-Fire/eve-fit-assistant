@@ -1,5 +1,7 @@
+use efa_error::{ErrorInfo, factories};
 use prost::Message;
 use serde::Serialize;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use worker::*;
@@ -29,6 +31,18 @@ struct ArtifactResponse {
     error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     errors: Option<HashMap<String, String>>,
+    // Additive registered identity for a top-level failure (see
+    // docs/dev/error-registry.md); absent on success.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_id: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attributes: Option<serde_json::Value>,
+    // Parallel structured map for partial per-channel failures; the legacy
+    // string map above is retained unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_details: Option<HashMap<String, serde_json::Value>>,
 }
 
 #[derive(Serialize)]
@@ -138,16 +152,53 @@ fn add_cors(res: &mut Response) -> Result<()> {
     Ok(())
 }
 
-fn artifact_error_response(msg: &str, status: u16) -> Result<Response> {
-    let res = Response::from_json(&ArtifactResponse {
+fn artifact_error_body(info: &ErrorInfo, msg: &str) -> ArtifactResponse {
+    ArtifactResponse {
         ok: false,
         artifacts: None,
         channels: vec![],
         default_channel: String::new(),
         error: Some(msg.to_string()),
         errors: None,
-    })?;
+        error_id: Some(info.id),
+        tag: Some(info.tag.clone()),
+        attributes: Some(json!(info.attributes)),
+        error_details: None,
+    }
+}
+
+fn artifact_error_response(info: &ErrorInfo, msg: &str, status: u16) -> Result<Response> {
+    let res = Response::from_json(&artifact_error_body(info, msg))?;
     Ok(res.with_status(status))
+}
+
+/// Additive JSON failure body for the download endpoint: the legacy
+/// plain-text message becomes the `error` field and the registered identity
+/// (`error_id`, `tag`, `attributes`) is added alongside. Errno is derived
+/// client-side and never sent on the wire.
+fn json_error_body(info: &ErrorInfo, legacy_message: &str) -> serde_json::Value {
+    json!({
+        "ok": false,
+        "error": legacy_message,
+        "error_id": info.id,
+        "tag": info.tag,
+        "attributes": info.attributes,
+    })
+}
+
+fn json_error_response(info: &ErrorInfo, legacy_message: &str, status: u16) -> Result<Response> {
+    Ok(Response::from_json(&json_error_body(info, legacy_message))?.with_status(status))
+}
+
+/// Structured per-channel failure entry for the additive `error_details`
+/// map, parallel to the legacy string map.
+fn channel_error_detail() -> serde_json::Value {
+    let info = factories::release_channel_unavailable();
+    json!({
+        "error_id": info.id,
+        "tag": info.tag,
+        "attributes": info.attributes,
+    })
 }
 
 async fn fetch_channel_artifact(bucket: &Bucket, channel: &str) -> Result<Option<RawArtifactInfo>> {
@@ -294,7 +345,12 @@ async fn main(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         .await
     {
         Ok(res) => res,
-        Err(e) => Response::error(e.to_string(), 500)?,
+        Err(e) => {
+            // Unexpected failure: log the real cause and return a scrubbed,
+            // additive JSON body instead of the internal error text.
+            console_error!("release worker request failed: {e}");
+            json_error_response(&factories::unexpected(), "internal server error", 500)?
+        }
     };
     add_cors(&mut res)?;
     Ok(res)
@@ -304,8 +360,12 @@ async fn handle_artifacts(req: Request, env: Env) -> Result<Response> {
     let bucket = match env.bucket("RELEASE_BUCKET") {
         Ok(b) => b,
         Err(e) => {
+            // Configuration faults are operator-facing: log the real cause
+            // and return a fixed, scrubbed message.
+            console_error!("RELEASE_BUCKET binding not configured: {e}");
             return artifact_error_response(
-                &format!("RELEASE_BUCKET binding not configured: {}", e),
+                &factories::release_misconfigured(),
+                "RELEASE_BUCKET binding not configured",
                 500,
             );
         }
@@ -321,11 +381,17 @@ async fn handle_artifacts(req: Request, env: Env) -> Result<Response> {
     {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return artifact_error_response("channel registry not found", 404);
+            return artifact_error_response(
+                &factories::release_registry_not_found(),
+                "channel registry not found",
+                404,
+            );
         }
         Err(e) => {
+            console_error!("failed to read channel registry: {e}");
             return artifact_error_response(
-                &format!("failed to read channel registry: {}", e),
+                &factories::unexpected(),
+                "failed to read channel registry",
                 500,
             );
         }
@@ -346,12 +412,17 @@ async fn handle_artifacts(req: Request, env: Env) -> Result<Response> {
 
     let mut artifacts = HashMap::new();
     let mut errors = HashMap::new();
+    let mut error_details = HashMap::new();
     for ch in &channels {
         let raw = match fetch_channel_artifact(&bucket, ch).await {
             Ok(Some(raw)) => raw,
             Ok(None) => continue,
             Err(e) => {
+                // Partial per-channel failure: the legacy string map is
+                // retained and a parallel structured map carries the
+                // registered identity.
                 errors.insert(ch.clone(), e.to_string());
+                error_details.insert(ch.clone(), channel_error_detail());
                 continue;
             }
         };
@@ -399,6 +470,14 @@ async fn handle_artifacts(req: Request, env: Env) -> Result<Response> {
         } else {
             Some(errors)
         },
+        error_id: None,
+        tag: None,
+        attributes: None,
+        error_details: if error_details.is_empty() {
+            None
+        } else {
+            Some(error_details)
+        },
     })
     .map_err(|e| Error::RustError(format!("serialization error: {}", e)))?;
     Response::ok(body)
@@ -411,13 +490,27 @@ async fn handle_download(
     variant: &str,
     hash: &str,
 ) -> Result<Response> {
-    let bucket = env
-        .bucket("RELEASE_BUCKET")
-        .map_err(|e| Error::RustError(format!("RELEASE_BUCKET binding not configured: {}", e)))?;
+    let bucket = match env.bucket("RELEASE_BUCKET") {
+        Ok(b) => b,
+        Err(e) => {
+            console_error!("RELEASE_BUCKET binding not configured: {e}");
+            return json_error_response(
+                &factories::release_misconfigured(),
+                "RELEASE_BUCKET binding not configured",
+                500,
+            );
+        }
+    };
 
     let artifact = match fetch_channel_artifact(&bucket, channel).await? {
         Some(a) => a,
-        None => return Response::error(format!("channel not found: {}", channel), 404),
+        None => {
+            return json_error_response(
+                &factories::release_channel_not_found(channel),
+                &format!("channel not found: {}", channel),
+                404,
+            );
+        }
     };
 
     #[derive(Clone, Copy)]
@@ -468,7 +561,11 @@ async fn handle_download(
     let (platform, info) = match candidates.iter().find(|(_, v)| v.content_hash == hash) {
         Some((p, v)) => (*p, *v),
         None if candidates.is_empty() => {
-            return Response::error(format!("variant not found: {}/{}", channel, variant), 404);
+            return json_error_response(
+                &factories::release_variant_not_found(channel, variant),
+                &format!("variant not found: {}/{}", channel, variant),
+                404,
+            );
         }
         None => {
             let current = candidates
@@ -476,8 +573,9 @@ async fn handle_download(
                 .map(|(p, v)| format!("{}: {}", p.name(), v.content_hash))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let mut res = Response::error(
-                format!(
+            let mut res = json_error_response(
+                &factories::release_stale_content_hash(channel, variant),
+                &format!(
                     "stale content hash for {}/{}: {} (current: {})",
                     channel, variant, hash, current
                 ),
@@ -491,7 +589,13 @@ async fn handle_download(
     let path = blob_path(&info.identifier, &info.content_hash);
     let object = match bucket.get(&path).execute().await? {
         Some(o) => o,
-        None => return Response::error(format!("blob not found: {}", path), 404),
+        None => {
+            return json_error_response(
+                &factories::release_blob_not_found(),
+                &format!("blob not found: {}", path),
+                404,
+            );
+        }
     };
 
     let body = object
@@ -535,4 +639,212 @@ async fn handle_download(
     )?;
     headers.set("Cache-Control", "public, max-age=31536000, immutable")?;
     Ok(res)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artifact_error_body_is_legacy_shape_plus_additive_identity() {
+        let body = artifact_error_body(
+            &factories::release_misconfigured(),
+            "RELEASE_BUCKET binding not configured",
+        );
+        assert_eq!(
+            serde_json::to_value(&body).unwrap(),
+            json!({
+                "ok": false,
+                "channels": [],
+                "defaultChannel": "",
+                "error": "RELEASE_BUCKET binding not configured",
+                "error_id": 35001,
+                "tag": "release.misconfigured",
+                "attributes": {},
+            })
+        );
+    }
+
+    #[test]
+    fn artifact_error_body_covers_registry_and_unexpected_identities() {
+        let not_found = serde_json::to_value(artifact_error_body(
+            &factories::release_registry_not_found(),
+            "channel registry not found",
+        ))
+        .unwrap();
+        assert_eq!(not_found["error_id"], 35002);
+        assert_eq!(not_found["tag"], "release.registry.not-found");
+        assert_eq!(not_found["error"], "channel registry not found");
+
+        let unexpected = serde_json::to_value(artifact_error_body(
+            &factories::unexpected(),
+            "failed to read channel registry",
+        ))
+        .unwrap();
+        assert_eq!(unexpected["error_id"], 1000);
+        assert_eq!(unexpected["tag"], "common.unexpected");
+        assert_eq!(unexpected["attributes"], json!({}));
+    }
+
+    #[test]
+    fn artifact_success_body_keeps_the_legacy_shape() {
+        let mut variants = HashMap::new();
+        variants.insert(
+            "general".to_string(),
+            VariantInfo {
+                identifier: "id".to_string(),
+                content_hash: "ab".repeat(32),
+                size: 42,
+                download_url: "https://example.com/dl".to_string(),
+            },
+        );
+        let mut artifacts = HashMap::new();
+        artifacts.insert(
+            "stable".to_string(),
+            ArtifactInfo {
+                id: "stable".to_string(),
+                version: "1.0.0".to_string(),
+                android: Some(variants),
+                linux: None,
+                windows: None,
+            },
+        );
+        let body = ArtifactResponse {
+            ok: true,
+            artifacts: Some(artifacts),
+            channels: vec!["stable".to_string()],
+            default_channel: "stable".to_string(),
+            error: None,
+            errors: None,
+            error_id: None,
+            tag: None,
+            attributes: None,
+            error_details: None,
+        };
+        let value = serde_json::to_value(&body).unwrap();
+        let object = value.as_object().unwrap();
+        // Success responses carry no error fields at all.
+        assert_eq!(
+            object.keys().collect::<Vec<_>>(),
+            vec!["artifacts", "channels", "defaultChannel", "ok"]
+        );
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["artifacts"]["stable"]["version"], "1.0.0");
+        assert_eq!(
+            value["artifacts"]["stable"]["android"]["general"]["size"],
+            42
+        );
+    }
+
+    #[test]
+    fn channel_error_detail_is_the_structured_parallel_of_the_string_map() {
+        assert_eq!(
+            channel_error_detail(),
+            json!({
+                "error_id": 35003,
+                "tag": "release.channel.unavailable",
+                "attributes": {},
+            })
+        );
+    }
+
+    #[test]
+    fn partial_artifact_failure_preserves_both_maps_and_available_channels() {
+        let body = ArtifactResponse {
+            ok: true,
+            artifacts: Some(HashMap::from([(
+                "stable".to_owned(),
+                ArtifactInfo {
+                    id: "stable".to_owned(),
+                    version: "1.0.0".to_owned(),
+                    android: None,
+                    linux: None,
+                    windows: None,
+                },
+            )])),
+            channels: vec!["stable".to_owned(), "testing".to_owned()],
+            default_channel: "stable".to_owned(),
+            error: None,
+            errors: Some(HashMap::from([(
+                "testing".to_owned(),
+                "legacy channel diagnostic".to_owned(),
+            )])),
+            error_id: None,
+            tag: None,
+            attributes: None,
+            error_details: Some(HashMap::from([(
+                "testing".to_owned(),
+                channel_error_detail(),
+            )])),
+        };
+        let value = serde_json::to_value(body).unwrap();
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["artifacts"]["stable"]["version"], "1.0.0");
+        assert_eq!(value["channels"], json!(["stable", "testing"]));
+        assert_eq!(value["errors"]["testing"], "legacy channel diagnostic");
+        assert_eq!(value["error_details"]["testing"]["error_id"], 35003);
+        assert!(value.get("error_id").is_none());
+        assert!(value.get("errno").is_none());
+    }
+
+    #[test]
+    fn download_error_bodies_are_additive_json() {
+        let channel = serde_json::to_value(json_error_body(
+            &factories::release_channel_not_found("serenity"),
+            "channel not found: serenity",
+        ))
+        .unwrap();
+        assert_eq!(
+            channel,
+            json!({
+                "ok": false,
+                "error": "channel not found: serenity",
+                "error_id": 35004,
+                "tag": "release.channel.not-found",
+                "attributes": {"channel": "serenity"},
+            })
+        );
+
+        let variant = json_error_body(
+            &factories::release_variant_not_found("serenity", "general"),
+            "variant not found: serenity/general",
+        );
+        assert_eq!(variant["error_id"], 35005);
+        assert_eq!(
+            variant["attributes"],
+            json!({"channel": "serenity", "variant": "general"})
+        );
+
+        let stale = json_error_body(
+            &factories::release_stale_content_hash("serenity", "general"),
+            "stale content hash for serenity/general: 00 (current: android: ab)",
+        );
+        assert_eq!(stale["error_id"], 35006);
+        assert_eq!(stale["tag"], "release.content-hash.stale");
+        assert_eq!(
+            stale["attributes"],
+            json!({"channel": "serenity", "variant": "general"})
+        );
+
+        let blob = json_error_body(
+            &factories::release_blob_not_found(),
+            "blob not found: efa/v2/assets/blobs/ab/cd/ef",
+        );
+        assert_eq!(blob["error_id"], 35007);
+        assert_eq!(blob["attributes"], json!({}));
+    }
+
+    #[test]
+    fn download_unexpected_body_is_scrubbed() {
+        let body = json_error_body(&factories::unexpected(), "internal server error");
+        assert_eq!(body["error_id"], 1000);
+        assert_eq!(body["tag"], "common.unexpected");
+        assert_eq!(body["error"], "internal server error");
+    }
+
+    #[test]
+    fn sanitize_filename_part_keeps_release_filenames_stable() {
+        assert_eq!(sanitize_filename_part("1.0.0-beta.1"), "1.0.0-beta.1");
+        assert_eq!(sanitize_filename_part("1.0.0 (nightly)"), "1.0.0--nightly-");
+    }
 }

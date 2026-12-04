@@ -1,0 +1,16 @@
+id: 12008
+tag: fit.import.ship-unavailable
+severity: error
+attributes:
+  ship_name:
+    type: string
+    description:
+      en: The ship name from the imported fit that the game data does not contain.
+      zh: 导入配装中当前游戏数据不含有的舰船名称。
+content:
+  en:
+    title: Ship not in game data
+    short: "The current game data does not contain the ship {ship_name}. Update the game data and try again."
+  zh:
+    title: 游戏数据中没有该舰船
+    short: "当前游戏数据中没有舰船 {ship_name}。请更新游戏数据后重试。"

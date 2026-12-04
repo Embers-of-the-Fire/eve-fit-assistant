@@ -267,6 +267,25 @@ def load_manual_tree() -> ManualFolderNode:
         if root_spec.exists():
             declared = _load_root_metadata(root_spec).children
         _load_children(MANUAL_SOURCE_ROOT, "", seen_ids, root, declared)
+    reference = next((folder for folder in root.folders if folder.id == "reference"), None)
+    if reference is not None:
+        from bootstrap.error_registry.manual import load_error_folder
+
+        error_folder = load_error_folder()
+        if error_folder is not None:
+            generated_ids = {error_folder.id, *(doc.id for doc in error_folder.docs)}
+            duplicates = sorted(generated_ids & seen_ids)
+            if duplicates:
+                raise ValueError(f"Duplicate generated manual entry ids: {duplicates}")
+            error_folder.order = (
+                max(
+                    (child.order for child in [*reference.folders, *reference.docs]),
+                    default=-1,
+                )
+                + 1
+            )
+            seen_ids.update(generated_ids)
+            reference.folders.append(error_folder)
     return root
 
 

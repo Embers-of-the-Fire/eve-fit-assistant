@@ -6,6 +6,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/src/platform_client.dart";
 import "package:efa_proto/fit_request.pb.dart";
 import "package:efa_proto/fit_snapshot.pb.dart";
@@ -443,7 +444,156 @@ void main() {
           isA<PlatformApiException>()
               .having((e) => e.statusCode, "statusCode", 400)
               .having((e) => e.code, "code", "bad_request")
-              .having((e) => e.message, "message", "malformed cursor"),
+              .having((e) => e.message, "message", "malformed cursor")
+              .having((e) => e.errorInfo, "errorInfo", isNull),
+        ),
+      );
+    });
+
+    test("decodes the canonical ErrorInfo envelope", () async {
+      final client = _clientWith(
+        (options) async => _json({
+          "error": {
+            "id": ErrorIds.fitImportUnknownType,
+            "tag": "fit.import.unknown-type",
+            "attributes": {"type_name": "Heron"},
+          },
+        }, 422),
+      );
+      await expectLater(
+        client.listPosts,
+        throwsA(
+          isA<PlatformApiException>()
+              .having((e) => e.statusCode, "statusCode", 422)
+              .having((e) => e.code, "code", isNull)
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.fitImportUnknownType)
+              .having((e) => e.errorInfo?.tag, "errorInfo.tag", "fit.import.unknown-type")
+              .having((e) => e.errorInfo?.attributes["type_name"], "type_name", "Heron"),
+        ),
+      );
+    });
+
+    test("decodes the additive envelope, keeping the legacy code and message", () async {
+      final client = _clientWith(
+        (options) async => _json({
+          "error": "rate_limited",
+          "message": "slow down",
+          "error_id": ErrorIds.platformAccountRateLimited,
+          "tag": "platform.account.rate-limited",
+          "attributes": {"retry_after_seconds": 42},
+        }, 429),
+      );
+      await expectLater(
+        client.listPosts,
+        throwsA(
+          isA<PlatformApiException>()
+              .having((e) => e.statusCode, "statusCode", 429)
+              .having((e) => e.code, "code", "rate_limited")
+              .having((e) => e.message, "message", "slow down")
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.platformAccountRateLimited)
+              .having(
+                (e) => e.errorInfo?.attributes["retry_after_seconds"],
+                "retry_after_seconds",
+                42,
+              ),
+        ),
+      );
+    });
+
+    test("the numeric ID wins over a conflicting tag", () async {
+      final client = _clientWith(
+        (options) async => _json({
+          "error": {
+            "id": ErrorIds.platformAccountInvalidCredentials,
+            "tag": "fit.import.unknown-type",
+          },
+        }, 401),
+      );
+      await expectLater(
+        client.listPosts,
+        throwsA(
+          isA<PlatformApiException>().having(
+            (e) => e.errorInfo?.definition?.slug,
+            "errorInfo.definition.slug",
+            "platform-account-invalid-credentials",
+          ),
+        ),
+      );
+    });
+
+    test("preserves unknown IDs and attributes", () async {
+      final client = _clientWith(
+        (options) async => _json({
+          "error": {
+            "id": 4294967295,
+            "tag": "future.unknown",
+            "attributes": {"detail": "x", "count": 2},
+          },
+        }, 500),
+      );
+      await expectLater(
+        client.listPosts,
+        throwsA(
+          isA<PlatformApiException>()
+              .having((e) => e.errorInfo?.id, "errorInfo.id", 4294967295)
+              .having((e) => e.errorInfo?.tag, "errorInfo.tag", "future.unknown")
+              .having((e) => e.errorInfo?.attributes, "attributes", {"detail": "x", "count": 2})
+              .having((e) => e.errorInfo?.definition, "errorInfo.definition", isNull),
+        ),
+      );
+    });
+
+    test("an undecodable error body is a malformed boundary (1000)", () async {
+      final client = _clientWith(
+        (options) async => ResponseBody.fromString(
+          "<html>Bad Gateway</html>",
+          502,
+          headers: {
+            Headers.contentTypeHeader: ["text/html"],
+          },
+        ),
+      );
+      await expectLater(
+        client.listPosts,
+        throwsA(
+          isA<PlatformApiException>()
+              .having((e) => e.statusCode, "statusCode", 502)
+              .having((e) => e.code, "code", isNull)
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.unexpected),
+        ),
+      );
+    });
+
+    test("an envelope-less JSON error body is a malformed boundary (1000)", () async {
+      final client = _clientWith((options) async => _json({"foo": "bar"}, 500));
+      await expectLater(
+        client.listPosts,
+        throwsA(
+          isA<PlatformApiException>()
+              .having((e) => e.statusCode, "statusCode", 500)
+              .having((e) => e.code, "code", isNull)
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.unexpected),
+        ),
+      );
+    });
+
+    test("a null success body is a malformed boundary (1000)", () async {
+      final client = _clientWith(
+        (options) async => ResponseBody.fromString(
+          "null",
+          200,
+          headers: {
+            Headers.contentTypeHeader: ["application/json"],
+          },
+        ),
+      );
+      await expectLater(
+        client.listPosts,
+        throwsA(
+          isA<PlatformApiException>()
+              .having((e) => e.statusCode, "statusCode", isNull)
+              .having((e) => e.message, "message", "empty response body")
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.unexpected),
         ),
       );
     });
@@ -461,6 +611,7 @@ void main() {
           isA<PlatformApiException>()
               .having((e) => e.statusCode, "statusCode", isNull)
               .having((e) => e.code, "code", isNull)
+              .having((e) => e.errorInfo?.id, "errorInfo.id", ErrorIds.networkUnavailable)
               .having(
                 (e) => e.message,
                 "message",

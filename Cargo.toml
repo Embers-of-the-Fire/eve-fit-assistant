@@ -5,6 +5,7 @@ members = [
     "apps/eve-fit-assistant/rust",
     "apps/eve-fit-assistant/rust/lib/efa-chat",
     "packages/eve-fit-os",
+    "packages/efa_error/rust",
 ]
 default-members = ["apps/eve-fit-assistant/rust"]
 resolver = "3"

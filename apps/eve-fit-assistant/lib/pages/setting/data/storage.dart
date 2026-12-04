@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:math" show min;
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
@@ -166,7 +167,9 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
                   .when(
                     data: (overview) => _buildOverviewCard(overview, channelName),
                     loading: _buildOverviewLoading,
-                    error: (err, _) => _buildOverviewError(err.toString()),
+                    error: (_, _) => _buildOverviewError(
+                      formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
+                    ),
                   ),
             ),
 
@@ -396,7 +399,8 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
 
   void _showOperationError(Object error) {
     if (!mounted) return;
-    final msg = context.l10n.storageOperationError(message: error.toString());
+    final info = error is ErrorInfo ? error : Errors.unexpected();
+    final msg = formatInlineError(info, locale: context.locale.languageCode);
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 3)));
@@ -526,7 +530,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
       if (!mounted) return;
       final l10n = context.l10n;
       final msg = result.match(
-        (err) => "${l10n.storageForceSyncFailed}: $err",
+        (err) => formatInlineError(err.error, locale: context.locale.languageCode),
         (_) => l10n.storageForceSyncDone,
       );
       setState(() => _forceSyncResult = msg);
@@ -562,7 +566,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
       final result = await ref.read(repoServiceProvider).clearAllStorage();
       if (!mounted) return;
       final msg = result.match(
-        (err) => "${l10n.storageClearAllFailed}: $err",
+        (err) => formatInlineError(err.error, locale: context.locale.languageCode),
         (_) => l10n.storageClearAllDone,
       );
       if (result.isLeft()) {

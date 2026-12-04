@@ -2,6 +2,8 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:dio/dio.dart";
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/cache_manager.dart";
 import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_head_meta.dart";
@@ -11,27 +13,51 @@ import "package:flutter/foundation.dart" show kIsWeb;
 import "package:fpdart/fpdart.dart";
 
 /// Errors that may occur during remote catalog operations.
-sealed class CatalogError {
-  const CatalogError();
+sealed class CatalogError implements Exception {
+  const CatalogError({required this.error, required this.retryable, this.cancelled = false});
+
+  final ErrorInfo error;
+  final bool retryable;
+  final bool cancelled;
+
+  /// Compatibility for callers being migrated separately. Registry content is
+  /// always the presentation source, including through this legacy accessor.
+  String get message => formatInlineError(error);
+
+  @override
+  String toString() => error.toString();
 }
 
 class CatalogNetworkError extends CatalogError {
-  const CatalogNetworkError({required this.message, this.statusCode});
+  CatalogNetworkError({
+    // Retained for existing callers. Raw text is no longer presentation data.
+    // ignore: avoid_unused_constructor_parameters
+    String? message,
+    this.statusCode,
+    ErrorInfo? error,
+    super.retryable = true,
+    super.cancelled,
+  }) : super(error: error ?? Errors.networkUnavailable());
 
-  final String message;
   final int? statusCode;
 }
 
 class CatalogNotFoundError extends CatalogError {
-  const CatalogNotFoundError({required this.message});
-
-  final String message;
+  CatalogNotFoundError({
+    // Retained for existing callers. Raw text is no longer presentation data.
+    // ignore: avoid_unused_constructor_parameters
+    String? message,
+    ErrorInfo? error,
+  }) : super(error: error ?? Errors.catalogNotFound(path: ""), retryable: false);
 }
 
 class CatalogParseError extends CatalogError {
-  const CatalogParseError({required this.message});
-
-  final String message;
+  CatalogParseError({
+    // Retained for existing callers. Raw text is no longer presentation data.
+    // ignore: avoid_unused_constructor_parameters
+    String? message,
+    ErrorInfo? error,
+  }) : super(error: error ?? Errors.catalogSchemaError(path: ""), retryable: false);
 }
 
 /// Fetches remote catalog data under `efa/v2/` with the shared HTTP cache.
@@ -86,6 +112,10 @@ class RemoteCatalogService {
       final mapped = Map<String, dynamic>.from(json);
       if (mapped.containsKey("defaultChannel") && !mapped.containsKey("active")) {
         mapped["active"] = mapped["defaultChannel"];
+      }
+      mapped.putIfAbsent("active", () => "");
+      if (mapped.containsKey("channels") && mapped["channels"] is! Map<String, dynamic>) {
+        throw const FormatException("Channel registry channels must be an object");
       }
       return ChannelRegistry.fromJson(mapped);
     });
@@ -191,19 +221,24 @@ class RemoteCatalogService {
       final response = await dio.getUri<String>(uri);
       final data = response.data;
       if (data == null) {
-        return Left(CatalogParseError(message: "Empty JSON response: $uri"));
+        return Left(_schemaError(uri));
       }
       final decoded = jsonDecode(data) as Object?;
       if (decoded is! Map<String, dynamic>) {
-        return Left(CatalogParseError(message: "JSON response is not an object: $uri"));
+        return Left(_schemaError(uri));
       }
       return Right(fromJson(decoded));
     } on DioException catch (e) {
       return Left(_mapDioException(e, uri));
-    } on FormatException catch (e) {
-      return Left(CatalogParseError(message: "Invalid JSON for $uri: ${e.message}"));
-    } catch (e) {
-      return Left(CatalogParseError(message: "Catalog parse error for $uri: $e"));
+    } on FormatException catch (e, stackTrace) {
+      warning("Invalid catalog JSON for $uri: $e", stackTrace: stackTrace);
+      return Left(_schemaError(uri));
+    } on TypeError catch (e, stackTrace) {
+      warning("Invalid catalog schema for $uri: $e", stackTrace: stackTrace);
+      return Left(_schemaError(uri));
+    } catch (e, stackTrace) {
+      warning("Unexpected catalog failure for $uri: $e", stackTrace: stackTrace);
+      return Left(CatalogNetworkError(error: Errors.unexpected(), retryable: false));
     }
   }
 
@@ -233,8 +268,8 @@ class RemoteCatalogService {
           onReceiveProgress: onReceiveProgress,
         );
         final data = response.data;
-        if (data == null) {
-          return Left(CatalogParseError(message: "Empty byte response: $uri"));
+        if (data == null || data.isEmpty) {
+          return Left(_schemaError(uri));
         }
         return Right(data);
       } on DioException catch (e) {
@@ -243,21 +278,52 @@ class RemoteCatalogService {
           continue;
         }
         return Left(_mapDioException(e, uri));
-      } catch (e) {
-        return Left(CatalogNetworkError(message: e.toString()));
+      } catch (e, stackTrace) {
+        warning("Unexpected catalog failure for $uri: $e", stackTrace: stackTrace);
+        return Left(CatalogNetworkError(error: Errors.unexpected(), retryable: false));
       }
     }
   }
 
   CatalogError _mapDioException(DioException exception, Uri uri) {
+    warning("Catalog request failed for $uri: $exception", stackTrace: exception.stackTrace);
     final status = exception.response?.statusCode;
-    if (status == 404) {
-      return CatalogNotFoundError(message: "Not found: $uri");
-    }
-    final statusMsg = status == null ? "" : " with HTTP $status";
-    return CatalogNetworkError(
-      message: exception.message ?? "Remote request failed for $uri$statusMsg",
-      statusCode: status,
+    final payload = exception.response?.data;
+    final upstream = ErrorInfo.tryParse(
+      payload is List<int> ? utf8.decode(payload, allowMalformed: true) : payload,
     );
+    if (status == 404) {
+      return CatalogNotFoundError(
+        error: upstream ?? Errors.catalogNotFound(path: _catalogPath(uri)),
+      );
+    }
+    final transport = switch (exception.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout ||
+      DioExceptionType.connectionError => true,
+      _ => false,
+    };
+    return CatalogNetworkError(
+      error:
+          upstream ??
+          (transport
+              ? Errors.networkUnavailable()
+              : status != null
+              ? Errors.catalogHttpError(path: _catalogPath(uri), statusCode: status)
+              : Errors.unexpected()),
+      statusCode: status,
+      retryable: _isRetryable(exception) || status == 429,
+      cancelled: exception.type == DioExceptionType.cancel,
+    );
+  }
+
+  CatalogParseError _schemaError(Uri uri) =>
+      CatalogParseError(error: Errors.catalogSchemaError(path: _catalogPath(uri)));
+
+  // Exclude the origin, credentials, and query parameters from safe attributes.
+  String _catalogPath(Uri uri) {
+    final prefix = _buildUri("").path;
+    return uri.path.startsWith(prefix) ? uri.path.substring(prefix.length) : "";
   }
 }

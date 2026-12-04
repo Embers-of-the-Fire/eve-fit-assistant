@@ -1,7 +1,9 @@
 import "package:dio/dio.dart";
 import "package:efa_compat/io.dart" show Platform;
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
-import "package:eve_fit_assistant/features/report/report_api.dart";
+import "package:eve_fit_assistant/features/report/errors.dart";
 import "package:eve_fit_assistant/features/report/report_schema.dart";
 
 const _workerOrigin = "https://api.efa-tech.dev";
@@ -33,13 +35,15 @@ class ManualFeedback {
 /// Submits manual feedback to the issue-redirect worker (`docs-flag` and
 /// `docs-question` endpoints, see `worker/issue-redirect`).
 class ManualFeedbackApi {
-  ManualFeedbackApi()
-    : _dio = createRemoteDio(
-        connectTimeout: const Duration(seconds: 10),
-        sendTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
-        extraHeaders: {"Content-Type": "application/json"},
-      );
+  ManualFeedbackApi({Dio? dio})
+    : _dio =
+          dio ??
+          createRemoteDio(
+            connectTimeout: const Duration(seconds: 10),
+            sendTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 15),
+            extraHeaders: {"Content-Type": "application/json"},
+          );
 
   final Dio _dio;
 
@@ -52,7 +56,7 @@ class ManualFeedbackApi {
   Future<IssueResult> _submitDocsFlag(ManualFeedback feedback, bool includeMetadata) async {
     final docId = feedback.docId;
     if (docId == null || docId.isEmpty) {
-      throw const ReportApiException("Cannot submit a doc issue report without a document id.");
+      throw ReportApiException(Errors.manualFeedbackDocumentMissing());
     }
     final data = <String, dynamic>{
       "language": feedback.locale,
@@ -82,22 +86,9 @@ class ManualFeedbackApi {
         data: data,
       );
       return IssueResult.fromJson(response.data!);
-    } on DioException catch (e) {
-      if (e.response != null && e.response?.data is Map<String, dynamic>) {
-        final body = e.response!.data as Map<String, dynamic>;
-        if (body.containsKey("error")) {
-          throw ReportApiException(body["error"] as String? ?? "Unknown error");
-        }
-      }
-      if (e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.sendTimeout ||
-          e.type == DioExceptionType.receiveTimeout ||
-          e.type == DioExceptionType.connectionError) {
-        throw const ReportApiException("Network error: could not reach the report server.");
-      }
-      throw ReportApiException("An unexpected error occurred: ${e.message}");
-    } on Object catch (e) {
-      throw ReportApiException("Failed to process server response: $e");
+    } on Object catch (cause, stackTrace) {
+      error("Manual feedback submission failed", error: cause, stackTrace: stackTrace);
+      Error.throwWithStackTrace(ReportApiException(ReportErrors.fromCause(cause)), stackTrace);
     }
   }
 

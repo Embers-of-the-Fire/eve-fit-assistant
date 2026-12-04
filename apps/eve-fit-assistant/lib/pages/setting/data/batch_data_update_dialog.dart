@@ -1,5 +1,7 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/error_details.dart";
 import "package:eve_fit_assistant/storage/repo/batch_data_update_status.dart";
 import "package:eve_fit_assistant/storage/repo/data_update_service.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
@@ -72,8 +74,17 @@ class BatchDataUpdateOperationDialog extends ConsumerWidget {
         return _buildProgress(context, progress);
       case BatchDataUpdateStatusApplied(:final result):
         return _buildResult(context, result);
-      case BatchDataUpdateStatusFailed(:final message):
-        return Text("${l10n.dataUpdateDialogFailureAllBody}\n\n$message");
+      case BatchDataUpdateStatusFailed(:final error):
+        final content = resolveErrorContent(error, locale: context.locale.languageCode);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(content.short),
+            const SizedBox(height: 8),
+            AppErrorDetails(error: error),
+          ],
+        );
     }
   }
 
@@ -145,7 +156,10 @@ class BatchDataUpdateOperationDialog extends ConsumerWidget {
           ...result.failures.entries.map(
             (e) => Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Text("${e.key}: ${e.value}", style: const TextStyle(fontSize: 12)),
+              child: Text(
+                "${e.key}: ${formatInlineError(e.value.error, locale: context.locale.languageCode)}",
+                style: const TextStyle(fontSize: 12),
+              ),
             ),
           ),
         ],

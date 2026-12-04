@@ -1,0 +1,23 @@
+id: 23006
+tag: app.update.verification-failed
+severity: error
+attributes:
+  expected_hash:
+    type: string
+    optional: true
+    description:
+      en: The SHA-256 content hash the update artifact was expected to match.
+      zh: 更新产物预期匹配的 SHA-256 内容哈希。
+  actual_hash:
+    type: string
+    optional: true
+    description:
+      en: The SHA-256 content hash computed from the downloaded artifact.
+      zh: 从下载的更新产物计算得到的 SHA-256 内容哈希。
+content:
+  en:
+    title: Update verification failed
+    short: The downloaded update did not pass integrity verification. Download it again.
+  zh:
+    title: 更新校验失败
+    short: 下载的更新未通过完整性校验。请重新下载。

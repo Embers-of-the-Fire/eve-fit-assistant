@@ -1,5 +1,6 @@
 import "package:eve_fit_assistant/components/wizard/wizard.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
+import "package:eve_fit_assistant/features/welcome/navigation_error.dart";
 import "package:eve_fit_assistant/storage/repo/generation_nav.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_registry.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
@@ -51,12 +52,13 @@ class _ChannelStepPageState extends ConsumerState<ChannelStepPage> {
         WizardAction(label: context.l10n.welcomeBackButton, onPressed: widget.onBack),
         WizardAction(label: context.l10n.welcomeSkipButton, onPressed: widget.onSkip),
       ],
-      content: WizardAsyncContent(
-        value: overview,
-        onRetry: () => ref.invalidate(channelOverviewProvider),
-        errorMessage: context.l10n.welcomeChannelError,
-        retryLabel: context.l10n.fitPageRetryAction,
-        builder: (data) => _buildList(context, data, locale),
+      content: overview.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (failure, _) => WelcomeNavigationError(
+          failure: failure,
+          onRetry: () => ref.invalidate(channelOverviewProvider),
+        ),
+        data: (data) => _buildList(context, data, locale),
       ),
     );
   }

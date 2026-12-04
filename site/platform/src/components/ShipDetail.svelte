@@ -1,9 +1,11 @@
 <script lang="ts">
+import type { ErrorInfo } from "efa-error-ts";
 import { onMount, untrack } from "svelte";
-import { fetchPosts, fetchShip } from "../lib/api";
+import { fetchPosts, fetchShip, platformErrorInfo } from "../lib/api";
 import { initLocale, locale, t } from "../lib/i18n.svelte";
 import type { Locale } from "../lib/translations";
 import type { PostSummary, ShipDetail, TimeWindow } from "../lib/types";
+import ErrorNotice from "./ErrorNotice.svelte";
 import PostCard from "./PostCard.svelte";
 
 const { shipTypeId }: { shipTypeId: number } = $props();
@@ -12,28 +14,28 @@ const PAGE_SIZE = 20;
 const WINDOWS: TimeWindow[] = ["24h", "7d", "30d", "all"];
 
 let detail = $state<ShipDetail | null>(null);
-let detailFailed = $state(false);
+let detailFailed = $state<ErrorInfo | null>(null);
 let posts = $state<PostSummary[]>([]);
 let nextCursor = $state<string | null>(null);
 let activeWindow = $state<TimeWindow>("all");
 let initialLoading = $state(true);
-let failed = $state(false);
+let failed = $state<ErrorInfo | null>(null);
 let loadingMore = $state(false);
-let loadMoreFailed = $state(false);
+let loadMoreFailed = $state<ErrorInfo | null>(null);
 let feedVersion = 0;
 let detailVersion = 0;
 let fetchedLocale: Locale | null = null;
 
 async function loadDetail() {
     const version = ++detailVersion;
-    detailFailed = false;
+    detailFailed = null;
     try {
         const result = await fetchShip(shipTypeId, locale.current);
         if (version !== detailVersion) return;
         detail = result;
-    } catch {
+    } catch (error) {
         if (version !== detailVersion) return;
-        detailFailed = true;
+        detailFailed = platformErrorInfo(error);
     }
 }
 
@@ -41,9 +43,9 @@ async function loadFirstPage() {
     const version = ++feedVersion;
     fetchedLocale = locale.current;
     loadingMore = false;
-    loadMoreFailed = false;
+    loadMoreFailed = null;
     initialLoading = true;
-    failed = false;
+    failed = null;
     try {
         const page = await fetchPosts(locale.current, {
             limit: PAGE_SIZE,
@@ -53,9 +55,9 @@ async function loadFirstPage() {
         if (version !== feedVersion) return;
         posts = page.posts;
         nextCursor = page.nextCursor;
-    } catch {
+    } catch (error) {
         if (version !== feedVersion) return;
-        failed = true;
+        failed = platformErrorInfo(error);
     } finally {
         if (version === feedVersion) initialLoading = false;
     }
@@ -65,7 +67,7 @@ async function loadMore() {
     if (!nextCursor || loadingMore) return;
     const version = feedVersion;
     loadingMore = true;
-    loadMoreFailed = false;
+    loadMoreFailed = null;
     try {
         const page = await fetchPosts(locale.current, {
             limit: PAGE_SIZE,
@@ -76,9 +78,9 @@ async function loadMore() {
         if (version !== feedVersion) return;
         posts = [...posts, ...page.posts];
         nextCursor = page.nextCursor;
-    } catch {
+    } catch (error) {
         if (version !== feedVersion) return;
-        loadMoreFailed = true;
+        loadMoreFailed = platformErrorInfo(error);
     } finally {
         if (version === feedVersion) loadingMore = false;
     }
@@ -132,9 +134,10 @@ onMount(() => {
             {t("ships.lastActive")}: {formatDate(detail.lastPostAt)}
         </p>
     {:else if detailFailed}
-        <h1 class="mt-2 text-3xl font-bold tracking-tight text-console-text">
-            {t("ship.notFound")}
-        </h1>
+        <ErrorNotice error={detailFailed} />
+        <button type="button" onclick={loadDetail} class="text-sm text-console-primary">
+            {t("feed.retry")}
+        </button>
     {:else}
         <div class="mt-2 h-8 w-48 animate-pulse rounded bg-console-surface-alt"></div>
         <div class="mt-2 h-4 w-72 animate-pulse rounded bg-console-surface-alt"></div>
@@ -167,7 +170,7 @@ onMount(() => {
         </ul>
     {:else if failed}
         <div class="rounded border border-console-border bg-console-surface p-4">
-            <p class="text-console-danger">{t("fits.error")}</p>
+            <ErrorNotice error={failed} />
             <button
                 type="button"
                 onclick={retry}
@@ -189,7 +192,7 @@ onMount(() => {
         {#if nextCursor}
             <div class="mt-4 text-center">
                 {#if loadMoreFailed}
-                    <p class="mb-2 text-sm text-console-danger">{t("feed.loadMoreFailed")}</p>
+                    <ErrorNotice error={loadMoreFailed} />
                 {/if}
                 <button
                     type="button"

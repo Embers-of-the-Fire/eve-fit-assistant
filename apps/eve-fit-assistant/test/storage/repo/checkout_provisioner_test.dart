@@ -4,10 +4,11 @@ library;
 import "dart:io";
 import "dart:typed_data";
 
-import "package:eve_fit_assistant/config/logger.dart";
-import "package:eve_fit_assistant/config/paths.dart" show PathProvider;
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/resource_index.pb.dart";
 import "package:efa_proto/server_index.pb.dart";
+import "package:eve_fit_assistant/config/logger.dart";
+import "package:eve_fit_assistant/config/paths.dart" show PathProvider;
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
 import "package:eve_fit_assistant/storage/fs/memory_blob_store.dart";
 import "package:eve_fit_assistant/storage/repo/assets.dart";
@@ -34,7 +35,7 @@ class MockRemoteCatalogService extends Mock implements RemoteCatalogService {}
 
 class MockCheckoutService extends Mock implements CheckoutService {}
 
-/// Returns a [CheckoutService] whose [createCheckout] returns [createResult]
+/// Returns a [CheckoutService] whose [CheckoutService.createCheckout] returns [createResult]
 /// or `Some("checkout-default")` by default.
 CheckoutService _testCheckoutService({Option<String>? createResult}) {
   final mock = MockCheckoutService();
@@ -46,7 +47,7 @@ CheckoutService _testCheckoutService({Option<String>? createResult}) {
       generationHash: any(named: "generationHash"),
       resourceSnapshotHash: any(named: "resourceSnapshotHash"),
     ),
-  ).thenAnswer((_) async => createResult ?? Some("checkout-default"));
+  ).thenAnswer((_) async => createResult ?? const Some("checkout-default"));
   return mock;
 }
 
@@ -97,7 +98,7 @@ void main() {
     GlobalLogger.init(logDir.path, enableDebugLog: false);
     registerFallbackValue(Uint8List(0));
     registerFallbackValue(
-      ResourceSnapshotMeta(
+      const ResourceSnapshotMeta(
         schemaVersion: 1,
         serverId: "",
         gameBuild: "",
@@ -204,7 +205,7 @@ void main() {
       provisioner = CheckoutProvisioner(
         remoteCatalog: mockRemoteCatalog,
         assetStore: fakeAssetStore,
-        checkoutService: _testCheckoutService(createResult: Some("checkout-001")),
+        checkoutService: _testCheckoutService(createResult: const Some("checkout-001")),
       );
       addTearDown(provisioner.dispose);
 
@@ -212,7 +213,7 @@ void main() {
         () => mockRemoteCatalog.fetchResourceIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(() => mockRemoteCatalog.fetchResourceSnapshotMeta(any())).thenAnswer(
-        (_) async => Right(
+        (_) async => const Right(
           ResourceSnapshotMeta(
             schemaVersion: 1,
             serverId: _testServerId,
@@ -274,7 +275,7 @@ void main() {
         () => mockRemoteCatalog.fetchResourceIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(() => mockRemoteCatalog.fetchResourceSnapshotMeta(any())).thenAnswer(
-        (_) async => Right(
+        (_) async => const Right(
           ResourceSnapshotMeta(
             schemaVersion: 1,
             serverId: _testServerId,
@@ -336,7 +337,7 @@ void main() {
         () => mockRemoteCatalog.fetchResourceIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(() => mockRemoteCatalog.fetchResourceSnapshotMeta(any())).thenAnswer(
-        (_) async => Right(
+        (_) async => const Right(
           ResourceSnapshotMeta(
             schemaVersion: 1,
             serverId: _testServerId,
@@ -372,6 +373,8 @@ void main() {
       final complete = states.last as ProvisionerComplete;
       expect(complete.failedBlobs.length, 1);
       expect(complete.failedBlobs.first, ridBad);
+      expect(complete.warning!.id, ErrorIds.provisioningBlobsIncomplete);
+      expect(complete.warning!.attributes["count"], 1);
 
       final downloadingStates = states.whereType<ProvisionerDownloading>().toList();
       expect(downloadingStates.last.failedCount, 1);
@@ -379,6 +382,30 @@ void main() {
   });
 
   group("Error states", () {
+    test("malformed protobuf emits a nonretryable registered failure", () async {
+      when(
+        () => mockRemoteCatalog.fetchResourceIndex(any()),
+      ).thenAnswer((_) async => Right(Uint8List.fromList([255])));
+      configureProvisioner();
+      final states = await collectStates();
+      final fatal = states.last as ProvisionerFatal;
+      expect(fatal.error.id, ErrorIds.provisioningIndexInvalid);
+      expect(fatal.retryable, isFalse);
+    });
+
+    test("unsupported index exposes app-update control separately", () async {
+      final index = ResourceIndex()..formatVersion = 99;
+      when(
+        () => mockRemoteCatalog.fetchResourceIndex(any()),
+      ).thenAnswer((_) async => Right(Uint8List.fromList(index.writeToBuffer())));
+      configureProvisioner();
+      final states = await collectStates();
+      final fatal = states.last as ProvisionerFatal;
+      expect(fatal.error.id, ErrorIds.resourceIndexUnsupported);
+      expect(fatal.retryable, isFalse);
+      expect(fatal.requiresAppUpdate, isTrue);
+    });
+
     test("emits Fatal(retryable: true) on resource index network error", () async {
       provisioner = CheckoutProvisioner(
         remoteCatalog: mockRemoteCatalog,
@@ -397,7 +424,7 @@ void main() {
       expect(states.last, isA<ProvisionerFatal>());
       final fatal = states.last as ProvisionerFatal;
       expect(fatal.retryable, isTrue);
-      expect(fatal.message, contains("connection refused"));
+      expect(fatal.error.id, ErrorIds.networkUnavailable);
     });
 
     test("emits Fatal(retryable: false) on parse error fetching index", () async {
@@ -418,7 +445,7 @@ void main() {
       expect(states.last, isA<ProvisionerFatal>());
       final fatal = states.last as ProvisionerFatal;
       expect(fatal.retryable, isFalse);
-      expect(fatal.message, contains("Failed to fetch resource index"));
+      expect(fatal.error.id, ErrorIds.catalogSchemaError);
     });
 
     test("emits Fatal when checkout creation fails", () async {
@@ -440,7 +467,7 @@ void main() {
         () => mockRemoteCatalog.fetchResourceIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(() => mockRemoteCatalog.fetchResourceSnapshotMeta(any())).thenAnswer(
-        (_) async => Right(
+        (_) async => const Right(
           ResourceSnapshotMeta(
             schemaVersion: 1,
             serverId: _testServerId,
@@ -468,7 +495,7 @@ void main() {
       expect(states.last, isA<ProvisionerFatal>());
       final fatal = states.last as ProvisionerFatal;
       expect(fatal.retryable, isFalse);
-      expect(fatal.message, contains("Failed to create checkout"));
+      expect(fatal.error.id, ErrorIds.provisioningCheckoutFailed);
     });
 
     test("emits Fatal when not configured", () async {
@@ -485,7 +512,8 @@ void main() {
       expect(states.length, 1);
       expect(states.first, isA<ProvisionerFatal>());
       final fatal = states.first as ProvisionerFatal;
-      expect(fatal.message, "Provisioner not configured");
+      expect(fatal.error.id, ErrorIds.unexpected);
+      expect(fatal.retryable, isFalse);
     });
   });
 
@@ -509,7 +537,7 @@ void main() {
         () => mockRemoteCatalog.fetchResourceIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(() => mockRemoteCatalog.fetchResourceSnapshotMeta(any())).thenAnswer(
-        (_) async => Right(
+        (_) async => const Right(
           ResourceSnapshotMeta(
             schemaVersion: 1,
             serverId: _testServerId,
@@ -652,7 +680,7 @@ void main() {
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(
         () => mockRemoteCatalog.fetchResourceSnapshotMeta(any()),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "metadata timeout")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "metadata timeout")));
       when(
         () => mockRemoteCatalog.fetchServerIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(si.writeToBuffer())));
@@ -670,7 +698,7 @@ void main() {
       expect(states.last, isA<ProvisionerFatal>());
       final fatal = states.last as ProvisionerFatal;
       expect(fatal.retryable, isTrue);
-      expect(fatal.message, contains("metadata timeout"));
+      expect(fatal.error.id, ErrorIds.networkUnavailable);
     });
   });
 
@@ -718,7 +746,7 @@ void main() {
         () => mockRemoteCatalog.fetchResourceIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(() => mockRemoteCatalog.fetchResourceSnapshotMeta(any())).thenAnswer(
-        (_) async => Right(
+        (_) async => const Right(
           ResourceSnapshotMeta(
             schemaVersion: 1,
             serverId: _testServerId,
@@ -794,7 +822,7 @@ void main() {
         () => mockRemoteCatalog.fetchResourceIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(() => mockRemoteCatalog.fetchResourceSnapshotMeta(any())).thenAnswer(
-        (_) async => Right(
+        (_) async => const Right(
           ResourceSnapshotMeta(
             schemaVersion: 1,
             serverId: _testServerId,
@@ -865,7 +893,7 @@ void main() {
         () => mockRemoteCatalog.fetchResourceIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(() => mockRemoteCatalog.fetchResourceSnapshotMeta(any())).thenAnswer(
-        (_) async => Right(
+        (_) async => const Right(
           ResourceSnapshotMeta(
             schemaVersion: 1,
             serverId: _testServerId,

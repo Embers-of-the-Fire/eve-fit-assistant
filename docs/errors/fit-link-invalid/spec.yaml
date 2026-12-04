@@ -1,0 +1,10 @@
+id: 12019
+tag: fit.link.invalid
+severity: error
+content:
+  en:
+    title: Invalid fit link
+    short: The fit link is invalid or uses an unsupported form. Ask for a fresh share link and try again.
+  zh:
+    title: 无效的配置链接
+    short: 该配置链接无效或形式不受支持。请获取新的分享链接后重试。

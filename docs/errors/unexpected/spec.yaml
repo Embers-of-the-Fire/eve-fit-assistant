@@ -1,0 +1,10 @@
+id: 1000
+tag: common.unexpected
+severity: error
+content:
+  en:
+    title: Something went wrong
+    short: The operation could not be completed. Try again or view the error details.
+  zh:
+    title: 出现问题
+    short: 操作未能完成。请重试，或查看错误详情。

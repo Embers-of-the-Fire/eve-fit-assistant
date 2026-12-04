@@ -1,0 +1,22 @@
+id: 35006
+tag: release.content-hash.stale
+severity: error
+http_status: 404
+attributes:
+  channel:
+    type: string
+    description:
+      en: The release channel from the request path.
+      zh: 请求路径中的发布频道。
+  variant:
+    type: string
+    description:
+      en: The download variant from the request path.
+      zh: 请求路径中的下载变体。
+content:
+  en:
+    title: Download link expired
+    short: "The download link for {variant} on channel {channel} is outdated. Reload the download page and try again."
+  zh:
+    title: 下载链接已过期
+    short: "频道 {channel} 上 {variant} 的下载链接已过期。请刷新下载页面后重试。"

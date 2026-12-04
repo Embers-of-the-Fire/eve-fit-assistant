@@ -70,6 +70,7 @@ PACKAGES: tuple[Package, ...] = (
             "efa_acl",
             "efa_component",
             "efa_constant",
+            "efa_error",
             "efa_fit",
             "efa_fit_snapshot",
             "efa_platform_client",
@@ -98,6 +99,13 @@ PACKAGES: tuple[Package, ...] = (
         tests=True,
     ),
     Package(id="efa_compat", path="packages/efa_compat", ecosystem="dart"),
+    Package(
+        id="efa_error",
+        path="packages/efa_error/dart",
+        ecosystem="dart",
+        tests=True,
+        codegen=("errors",),
+    ),
     Package(
         id="efa_component",
         path="packages/efa_component",
@@ -132,7 +140,7 @@ PACKAGES: tuple[Package, ...] = (
         id="efa_platform_client",
         path="packages/efa_platform_client",
         ecosystem="dart",
-        depends_on=("efa_proto",),
+        depends_on=("efa_error", "efa_proto"),
         tests=True,
     ),
     Package(
@@ -144,10 +152,16 @@ PACKAGES: tuple[Package, ...] = (
     ),
     # ------------------------------------------------------------------ Rust
     Package(
+        id="efa-error",
+        path="packages/efa_error/rust",
+        ecosystem="rust",
+        tests=True,
+    ),
+    Package(
         id="rust_lib_eve_fit_assistant",
         path="apps/eve-fit-assistant/rust",
         ecosystem="rust",
-        depends_on=("efa-chat", "eve-fit-os"),
+        depends_on=("efa-chat", "efa-error", "eve-fit-os"),
         # `rust/src/frb_generated.rs` is gitignored; clippy needs it.
         codegen=("frb",),
         size="large",
@@ -163,19 +177,31 @@ PACKAGES: tuple[Package, ...] = (
     # The fitting engine is a Git submodule with independent history and
     # versioning; it is covered through its dependents' tasks.
     Package(id="eve-fit-os", path="packages/eve-fit-os", ecosystem="rust", opaque=True),
-    # cdylib built into the committed wasm-pack artifact under
-    # `worker/release/build/`; no lint/test surface of its own in CI.
-    Package(id="release", path="worker/release", ecosystem="rust", opaque=True),
+    # The release/download worker; host-runnable unit tests cover its error
+    # and response-body builders.
+    Package(
+        id="release",
+        path="worker/release",
+        ecosystem="rust",
+        depends_on=("efa-error",),
+        tests=True,
+    ),
     Package(
         id="efa-platform-fit-storage",
         path="worker/efa-platform-fit-storage",
         ecosystem="rust",
-        depends_on=("eve-fit-os",),
+        depends_on=("efa-error", "eve-fit-os"),
         tests=True,
         size="large",
     ),
     # ------------------------------------------------------------- TypeScript
-    Package(id="efa-tech", path="site/home", ecosystem="ts"),
+    Package(
+        id="efa-tech",
+        path="site/home",
+        ecosystem="ts",
+        depends_on=("efa-error-ts",),
+        tests=True,
+    ),
     Package(id="manual", path="site/manual", ecosystem="ts"),
     Package(
         id="efa-platform",
@@ -183,6 +209,7 @@ PACKAGES: tuple[Package, ...] = (
         ecosystem="ts",
         depends_on=(
             "efa-acl-ts",
+            "efa-error-ts",
             "efa-fit-snapshot-ts",
             "efa-platform-client-ts",
             "efa-proto-ts",
@@ -193,7 +220,7 @@ PACKAGES: tuple[Package, ...] = (
         id="efa-platform-api",
         path="worker/efa-platform-api",
         ecosystem="ts",
-        depends_on=("efa-acl-ts", "efa-proto-ts"),
+        depends_on=("efa-acl-ts", "efa-error-ts", "efa-proto-ts"),
         tests=True,
         size="large",
     ),
@@ -201,10 +228,21 @@ PACKAGES: tuple[Package, ...] = (
         id="efa-platform-data-sync",
         path="worker/efa-platform-data-sync",
         ecosystem="ts",
+        depends_on=("efa-error-ts",),
         tests=True,
     ),
-    Package(id="email-filter", path="worker/email-filter", ecosystem="ts"),
-    Package(id="issue-redirect", path="worker/issue-redirect", ecosystem="ts"),
+    Package(
+        id="email-filter",
+        path="worker/email-filter",
+        ecosystem="ts",
+        depends_on=("efa-error-ts",),
+    ),
+    Package(
+        id="issue-redirect",
+        path="worker/issue-redirect",
+        ecosystem="ts",
+        depends_on=("efa-error-ts",),
+    ),
     Package(
         id="acl-ts",
         path="packages/acl/ts",
@@ -224,9 +262,16 @@ PACKAGES: tuple[Package, ...] = (
         tests=True,
     ),
     Package(
+        id="efa-error-ts",
+        path="packages/efa_error/ts",
+        ecosystem="ts",
+        tests=True,
+    ),
+    Package(
         id="efa-platform-client-ts",
         path="packages/efa_platform_client_ts",
         ecosystem="ts",
+        depends_on=("efa-error-ts",),
         tests=True,
     ),
     Package(
@@ -317,6 +362,23 @@ BLAST_RADIUS: tuple[BlastRadius, ...] = (
         id="data-schema",
         patterns=("data/schema/**",),
         packages=("efa_proto", "efa-proto-ts", "efa-platform-fit-storage", "release"),
+    ),
+    # Error sources generate all runtime bindings and central manual pages.
+    BlastRadius(
+        id="error-registry",
+        patterns=("docs/errors/**",),
+        packages=(
+            "efa_error",
+            "efa-error",
+            "efa-error-ts",
+            "eve_fit_assistant",
+            "rust_lib_eve_fit_assistant",
+            "efa_platform_client",
+            "efa-platform-client-ts",
+            "efa-platform-api",
+            "efa-platform",
+            "manual",
+        ),
     ),
     # Web delivery plumbing (Cloudflare Pages) only affects the app bundle's
     # deployment configuration.

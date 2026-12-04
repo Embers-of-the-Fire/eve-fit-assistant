@@ -1,0 +1,11 @@
+id: 32003
+tag: platform.fit-storage.bad-request
+severity: error
+http_status: 400
+content:
+  en:
+    title: Invalid snapshot identifier
+    short: The requested game data snapshot identifier is malformed. Update the app and try again.
+  zh:
+    title: 数据快照标识无效
+    short: 请求的游戏数据快照标识格式不正确。请更新应用后重试。

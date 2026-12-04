@@ -9,6 +9,8 @@ environment:
 
 dependencies:
   dio: ^5.11.0
+  efa_error:
+    path: ../efa_error/dart
   efa_proto:
     path: ../efa_proto
 

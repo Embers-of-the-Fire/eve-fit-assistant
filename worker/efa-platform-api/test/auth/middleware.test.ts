@@ -1,6 +1,7 @@
 // Middleware tests for requireAccessToken/getAuthClaims against a minimal
 // Hono app; the token codec itself is covered by tokens.test.ts.
 
+import { ErrorIds } from "efa-error-ts";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -53,6 +54,9 @@ describe("requireAccessToken", () => {
         expect(await res.json()).toEqual({
             error: "invalid_token",
             message: "missing or invalid access token",
+            error_id: ErrorIds.platformAccountAccessTokenInvalid,
+            tag: "platform.account.invalid-token",
+            attributes: {},
         });
     });
 
@@ -101,6 +105,12 @@ describe("requireAccessToken", () => {
         const token = await signAccessToken(SECRET, "user-1", 0);
         const res = await get(app, `Bearer ${token}`);
         expect(res.status).toBe(500);
-        expect(((await res.json()) as { error: string }).error).toBe("internal");
+        expect(await res.json()).toEqual({
+            error: "internal",
+            message: "internal server error",
+            error_id: ErrorIds.unexpected,
+            tag: "common.unexpected",
+            attributes: {},
+        });
     });
 });

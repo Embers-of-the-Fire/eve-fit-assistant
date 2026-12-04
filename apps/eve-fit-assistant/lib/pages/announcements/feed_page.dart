@@ -1,6 +1,9 @@
 import "dart:async";
 
 import "package:auto_route/annotations.dart";
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/announcements/models/models.dart";
 import "package:eve_fit_assistant/features/announcements/remote/remote.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
@@ -153,22 +156,14 @@ class _AnnouncementHubPageState extends ConsumerState<_AnnouncementHubPage> {
             itemBuilder: (context, index) => const _AnnouncementCardSkeleton(),
           ),
         ),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.error_outline, size: 56, color: context.theme.colorScheme.error),
-                const SizedBox(height: 12),
-                Text(
-                  context.l10n.announcementBodyLoadError,
-                  style: context.theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
-                ),
-              ],
+        error: (error, stackTrace) => AppErrorView(
+          error: error is ErrorInfo ? error : Errors.unexpected(),
+          actions: [
+            ElevatedButton(
+              onPressed: () => ref.invalidate(announcementRawFeedProvider),
+              child: Text(context.l10n.retry),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -188,7 +183,23 @@ class _AnnouncementHubPageState extends ConsumerState<_AnnouncementHubPage> {
     // Clear the remote service's in-memory cache so the next fetch hits the
     // network, then invalidate the raw feed provider. The derived feed
     // provider re-runs as a consequence.
-    await ref.read(announcementRemoteServiceProvider).invalidateCache();
+    try {
+      await ref.read(announcementRemoteServiceProvider).invalidateCache();
+    } on Object catch (error, stackTrace) {
+      warning("Announcement cache refresh failed: $error", stackTrace: stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              formatInlineError(
+                error is ErrorInfo ? error : Errors.unexpected(),
+                locale: context.locale.languageCode,
+              ),
+            ),
+          ),
+        );
+      }
+    }
     ref.invalidate(announcementRawFeedProvider);
     // Wait for the next feed resolution so the indicator dismisses once data
     // is available again. Errors are intentionally swallowed — the provider

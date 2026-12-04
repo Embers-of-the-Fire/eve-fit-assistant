@@ -1,13 +1,18 @@
 import "package:auto_route/auto_route.dart";
 import "package:efa_acl/efa_acl.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_fit/efa_fit.dart";
 import "package:efa_fit_snapshot/efa_fit_snapshot.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
+import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/components/icon/efa_icon_resolver.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/account/providers.dart";
+import "package:eve_fit_assistant/features/fit_link/importer.dart";
 import "package:eve_fit_assistant/features/fit_link/providers.dart";
+import "package:eve_fit_assistant/features/platform/errors.dart";
 import "package:eve_fit_assistant/features/platform/providers.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -55,27 +60,14 @@ class PlatformPostPage extends ConsumerWidget {
           return _PlatformPostContent(post: post, postId: postId);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.error_outline, size: 56, color: context.theme.colorScheme.error),
-                const SizedBox(height: 12),
-                Text(
-                  context.l10n.platformFeedLoadError,
-                  style: context.theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () => ref.invalidate(platformPostProvider(postId)),
-                  child: Text(context.l10n.announcementBodyLoadRetry),
-                ),
-              ],
+        error: (error, _) => AppErrorView(
+          error: platformErrorInfo(error),
+          actions: [
+            OutlinedButton(
+              onPressed: () => ref.invalidate(platformPostProvider(postId)),
+              child: Text(context.l10n.announcementBodyLoadRetry),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -133,12 +125,25 @@ class _OpenInAppButtonState extends ConsumerState<_OpenInAppButton> {
         SnackBar(content: Text(context.l10n.fitImportSuccess(fitName: metadata.name))),
       );
       await context.router.push(FitRoute(fitId: metadata.fitId));
+    } on FitLinkImportException catch (error) {
+      warning("Open-in-app import failed for ${widget.fitHash}: $error");
+      if (mounted && error.isValidationFailure) {
+        await showAppErrorDialog(context, error: error.info);
+      } else if (mounted) {
+        _showError(formatInlineError(error.info, locale: context.locale.languageCode));
+      }
     } on FitLinkNotFoundException {
       debug("Open-in-app: registered fit ${widget.fitHash} not found on the platform");
-      if (mounted) _showError(context.l10n.fitImportUnknownError);
+      if (mounted) {
+        _showError(
+          formatInlineError(Errors.fitLinkNotFound(), locale: context.locale.languageCode),
+        );
+      }
     } on Object catch (e, st) {
       warning("Open-in-app import failed for ${widget.fitHash}: $e", stackTrace: st);
-      if (mounted) _showError(context.l10n.fitImportUnknownError);
+      if (mounted) {
+        _showError(formatInlineError(Errors.unexpected(), locale: context.locale.languageCode));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -200,10 +205,17 @@ class _CommentSection extends ConsumerWidget {
                                 await ref
                                     .read(platformCommentsProvider(postId).notifier)
                                     .loadMore();
-                              } on Object {
+                              } on Object catch (error) {
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(context.l10n.platformFeedLoadError)),
+                                    SnackBar(
+                                      content: Text(
+                                        formatInlineError(
+                                          platformErrorInfo(error),
+                                          locale: context.locale.languageCode,
+                                        ),
+                                      ),
+                                    ),
                                   );
                                 }
                               }
@@ -220,18 +232,14 @@ class _CommentSection extends ConsumerWidget {
               ),
             ],
             error: (error, _) => [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  context.l10n.platformFeedLoadError,
-                  style: context.theme.textTheme.bodyMedium?.copyWith(
-                    color: context.theme.colorScheme.error,
+              AppErrorView(
+                error: platformErrorInfo(error),
+                actions: [
+                  OutlinedButton(
+                    onPressed: () => ref.invalidate(platformCommentsProvider(postId)),
+                    child: Text(context.l10n.announcementBodyLoadRetry),
                   ),
-                ),
-              ),
-              OutlinedButton(
-                onPressed: () => ref.invalidate(platformCommentsProvider(postId)),
-                child: Text(context.l10n.announcementBodyLoadRetry),
+                ],
               ),
             ],
           ),
@@ -324,20 +332,19 @@ class _CommentComposerState extends ConsumerState<_CommentComposer> {
       _controller.clear();
     } on PlatformApiException catch (e) {
       if (!mounted) return;
+      final error = e.errorInfo ?? platformErrorInfo(e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(formatInlineError(error, locale: context.locale.languageCode))),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e.code == "forbidden"
-                ? context.l10n.platformCommentForbidden
-                : context.l10n.platformCommentSubmitError,
+            formatInlineError(platformErrorInfo(error), locale: context.locale.languageCode),
           ),
         ),
       );
-    } on Object {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.platformCommentSubmitError)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

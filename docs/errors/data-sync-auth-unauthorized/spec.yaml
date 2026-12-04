@@ -1,0 +1,11 @@
+id: 34001
+tag: data-sync.auth.unauthorized
+severity: error
+http_status: 401
+content:
+  en:
+    title: Data sync authorization failed
+    short: The data sync request did not carry a valid sync token. Check the configured token and try again.
+  zh:
+    title: 数据同步授权失败
+    short: 数据同步请求未携带有效的同步令牌。请检查配置的令牌后重试。

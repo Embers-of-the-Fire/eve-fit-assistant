@@ -1,14 +1,11 @@
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/chat/api_key_store.dart";
+import "package:eve_fit_assistant/features/chat/errors.dart";
 import "package:eve_fit_assistant/features/chat/provider.dart";
 import "package:eve_fit_assistant/native/api/chat.dart" as native_chat;
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-
-class ChatApiKeyMissingException implements Exception {
-  const ChatApiKeyMissingException();
-}
 
 /// Minimum interval between model-list fetches, shared by every fetch entry
 /// point (settings tile, chat model picker) to avoid hammering the endpoint.
@@ -31,23 +28,23 @@ set debugModelListLastFetchTime(DateTime? value) => _lastFetchTime = value;
 /// predefined model choices of that provider's connection.
 Future<List<AiChatModel>> refreshAvailableModels(WidgetRef ref) async {
   final apiKey = await ref.read(aiChatApiKeyProvider.future);
-  if (apiKey == null || apiKey.isEmpty) {
-    throw const ChatApiKeyMissingException();
-  }
   final aiChat = ref.read(appSettingServiceProvider).aiChat;
-  _lastFetchTime = DateTime.now();
+  // Missing credentials fail native validation without consuming the cooldown.
+  if (apiKey != null && apiKey.trim().isNotEmpty) {
+    _lastFetchTime = DateTime.now();
+  }
   final List<AiChatModel> models;
   try {
     final fetched = await native_chat.listAvailableModels(
       provider: toNativeChatProvider(aiChat.provider),
-      apiKey: apiKey,
+      apiKey: apiKey ?? "",
       baseUrl: aiChat.baseUrl,
       proxy: chatProxyRoutingFor(aiChat.provider, aiChat.baseUrl),
     );
     models = [for (final m in fetched) AiChatModel(id: m.id, ownedBy: m.ownedBy)];
   } on Object catch (e, st) {
     error("chat: failed to fetch model list from ${aiChat.baseUrl}", error: e, stackTrace: st);
-    rethrow;
+    throw chatErrorInfo(e);
   }
   ref
       .read(appSettingServiceProvider.notifier)

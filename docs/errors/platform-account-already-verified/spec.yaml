@@ -1,0 +1,11 @@
+id: 30005
+tag: platform.account.already-verified
+severity: error
+http_status: 409
+content:
+  en:
+    title: Email already verified
+    short: This email address is already verified. Sign in with your password instead.
+  zh:
+    title: 邮箱已验证
+    short: 该邮箱地址已完成验证。请直接使用密码登录。

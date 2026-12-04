@@ -1,0 +1,16 @@
+id: 12012
+tag: fit.import.killmail.not-found
+severity: error
+attributes:
+  killmail_id:
+    type: uint32
+    description:
+      en: The killmail ID the killboard does not know or has not published yet.
+      zh: 击毁报告站点未知或尚未公开的击毁 ID。
+content:
+  en:
+    title: Killmail not found
+    short: "Killmail {killmail_id} was not found. Very recent kills take a few minutes to appear; otherwise check the ID."
+  zh:
+    title: 未找到击毁报告
+    short: "未找到击毁报告 {killmail_id}。刚发生的击毁需要几分钟才会公开；否则请确认 ID 是否正确。"

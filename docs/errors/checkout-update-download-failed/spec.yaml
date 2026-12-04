@@ -1,0 +1,10 @@
+id: 22014
+tag: app.storage.checkout-update-download-failed
+severity: error
+content:
+  en:
+    title: Data update failed
+    short: Some required game data could not be downloaded. Check your connection and retry.
+  zh:
+    title: 数据更新失败
+    short: 无法下载部分所需游戏数据。请检查网络连接后重试。

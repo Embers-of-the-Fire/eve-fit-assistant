@@ -2,12 +2,32 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 
+from bootstrap.ci import codegen
 from bootstrap.ci.codegen import STEPS
 from bootstrap.ci.codegen import all_step_names
 from bootstrap.ci.codegen import resolve_steps
 from bootstrap.ci.codegen import steps_for_packages
+
+
+def test_errors_dry_run_reports_outputs_without_generating() -> None:
+    from bootstrap.error_registry.generate import OUTPUTS
+
+    with (
+        patch.object(codegen, "_runtime") as runtime,
+        patch("bootstrap.error_registry.generate.generate_bindings") as generate,
+        patch.object(codegen, "info") as log,
+    ):
+        runtime.is_dry_run.return_value = True
+        codegen._run_errors()
+
+    generate.assert_not_called()
+    assert [call.args[0] for call in log.call_args_list] == [
+        f"[Dry-Run] Would generate {path.relative_to(codegen.PROJECT_ROOT)}" for path in OUTPUTS
+    ]
 
 
 def test_leaf_package_without_codegen_generates_nothing():
@@ -26,9 +46,23 @@ def test_efa_constant_generates_dart_tools():
     assert steps_for_packages(["efa_constant"]) == ["dart_tools"]
 
 
+def test_error_binding_packages_generate_their_ignored_bindings():
+    for package_id in ("efa_error", "efa-error-ts", "efa-error"):
+        assert steps_for_packages([package_id]) == ["errors"]
+
+
 def test_app_closure_resolves_full_step_set():
     steps = set(steps_for_packages(["eve_fit_assistant"]))
-    assert steps == {"protobuf", "frb", "dart_tools", "build_runner", "l10n", "acl", "app_assets"}
+    assert steps == {
+        "protobuf",
+        "frb",
+        "dart_tools",
+        "build_runner",
+        "l10n",
+        "acl",
+        "app_assets",
+        "errors",
+    }
 
 
 def test_build_runner_runs_after_dart_tools():
@@ -64,7 +98,7 @@ def test_step_level_dependencies_are_included():
     # build_runner requires the FRB bridge, protobuf outputs, and the custom
     # Dart codegen outputs.
     steps = resolve_steps(["build_runner"])
-    assert set(steps) == {"build_runner", "frb", "protobuf", "dart_tools"}
+    assert set(steps) == {"build_runner", "frb", "protobuf", "dart_tools", "errors"}
     assert steps.index("build_runner") > steps.index("frb")
     assert steps.index("build_runner") > steps.index("protobuf")
     assert steps.index("build_runner") > steps.index("dart_tools")
@@ -107,5 +141,6 @@ def test_all_steps_excludes_local_only_steps():
         "build_runner",
         "l10n",
         "acl",
+        "errors",
         "app_assets",
     }

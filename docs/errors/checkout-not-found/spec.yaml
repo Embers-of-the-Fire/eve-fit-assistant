@@ -1,0 +1,10 @@
+id: 22010
+tag: app.storage.checkout-not-found
+severity: error
+content:
+  en:
+    title: Data checkout is unavailable
+    short: This data checkout is no longer available. Refresh the checkout list and try again.
+  zh:
+    title: 数据检出不可用
+    short: 此数据检出已不可用。请刷新检出列表后重试。

@@ -55,9 +55,16 @@
 //       -> {id, ok: true, complete: bool, entry_count?, completed_at?} —
 //          completeness probe so reruns can skip finished snapshots.
 //
-// Error replies carry {id, ok: false, error, ...details}.
+// Error replies carry {id, ok: false, error, ...details} plus the additive
+// error-registry payload {error_id, tag, attributes}: the numeric ErrorID is
+// the stable identity, the tag is diagnostic metadata, and attributes hold
+// only safe declared scalars. Legacy fields (error string, details/rejected/
+// duplicates/missing/expected/registered) stay unchanged for older clients.
+// Unexpected internal failures use the shared common.unexpected ID (1000)
+// with a scrubbed message; the real exception is logged.
 
 import { DurableObject } from "cloudflare:workers";
+import { type ErrorInfo, Errors } from "efa-error-ts";
 import { z } from "zod";
 import type { Env } from "./index.ts";
 
@@ -194,10 +201,22 @@ function chunked<T>(items: T[], size: number): T[][] {
     return chunks;
 }
 
+// Additive error-registry payload merged into every error reply (HTTP and
+// WebSocket alike). The numeric ID is the sole identity; clients must not
+// dispatch on the tag.
+export function errorRegistryFields(info: ErrorInfo): Record<string, unknown> {
+    return { error_id: info.id, tag: info.tag, attributes: info.attributes };
+}
+
 // Expected, client-visible failures (bad hashes, frozen snapshots, incomplete
-// counts). Anything else bubbles up as a generic internal error.
+// counts). Anything else bubbles up as a generic internal error. `body` keeps
+// the legacy reply fields (the error string plus details/rejected/duplicates/
+// missing/expected/registered); `info` is the additive registry payload.
 class SyncFailure extends Error {
-    constructor(public body: Record<string, unknown>) {
+    constructor(
+        public body: Record<string, unknown>,
+        public info: ErrorInfo,
+    ) {
         super(String(body.error ?? "Sync failure"));
     }
 }
@@ -326,29 +345,41 @@ async function handleContent(
     try {
         content = base64ToBytes(frame.content_b64);
     } catch {
-        throw new SyncFailure({
-            error: "Content verification failed",
-            rejected: [
-                {
-                    family: frame.family,
-                    content_hash: frame.content_hash,
-                    reason: "invalid base64",
-                },
-            ],
-        });
+        throw new SyncFailure(
+            {
+                error: "Content verification failed",
+                rejected: [
+                    {
+                        family: frame.family,
+                        content_hash: frame.content_hash,
+                        reason: "invalid base64",
+                    },
+                ],
+            },
+            Errors.dataSyncContentInvalidBase64({
+                family: frame.family,
+                contentHash: frame.content_hash,
+            }),
+        );
     }
     const actual = await sha256Hex(content);
     if (actual !== frame.content_hash) {
-        throw new SyncFailure({
-            error: "Content verification failed",
-            rejected: [
-                {
-                    family: frame.family,
-                    content_hash: frame.content_hash,
-                    reason: `hash mismatch: content hashes to ${actual}`,
-                },
-            ],
-        });
+        throw new SyncFailure(
+            {
+                error: "Content verification failed",
+                rejected: [
+                    {
+                        family: frame.family,
+                        content_hash: frame.content_hash,
+                        reason: `hash mismatch: content hashes to ${actual}`,
+                    },
+                ],
+            },
+            Errors.dataSyncContentHashMismatch({
+                family: frame.family,
+                contentHash: frame.content_hash,
+            }),
+        );
     }
     const familyCode = FAMILY_CODES[frame.family];
     // The hash proves the content, not the metadata: the stored entry_count
@@ -360,36 +391,48 @@ async function handleContent(
     // could never be repaired by a retry.
     const index = parseSegmentIndex(content);
     if (index === null) {
-        throw new SyncFailure({
-            error: "Content verification failed",
-            rejected: [
-                {
-                    family: frame.family,
-                    content_hash: frame.content_hash,
-                    reason: "malformed segment index",
-                },
-            ],
-        });
+        throw new SyncFailure(
+            {
+                error: "Content verification failed",
+                rejected: [
+                    {
+                        family: frame.family,
+                        content_hash: frame.content_hash,
+                        reason: "malformed segment index",
+                    },
+                ],
+            },
+            Errors.dataSyncContentMalformedIndex({
+                family: frame.family,
+                contentHash: frame.content_hash,
+            }),
+        );
     }
     if (
         index.count !== frame.entry_count ||
         index.firstId !== frame.first_entry_id ||
         index.lastId !== frame.last_entry_id
     ) {
-        throw new SyncFailure({
-            error: "Content verification failed",
-            rejected: [
-                {
-                    family: frame.family,
-                    content_hash: frame.content_hash,
-                    reason:
-                        `metadata mismatch: index has count=${index.count} ` +
-                        `ids=[${index.firstId}, ${index.lastId}], frame declares ` +
-                        `count=${frame.entry_count} ` +
-                        `ids=[${frame.first_entry_id}, ${frame.last_entry_id}]`,
-                },
-            ],
-        });
+        throw new SyncFailure(
+            {
+                error: "Content verification failed",
+                rejected: [
+                    {
+                        family: frame.family,
+                        content_hash: frame.content_hash,
+                        reason:
+                            `metadata mismatch: index has count=${index.count} ` +
+                            `ids=[${index.firstId}, ${index.lastId}], frame declares ` +
+                            `count=${frame.entry_count} ` +
+                            `ids=[${frame.first_entry_id}, ${frame.last_entry_id}]`,
+                    },
+                ],
+            },
+            Errors.dataSyncContentMetadataMismatch({
+                family: frame.family,
+                contentHash: frame.content_hash,
+            }),
+        );
     }
     const inserted = await db
         .prepare(
@@ -466,7 +509,10 @@ async function handleRegister(
     // Durable Object (runSerialized), but that is instance memory — these
     // SQL guards are the backstop for any writer that bypasses it.
     if (snapshot.completed_at !== null) {
-        throw new SyncFailure({ error: "Snapshot already complete" });
+        throw new SyncFailure(
+            { error: "Snapshot already complete" },
+            Errors.dataSyncSnapshotAlreadyComplete({ serverId, snapshotHash }),
+        );
     }
 
     // Referential integrity: every referenced blob id must exist and belong
@@ -493,10 +539,13 @@ async function handleRegister(
         byFamily.set(link.family, ids);
     }
     if (duplicates.length > 0) {
-        throw new SyncFailure({
-            error: "Duplicate segment links",
-            duplicates: duplicates.slice(0, 100),
-        });
+        throw new SyncFailure(
+            {
+                error: "Duplicate segment links",
+                duplicates: duplicates.slice(0, 100),
+            },
+            Errors.dataSyncRegisterDuplicateLinks({ serverId, snapshotHash }),
+        );
     }
     for (const [family, blobIds] of byFamily) {
         const familyCode = FAMILY_CODES[family];
@@ -518,7 +567,10 @@ async function handleRegister(
         }
     }
     if (missing.length > 0) {
-        throw new SyncFailure({ error: "Unknown blob ids", missing: missing.slice(0, 100) });
+        throw new SyncFailure(
+            { error: "Unknown blob ids", missing: missing.slice(0, 100) },
+            Errors.dataSyncRegisterUnknownBlobs({ serverId, snapshotHash }),
+        );
     }
 
     let inserted = 0;
@@ -577,7 +629,10 @@ async function handleRegister(
         if (isLast) {
             const probe = results.at(-1)?.results[0] as { completed_at: string | null } | undefined;
             if (probe?.completed_at != null) {
-                throw new SyncFailure({ error: "Snapshot already complete" });
+                throw new SyncFailure(
+                    { error: "Snapshot already complete" },
+                    Errors.dataSyncSnapshotAlreadyComplete({ serverId, snapshotHash }),
+                );
             }
         }
     }
@@ -631,11 +686,19 @@ async function handleComplete(
 ): Promise<Record<string, never>> {
     const snapshot = await findSnapshot(db, serverId, snapshotHash);
     if (!snapshot) {
-        throw new SyncFailure({
-            error: "Snapshot incomplete",
-            expected: entryCount,
-            registered: 0,
-        });
+        throw new SyncFailure(
+            {
+                error: "Snapshot incomplete",
+                expected: entryCount,
+                registered: 0,
+            },
+            Errors.dataSyncSnapshotIncomplete({
+                serverId,
+                snapshotHash,
+                expected: entryCount,
+                registered: 0,
+            }),
+        );
     }
 
     // Idempotent retry of a complete frame whose reply was lost.
@@ -643,7 +706,10 @@ async function handleComplete(
         if (snapshot.entry_count === entryCount) {
             return {};
         }
-        throw new SyncFailure({ error: "Snapshot already complete" });
+        throw new SyncFailure(
+            { error: "Snapshot already complete" },
+            Errors.dataSyncSnapshotAlreadyComplete({ serverId, snapshotHash }),
+        );
     }
 
     if (await freezeSnapshot(db, snapshot.snapshot_id, entryCount)) {
@@ -658,14 +724,25 @@ async function handleComplete(
         if (state.entry_count === entryCount) {
             return {};
         }
-        throw new SyncFailure({ error: "Snapshot already complete" });
+        throw new SyncFailure(
+            { error: "Snapshot already complete" },
+            Errors.dataSyncSnapshotAlreadyComplete({ serverId, snapshotHash }),
+        );
     }
     const registered = await sumSegmentEntries(db, snapshot.snapshot_id);
-    throw new SyncFailure({
-        error: "Snapshot incomplete",
-        expected: entryCount,
-        registered,
-    });
+    throw new SyncFailure(
+        {
+            error: "Snapshot incomplete",
+            expected: entryCount,
+            registered,
+        },
+        Errors.dataSyncSnapshotIncomplete({
+            serverId,
+            snapshotHash,
+            expected: entryCount,
+            registered,
+        }),
+    );
 }
 
 export class SyncSession extends DurableObject<Env> {
@@ -712,7 +789,13 @@ export class SyncSession extends DurableObject<Env> {
             const text = typeof message === "string" ? message : new TextDecoder().decode(message);
             raw = JSON.parse(text);
         } catch {
-            ws.send(JSON.stringify({ ok: false, error: "Invalid JSON message" }));
+            ws.send(
+                JSON.stringify({
+                    ok: false,
+                    error: "Invalid JSON message",
+                    ...errorRegistryFields(Errors.dataSyncFrameInvalidJson()),
+                }),
+            );
             return;
         }
         const parsed = ClientMessageSchema.safeParse(raw);
@@ -726,6 +809,7 @@ export class SyncSession extends DurableObject<Env> {
                     ok: false,
                     error: "Validation failed",
                     details: parsed.error.issues,
+                    ...errorRegistryFields(Errors.dataSyncFrameValidationFailed()),
                 }),
             );
             return;
@@ -781,11 +865,26 @@ export class SyncSession extends DurableObject<Env> {
             ws.send(JSON.stringify(reply));
         } catch (err) {
             if (err instanceof SyncFailure) {
-                ws.send(JSON.stringify({ id: msg.id, ok: false, ...err.body }));
+                ws.send(
+                    JSON.stringify({
+                        id: msg.id,
+                        ok: false,
+                        ...err.body,
+                        ...errorRegistryFields(err.info),
+                    }),
+                );
                 return;
             }
+            // Unexpected failure: log the real exception, scrub the reply.
             console.error("Sync frame failed", err);
-            ws.send(JSON.stringify({ id: msg.id, ok: false, error: "Internal server error" }));
+            ws.send(
+                JSON.stringify({
+                    id: msg.id,
+                    ok: false,
+                    error: "Internal server error",
+                    ...errorRegistryFields(Errors.unexpected()),
+                }),
+            );
         }
     }
 

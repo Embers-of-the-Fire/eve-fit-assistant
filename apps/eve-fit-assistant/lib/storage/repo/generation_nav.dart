@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/generation_resources.pb.dart";
 import "package:efa_proto/resource_index.pb.dart";
 import "package:efa_proto/server_index.pb.dart";
@@ -9,18 +10,26 @@ import "package:eve_fit_assistant/storage/repo/resource_policy.dart";
 import "package:eve_fit_assistant/storage/repo/resource_resolution.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
 import "package:fpdart/fpdart.dart";
+import "package:protobuf/protobuf.dart" show InvalidProtocolBufferException;
 
-sealed class GenerationNavError implements Exception {
-  const GenerationNavError();
-}
+class GenerationNavError implements Exception {
+  const GenerationNavError({
+    required this.error,
+    required this.retryable,
+    this.requiresAppUpdate = false,
+    this.cancelled = false,
+  });
 
-class GenerationNavNetworkError extends GenerationNavError {
-  const GenerationNavNetworkError({required this.message});
+  factory GenerationNavError.fromCatalog(CatalogError failure) => GenerationNavError(
+    error: failure.error,
+    retryable: failure.retryable,
+    cancelled: failure.cancelled,
+  );
 
-  final String message;
-
-  @override
-  String toString() => message;
+  final ErrorInfo error;
+  final bool retryable;
+  final bool requiresAppUpdate;
+  final bool cancelled;
 }
 
 class ChannelOverview {
@@ -78,6 +87,7 @@ class ServerSelectionData {
     required this.lazyBlobsForServer,
     required this.snapshotHashForServer,
     required this.generationHash,
+    this.failuresForServer = const {},
   });
 
   final IList<ServerSummary> servers;
@@ -93,6 +103,9 @@ class ServerSelectionData {
 
   /// The channel-level generation hash for the active head.
   final String generationHash;
+
+  /// Servers excluded from selection retain their failure and recovery metadata.
+  final Map<String, GenerationNavError> failuresForServer;
 }
 
 /// Data source for the setup page's channel/server browser.
@@ -104,10 +117,10 @@ class GenerationNavigationService {
   final RemoteCatalogService remoteCatalogService;
 
   /// Fetches the available channels from remote.
-  Future<Either<GenerationNavError, ChannelOverview>> fetchChannels() async {
+  Future<Either<GenerationNavError, ChannelOverview>> fetchChannels() => _guard(() async {
     final result = await remoteCatalogService.fetchChannelRegistry();
     if (result.isLeft()) {
-      return const Left(GenerationNavNetworkError(message: "Failed to fetch channels"));
+      return Left(GenerationNavError.fromCatalog(result.getLeft().toNullable()!));
     }
     final registry = result.getRight().toNullable()!;
     return Right(
@@ -118,27 +131,27 @@ class GenerationNavigationService {
         defaultChannel: registry.active.isEmpty ? Channel.stable.value : registry.active,
       ),
     );
-  }
+  });
 
   /// Fetches the server list for [channelName] from the current generation.
   Future<Either<GenerationNavError, IList<ServerSummary>>> fetchServers({
     required Channel channel,
     required String channelName,
-  }) async {
+  }) => _guard(() async {
     final headResult = await remoteCatalogService.fetchHeadMeta(channelName);
     if (headResult.isLeft()) {
-      return const Left(GenerationNavNetworkError(message: "Failed to fetch head metadata"));
+      return Left(GenerationNavError.fromCatalog(headResult.getLeft().toNullable()!));
     }
     final generationHash = headResult.getRight().toNullable()!.generationHash;
 
     final serverResult = await remoteCatalogService.fetchServerIndex(generationHash);
     if (serverResult.isLeft()) {
-      return const Left(GenerationNavNetworkError(message: "Failed to fetch server index"));
+      return Left(GenerationNavError.fromCatalog(serverResult.getLeft().toNullable()!));
     }
     final serverIndex = ServerIndex.fromBuffer(serverResult.getRight().toNullable()!);
 
     return Right(serverIndex.servers.map(ServerSummary.fromEntry).toIList());
-  }
+  });
 
   /// Fetches the server list and per-server blob maps for [channelName].
   ///
@@ -154,22 +167,22 @@ class GenerationNavigationService {
     required Channel channel,
     required String channelName,
     required ResourceResolutionContext context,
-  }) async {
+  }) => _guard(() async {
     final headResult = await remoteCatalogService.fetchHeadMeta(channelName);
     if (headResult.isLeft()) {
-      return const Left(GenerationNavNetworkError(message: "Failed to fetch head metadata"));
+      return Left(GenerationNavError.fromCatalog(headResult.getLeft().toNullable()!));
     }
     final generationHash = headResult.getRight().toNullable()!.generationHash;
 
     final serverResult = await remoteCatalogService.fetchServerIndex(generationHash);
     if (serverResult.isLeft()) {
-      return const Left(GenerationNavNetworkError(message: "Failed to fetch server index"));
+      return Left(GenerationNavError.fromCatalog(serverResult.getLeft().toNullable()!));
     }
     final serverIndex = ServerIndex.fromBuffer(serverResult.getRight().toNullable()!);
 
     final genResourcesResult = await remoteCatalogService.fetchGenerationResources(generationHash);
     if (genResourcesResult.isLeft()) {
-      return const Left(GenerationNavNetworkError(message: "Failed to fetch generation resources"));
+      return Left(GenerationNavError.fromCatalog(genResourcesResult.getLeft().toNullable()!));
     }
     final genResources = GenerationResources.fromBuffer(
       genResourcesResult.getRight().toNullable()!,
@@ -180,40 +193,54 @@ class GenerationNavigationService {
       serverToSnapshot[entry.serverId] = entry.snapshotHash;
     }
 
-    final uniqueHashes = serverToSnapshot.values.toSet();
+    final uniqueHashes = serverToSnapshot.values.where((hash) => hash.isNotEmpty).toSet();
     final snapshotBlobs = <String, Map<String, int>>{};
     final snapshotLazyBlobs = <String, Map<String, int>>{};
+    final snapshotFailures = <String, GenerationNavError>{};
 
     final futures = <Future<void>>[];
     for (final hash in uniqueHashes) {
       futures.add(() async {
         final result = await remoteCatalogService.fetchResourceIndex(hash);
-        result.match((err) => warning("Failed to fetch resource index for snapshot $hash: $err"), (
-          bytes,
-        ) {
-          final ResourceIndex index;
-          try {
-            index = decodeResourceIndex(bytes);
-          } on UnsupportedResourceIndexError catch (e) {
-            warning("Unsupported resource index for snapshot $hash: $e");
-            return;
-          }
-          final eager = <String, int>{};
-          final lazy = <String, int>{};
-          for (final entry in index.entries) {
-            final size = entry.size.toInt();
-            switch (resolveResource(index, entry, context)) {
-              case ResourceResolution.eager:
-                eager[entry.contentHash] = size;
-              case ResourceResolution.lazy:
-                lazy[entry.contentHash] = size;
-              case ResourceResolution.excluded:
-                break;
+        result.match(
+          (err) {
+            snapshotFailures[hash] = GenerationNavError.fromCatalog(err);
+            warning("Failed to fetch resource index for snapshot $hash: $err");
+          },
+          (bytes) {
+            final ResourceIndex index;
+            try {
+              index = decodeResourceIndex(bytes);
+            } on UnsupportedResourceIndexError catch (e) {
+              warning("Unsupported resource index for snapshot $hash: $e");
+              snapshotFailures[hash] = GenerationNavError(
+                error: e.error,
+                retryable: e.retryable,
+                requiresAppUpdate: e.requiresAppUpdate,
+              );
+              return;
+            } on InvalidProtocolBufferException catch (e, stackTrace) {
+              warning("Invalid resource index for snapshot $hash: $e", stackTrace: stackTrace);
+              snapshotFailures[hash] = _invalidIndex;
+              return;
             }
-          }
-          snapshotBlobs[hash] = eager;
-          snapshotLazyBlobs[hash] = lazy;
-        });
+            final eager = <String, int>{};
+            final lazy = <String, int>{};
+            for (final entry in index.entries) {
+              final size = entry.size.toInt();
+              switch (resolveResource(index, entry, context)) {
+                case ResourceResolution.eager:
+                  eager[entry.contentHash] = size;
+                case ResourceResolution.lazy:
+                  lazy[entry.contentHash] = size;
+                case ResourceResolution.excluded:
+                  break;
+              }
+            }
+            snapshotBlobs[hash] = eager;
+            snapshotLazyBlobs[hash] = lazy;
+          },
+        );
       }());
     }
     await Future.wait(futures);
@@ -221,6 +248,7 @@ class GenerationNavigationService {
     final blobsForServer = <String, Map<String, int>>{};
     final lazyBlobsForServer = <String, Map<String, int>>{};
     final skippedServers = <String>{};
+    final failuresForServer = <String, GenerationNavError>{};
     for (final entry in genResources.entries) {
       final blobs = snapshotBlobs[entry.snapshotHash];
       if (blobs != null) {
@@ -228,6 +256,15 @@ class GenerationNavigationService {
         lazyBlobsForServer[entry.serverId] = snapshotLazyBlobs[entry.snapshotHash] ?? {};
       } else {
         skippedServers.add(entry.serverId);
+        failuresForServer[entry.serverId] = snapshotFailures[entry.snapshotHash] ?? _invalidIndex;
+      }
+    }
+
+    for (final server in serverIndex.servers) {
+      if (!serverToSnapshot.containsKey(server.serverId) ||
+          serverToSnapshot[server.serverId]!.isEmpty) {
+        skippedServers.add(server.serverId);
+        failuresForServer[server.serverId] = _invalidIndex;
       }
     }
 
@@ -236,6 +273,12 @@ class GenerationNavigationService {
         "Servers with failed resource index fetch, excluded from selection: "
         "${skippedServers.join(", ")}",
       );
+    }
+
+    // A fully blocked selection must surface the actual failure and recovery.
+    if (serverIndex.servers.isNotEmpty &&
+        serverIndex.servers.every((entry) => skippedServers.contains(entry.serverId))) {
+      return Left(failuresForServer[serverIndex.servers.first.serverId]!);
     }
 
     return Right(
@@ -248,7 +291,27 @@ class GenerationNavigationService {
         lazyBlobsForServer: lazyBlobsForServer,
         snapshotHashForServer: serverToSnapshot,
         generationHash: generationHash,
+        failuresForServer: failuresForServer,
       ),
     );
+  });
+
+  static final _invalidIndex = GenerationNavError(
+    error: Errors.generationNavigationSchema(),
+    retryable: false,
+  );
+
+  Future<Either<GenerationNavError, T>> _guard<T>(
+    Future<Either<GenerationNavError, T>> Function() operation,
+  ) async {
+    try {
+      return await operation();
+    } on InvalidProtocolBufferException catch (e, stackTrace) {
+      warning("Invalid generation navigation data: $e", stackTrace: stackTrace);
+      return Left(_invalidIndex);
+    } catch (e, stackTrace) {
+      warning("Unexpected generation navigation failure: $e", stackTrace: stackTrace);
+      return Left(GenerationNavError(error: Errors.unexpected(), retryable: true));
+    }
   }
 }

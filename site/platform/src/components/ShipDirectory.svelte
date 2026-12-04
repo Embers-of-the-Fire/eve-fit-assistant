@@ -1,9 +1,11 @@
 <script lang="ts">
+import type { ErrorInfo } from "efa-error-ts";
 import { onMount, untrack } from "svelte";
-import { fetchShips } from "../lib/api";
+import { fetchShips, platformErrorInfo } from "../lib/api";
 import { initLocale, locale, t } from "../lib/i18n.svelte";
 import type { Locale } from "../lib/translations";
 import type { ShipSummary, TimeWindow } from "../lib/types";
+import ErrorNotice from "./ErrorNotice.svelte";
 
 const PAGE_SIZE = 24;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -14,9 +16,9 @@ let nextCursor = $state<string | null>(null);
 let query = $state("");
 let activeWindow = $state<TimeWindow>("all");
 let initialLoading = $state(true);
-let failed = $state(false);
+let failed = $state<ErrorInfo | null>(null);
 let loadingMore = $state(false);
-let loadMoreFailed = $state(false);
+let loadMoreFailed = $state<ErrorInfo | null>(null);
 let directoryVersion = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let fetchedLocale: Locale | null = null;
@@ -25,9 +27,9 @@ async function loadFirstPage() {
     const version = ++directoryVersion;
     fetchedLocale = locale.current;
     loadingMore = false;
-    loadMoreFailed = false;
+    loadMoreFailed = null;
     initialLoading = true;
-    failed = false;
+    failed = null;
     try {
         const page = await fetchShips(locale.current, {
             limit: PAGE_SIZE,
@@ -37,9 +39,9 @@ async function loadFirstPage() {
         if (version !== directoryVersion) return;
         ships = page.ships;
         nextCursor = page.nextCursor;
-    } catch {
+    } catch (error) {
         if (version !== directoryVersion) return;
-        failed = true;
+        failed = platformErrorInfo(error);
     } finally {
         if (version === directoryVersion) initialLoading = false;
     }
@@ -49,7 +51,7 @@ async function loadMore() {
     if (!nextCursor || loadingMore) return;
     const version = directoryVersion;
     loadingMore = true;
-    loadMoreFailed = false;
+    loadMoreFailed = null;
     try {
         const page = await fetchShips(locale.current, {
             limit: PAGE_SIZE,
@@ -60,9 +62,9 @@ async function loadMore() {
         if (version !== directoryVersion) return;
         ships = [...ships, ...page.ships];
         nextCursor = page.nextCursor;
-    } catch {
+    } catch (error) {
         if (version !== directoryVersion) return;
-        loadMoreFailed = true;
+        loadMoreFailed = platformErrorInfo(error);
     } finally {
         if (version === directoryVersion) loadingMore = false;
     }
@@ -142,7 +144,7 @@ onMount(() => {
         </ul>
     {:else if failed}
         <div class="rounded border border-console-border bg-console-surface p-4">
-            <p class="text-console-danger">{t("ships.error")}</p>
+            <ErrorNotice error={failed} />
             <button
                 type="button"
                 onclick={loadFirstPage}
@@ -173,7 +175,7 @@ onMount(() => {
         {#if nextCursor}
             <div class="mt-4 text-center">
                 {#if loadMoreFailed}
-                    <p class="mb-2 text-sm text-console-danger">{t("feed.loadMoreFailed")}</p>
+                    <ErrorNotice error={loadMoreFailed} />
                 {/if}
                 <button
                     type="button"

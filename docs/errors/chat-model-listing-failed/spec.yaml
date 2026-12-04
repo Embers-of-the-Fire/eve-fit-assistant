@@ -1,0 +1,16 @@
+id: 20002
+tag: chat.model-listing.failed
+severity: error
+attributes:
+  provider:
+    type: string
+    description:
+      en: "The chat provider kind: openai, anthropic, or deepseek."
+      zh: "聊天提供商类型：openai、anthropic 或 deepseek。"
+content:
+  en:
+    title: Model list unavailable
+    short: The model list could not be loaded from the provider. Check the API key, base URL, and network connection, then try again.
+  zh:
+    title: 模型列表不可用
+    short: 无法从提供商加载模型列表。请检查 API 密钥、Base URL 和网络连接后重试。

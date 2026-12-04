@@ -1,7 +1,9 @@
 import "dart:async";
 import "dart:ui" as ui;
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
+import "package:eve_fit_assistant/components/error/error_details.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/features/locale_switch/locale_db_download_controller.dart";
@@ -123,8 +125,9 @@ class _LocaleDbDownloadDialogState extends ConsumerState<LocaleDbDownloadDialog>
   Widget build(BuildContext context) {
     final state = ref.watch(localeDbDownloadControllerProvider(widget.locale));
 
-    ref.listen(localeDbDownloadControllerProvider(widget.locale), (_, next) {
-      if (next is LocaleDbDownloadReady && context.mounted) {
+    ref.listen(localeDbDownloadControllerProvider(widget.locale), (previous, next) {
+      final cancelled = previous is LocaleDbDownloading && next is LocaleDbDownloadIdle;
+      if ((next is LocaleDbDownloadReady || cancelled) && context.mounted) {
         Navigator.of(context).pop();
       }
     });
@@ -136,7 +139,11 @@ class _LocaleDbDownloadDialogState extends ConsumerState<LocaleDbDownloadDialog>
     return PopScope(
       canPop: downloading == null,
       child: AlertDialog(
-        title: Text(l10n.localeDbDownloadTitle(locale: widget.locale)),
+        title: Text(
+          failed == null
+              ? l10n.localeDbDownloadTitle(locale: widget.locale)
+              : resolveErrorContent(failed.error, locale: context.locale.languageCode).title,
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -154,19 +161,24 @@ class _LocaleDbDownloadDialogState extends ConsumerState<LocaleDbDownloadDialog>
                   total: _formatSize(downloading?.totalBytes ?? 0),
                 ),
               ),
-            ] else
-              Text(l10n.localeDbDownloadFailureBody),
+            ] else ...[
+              Text(formatInlineError(failed.error, locale: context.locale.languageCode)),
+              AppErrorDetails(error: failed.error),
+            ],
           ],
         ),
         actions: failed != null
             ? [
                 TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-                ElevatedButton(
-                  onPressed: () => unawaited(
-                    ref.read(localeDbDownloadControllerProvider(widget.locale).notifier).download(),
+                if (failed.canRetry)
+                  ElevatedButton(
+                    onPressed: () => unawaited(
+                      ref
+                          .read(localeDbDownloadControllerProvider(widget.locale).notifier)
+                          .download(),
+                    ),
+                    child: Text(l10n.dataUpdateActionRetry),
                   ),
-                  child: Text(l10n.dataUpdateActionRetry),
-                ),
               ]
             : null,
       ),

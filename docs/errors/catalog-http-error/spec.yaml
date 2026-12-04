@@ -1,0 +1,22 @@
+id: 21002
+tag: catalog.http-error
+severity: error
+attributes:
+  path:
+    type: string
+    description:
+      en: The repository-relative path of the catalog resource that failed.
+      zh: 请求失败的目录资源的仓库相对路径。
+  status_code:
+    type: uint32
+    optional: true
+    description:
+      en: The HTTP status code returned by the content server, when known.
+      zh: 内容服务器返回的 HTTP 状态码（已知时）。
+content:
+  en:
+    title: Content server error
+    short: The content server returned an error. Try again later.
+  zh:
+    title: 内容服务器错误
+    short: 内容服务器返回了错误。请稍后重试。

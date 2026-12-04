@@ -1,13 +1,15 @@
 <script lang="ts">
+import type { ErrorInfo } from "efa-error-ts";
 import { AccountApiError } from "efa-platform-client-ts";
 import { getSession } from "../../lib/auth.svelte";
 import {
-    accountErrorMessage,
+    accountErrorInfo,
     isValidAccountEmail,
     isValidAccountPassword,
 } from "../../lib/auth-errors";
 import { t } from "../../lib/i18n.svelte";
 import { stashPendingVerificationEmail } from "../../lib/pending-verification";
+import ErrorNotice from "../ErrorNotice.svelte";
 
 const session = getSession();
 
@@ -15,9 +17,11 @@ let email = $state("");
 let password = $state("");
 let busy = $state(false);
 let error = $state<string | null>(null);
+let errorInfo = $state<ErrorInfo | null>(null);
 
 async function submit() {
     error = null;
+    errorInfo = null;
     if (!isValidAccountEmail(email)) {
         error = t("account.invalidEmail");
         return;
@@ -31,7 +35,10 @@ async function submit() {
         await session.login(email.trim(), password);
         window.location.assign("/account");
     } catch (err) {
-        if (err instanceof AccountApiError && err.isEmailUnverified) {
+        if (
+            err instanceof AccountApiError &&
+            (err.errorInfo?.id === 30006 || err.isEmailUnverified)
+        ) {
             // The server re-sent the code; continue on the verification step.
             // The address travels via sessionStorage so it stays out of the
             // URL (browser history, Referer headers, client analytics).
@@ -39,7 +46,8 @@ async function submit() {
             window.location.assign("/account/register?verify=1");
             return;
         }
-        error = accountErrorMessage(err);
+        errorInfo = accountErrorInfo(err);
+        error = null;
     } finally {
         busy = false;
     }
@@ -54,7 +62,9 @@ const linkClass = "text-sm text-console-primary hover:text-console-highlight";
 <section class="mx-auto max-w-md rounded border border-console-border bg-console-surface p-6">
     <h1 class="mb-4 text-2xl font-bold text-console-text">{t("account.signInTitle")}</h1>
 
-    {#if error !== null}
+    {#if errorInfo !== null}
+        <ErrorNotice error={errorInfo} />
+    {:else if error !== null}
         <p class="mb-4 rounded border border-console-danger/50 bg-console-danger/10 px-3 py-2 text-sm text-console-danger">
             {error}
         </p>

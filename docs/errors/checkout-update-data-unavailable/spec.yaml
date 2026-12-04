@@ -1,0 +1,10 @@
+id: 22013
+tag: app.storage.checkout-update-data-unavailable
+severity: error
+content:
+  en:
+    title: Update data is unavailable
+    short: Required update data could not be loaded. Check your connection and retry.
+  zh:
+    title: 更新数据不可用
+    short: 无法加载所需的更新数据。请检查网络连接后重试。

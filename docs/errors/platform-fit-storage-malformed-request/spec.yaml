@@ -1,0 +1,11 @@
+id: 32001
+tag: platform.fit-storage.bad-request
+severity: error
+http_status: 400
+content:
+  en:
+    title: Invalid upload request
+    short: The fit upload could not be read. Check the request and try again.
+  zh:
+    title: 上传请求无效
+    short: 无法读取配装上传请求。请检查请求后重试。

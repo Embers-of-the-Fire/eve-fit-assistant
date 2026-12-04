@@ -14,7 +14,11 @@ the matching generator:
 - Rust bridge: `./x generate rust`;
 - Dart: `./x generate dart` or `melos run app:gen`;
 - localization: `./x generate l10n`;
+- error registry: `./x generate errors` (freshness check: `./x generate errors --check`);
 - dogma units: `./x generate values dogma-units`.
+
+Error-registry bindings are ignored generated outputs, not version-controlled source. Run the
+errors generator before analyzing or testing package consumers; CI package closures include it.
 
 ## Language Rules
 

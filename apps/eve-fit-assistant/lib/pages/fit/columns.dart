@@ -49,6 +49,8 @@ class FitDisplayColumns extends ConsumerWidget {
                 message: localizeFitErrorMessage(
                   context.l10n,
                   emulatorState.errorMessageKey ?? FitErrorMessageKey.fitStatsUnavailable,
+                  info: emulatorState.errorInfo,
+                  locale: context.locale.languageCode,
                 ),
                 action: FilledButton.tonalIcon(
                   onPressed: ref.read(fitEmulatorServiceProvider(fitContext.fitId).notifier).retry,

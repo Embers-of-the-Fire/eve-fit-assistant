@@ -1,8 +1,10 @@
 import "dart:async";
 
 import "package:efa_compat/io.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
+import "package:eve_fit_assistant/components/error/error_details.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_status.dart";
 import "package:eve_fit_assistant/features/app_update/download_link.dart";
 import "package:eve_fit_assistant/features/app_update/models/app_version_state.dart";
@@ -272,7 +274,9 @@ class AppReleaseUpdateDialog extends ConsumerWidget {
     final status = ref.watch(appUpdateControllerProvider(release));
 
     return AppDialog(
-      title: context.l10n.versionPageUpdateAvailable(version: release.version),
+      title: status is AppUpdateStatusFailed
+          ? resolveErrorContent(status.error, locale: context.locale.languageCode).title
+          : context.l10n.versionPageUpdateAvailable(version: release.version),
       content: _buildContent(context, ref, status),
       actions: _buildActions(context, ref, status),
     );
@@ -314,11 +318,18 @@ class AppReleaseUpdateDialog extends ConsumerWidget {
           ],
         ),
         AppUpdateStatusReadyToInstall() => Text(context.l10n.appReleaseUpdateInstall),
-        AppUpdateStatusFailed(:final message, :final canRetry, :final permissionRequired) => Column(
+        AppUpdateStatusFailed(:final error, :final canRetry, :final permissionRequired) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(message),
+            Icon(
+              appErrorSeverityIcon(
+                resolveErrorContent(error, locale: context.locale.languageCode).definition.severity,
+              ),
+              color: context.theme.colorScheme.error,
+            ),
+            Text(formatInlineError(error, locale: context.locale.languageCode)),
+            AppErrorDetails(error: error),
             if (canRetry && permissionRequired) ...[
               const SizedBox(height: 12),
               TextButton.icon(

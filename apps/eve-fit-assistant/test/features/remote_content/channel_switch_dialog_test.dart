@@ -3,12 +3,14 @@ library;
 
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/config/locale.dart" as app_locale;
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/features/remote_content/channel_switch.dart";
 import "package:eve_fit_assistant/features/remote_content/channel_switch_dialog.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -36,7 +38,7 @@ AppSetting _setting({String channel = "stable"}) => AppSetting(
   remoteContent: RemoteContentSetting(channel: channel),
 );
 
-Widget _wrap({String channel = "stable", String? switchError, List<String>? calls}) =>
+Widget _wrap({String channel = "stable", RepoFailure? switchError, List<String>? calls}) =>
     ProviderScope(
       overrides: [
         appSettingServiceProvider.overrideWith(
@@ -130,7 +132,13 @@ void main() {
 
   testWidgets("failed switch keeps the dialog open and shows the error", (tester) async {
     final calls = <String>[];
-    await tester.pumpWidget(_wrap(channel: "testing", switchError: "sync failed", calls: calls));
+    await tester.pumpWidget(
+      _wrap(
+        channel: "testing",
+        switchError: RepoFailure(error: Errors.networkUnavailable(), canRetry: true),
+        calls: calls,
+      ),
+    );
     await _openDialog(tester);
 
     await tester.tap(find.text("Stable"));
@@ -140,16 +148,14 @@ void main() {
 
     expect(calls, ["stable"]);
     expect(find.byType(ChannelSwitchDialog), findsOneWidget);
-    expect(find.textContaining("sync failed"), findsOneWidget);
+    expect(find.textContaining("[E1001]"), findsOneWidget);
   });
 
   testWidgets("switch stays disabled while the current channel is selected", (tester) async {
     await tester.pumpWidget(_wrap());
     await _openDialog(tester);
 
-    final button = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, "Switch"),
-    );
+    final button = tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, "Switch"));
     expect(button.onPressed, isNull);
   });
 }

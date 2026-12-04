@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/storage/fs/blob_store.dart";
 import "package:eve_fit_assistant/storage/fs/memory_blob_store.dart";
@@ -137,10 +138,15 @@ class CheckoutRegistryService {
     _writeGeneration++;
     _cache = registry;
     _fileState = RegistryFileState.ok;
-    await _store.write(
-      RepoPaths.checkoutRegistryPath,
-      Uint8List.fromList(utf8.encode(jsonEncode(registry.toJson()))),
-    );
+    try {
+      await _store.write(
+        RepoPaths.checkoutRegistryPath,
+        Uint8List.fromList(utf8.encode(jsonEncode(registry.toJson()))),
+      );
+    } catch (error, stackTrace) {
+      warning("Checkout registry write failed: $error", stackTrace: stackTrace);
+      throw Errors.repositoryInitializationFailed();
+    }
     _changeController.add(registry);
   });
 

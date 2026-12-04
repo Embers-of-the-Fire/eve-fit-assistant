@@ -1,0 +1,10 @@
+id: 1001
+tag: common.network.unavailable
+severity: error
+content:
+  en:
+    title: Network unavailable
+    short: The service could not be reached. Check your connection and try again.
+  zh:
+    title: 网络不可用
+    short: 无法连接服务。请检查网络连接后重试。

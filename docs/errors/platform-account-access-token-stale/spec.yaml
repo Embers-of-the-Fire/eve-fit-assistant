@@ -1,0 +1,11 @@
+id: 30011
+tag: platform.account.invalid-token
+severity: error
+http_status: 401
+content:
+  en:
+    title: Session no longer valid
+    short: This session was invalidated by an account change, such as a password reset. Sign in again to continue.
+  zh:
+    title: 会话已失效
+    short: 此会话已因账户变更（如密码重置）而失效。请重新登录以继续使用。

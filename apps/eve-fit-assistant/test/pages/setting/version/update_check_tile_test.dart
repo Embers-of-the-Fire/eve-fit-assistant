@@ -1,8 +1,14 @@
-import "dart:async";
+@TestOn("vm")
+library;
 
-import "package:eve_fit_assistant/config/locale.dart";
-import "package:eve_fit_assistant/config/type_list.dart";
+import "dart:async";
+import "dart:io";
+
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/release_index.pb.dart";
+import "package:eve_fit_assistant/config/locale.dart";
+import "package:eve_fit_assistant/config/logger.dart";
+import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/features/announcements/repository/announcement_repository.dart"
     show appVersionProvider;
 import "package:eve_fit_assistant/features/app_update/app_update_gate.dart"
@@ -10,6 +16,7 @@ import "package:eve_fit_assistant/features/app_update/app_update_gate.dart"
 import "package:eve_fit_assistant/features/app_update/app_update_service.dart";
 import "package:eve_fit_assistant/features/app_update/providers.dart" show appUpdateServiceProvider;
 import "package:eve_fit_assistant/pages/setting/version/update_check_tile.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/remote_app_release.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart"
     show appReleaseCheckStatusProvider, repoServiceProvider;
@@ -59,6 +66,11 @@ Widget buildTile({
 );
 
 void main() {
+  setUpAll(() {
+    final directory = Directory.systemTemp.createTempSync("efa_update_check_tile_log_");
+    GlobalLogger.init(directory.path, enableDebugLog: false);
+  });
+
   setUp(() {
     registerFallbackValue("");
   });
@@ -178,9 +190,9 @@ void main() {
 
     testWidgets("failed channel sync surfaces the failure instead of checking", (tester) async {
       final mockRepoService = MockRepoService();
-      when(
-        () => mockRepoService.syncChannelGeneration(any()),
-      ).thenAnswer((_) async => const Left("network down"));
+      when(() => mockRepoService.syncChannelGeneration(any())).thenAnswer(
+        (_) async => Left(RepoFailure(error: Errors.networkUnavailable(), canRetry: true)),
+      );
 
       await tester.pumpWidget(
         buildTile(
@@ -195,7 +207,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text("检查更新失败"), findsOneWidget);
+      final message = formatInlineError(Errors.networkUnavailable(), locale: "zh");
+      expect(message, startsWith("[E1001] "));
+      expect(find.text(message), findsOneWidget);
       expect(find.text("重试"), findsOneWidget);
     });
 
@@ -218,7 +232,7 @@ void main() {
     });
 
     testWidgets("tapping while busy does not trigger a second check", (tester) async {
-      final syncCompleter = Completer<Either<String, Unit>>();
+      final syncCompleter = Completer<Either<RepoFailure, Unit>>();
       final mockRepoService = MockRepoService();
       when(
         () => mockRepoService.syncChannelGeneration(any()),

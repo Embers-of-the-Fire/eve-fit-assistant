@@ -1,0 +1,10 @@
+id: 31004
+tag: platform.public.fit-storage-request-failed
+severity: error
+content:
+  en:
+    title: Fit storage failed
+    short: The fit storage service could not process the request. Try again later.
+  zh:
+    title: 配装存储服务错误
+    short: 配装存储服务无法处理该请求。请稍后重试。

@@ -8,6 +8,9 @@
         "check": "tsc --noEmit",
         "lint": "biome check --write src/"
     },
+    "dependencies": {
+        "efa-error-ts": "workspace:*"
+    },
     "devDependencies": {
         "@cloudflare/workers-types": "^5.20260810.1",
         "typescript": "^6.0.3",

@@ -31,25 +31,49 @@ Returned by `verify-email`, `login`, `refresh`, and `reset-password/confirm`.
 
 ### Error envelope
 
+Every expected failure is a registered error (see
+[docs/dev/error-registry.md](../../docs/dev/error-registry.md)). The legacy
+fields are preserved unchanged; the registered identity is added alongside:
+
 ```json
 {
     "error": "<code>",
-    "message": "<human-readable string>"
+    "message": "<human-readable legacy diagnostic>",
+    "error_id": 30003,
+    "tag": "platform.account.bad-request",
+    "attributes": {}
 }
 ```
 
-| Status | Codes used                                                           |
-| ------ | -------------------------------------------------------------------- |
-| 400    | `bad_request` — malformed JSON or schema violation                   |
-| 401    | `invalid_credentials`, `otp_invalid`, `otp_expired`, `invalid_token` |
-| 403    | `email_unverified`                                                   |
-| 409    | `email_taken`, `already_verified`                                    |
-| 429    | `rate_limited` — always with a `Retry-After: <seconds>` header       |
-| 500    | `internal`                                                           |
+- `error`/`message`: legacy compatibility fields. `message` is a diagnostic,
+  not the authoritative localized copy; clients resolve display text from the
+  numeric `error_id` (errno `E<error_id>` is derived client-side).
+- `error_id`: the registered ErrorID and sole identity. A shared `tag` never
+  merges identities (the three `invalid_token` origins below share one tag
+  but keep distinct IDs).
+- `attributes`: the declared safe scalar attributes of the definition (`{}`
+  when it declares none).
 
-(The `/platform/internal` mount additionally uses `403 forbidden` for ACL
-permission failures; see README.md. The auth mount itself has no
-permission-denied code.)
+| Status | Code (`error`)        | ErrorID | Origin                                                  |
+| ------ | --------------------- | ------- | ------------------------------------------------------- |
+| 400    | `bad_request`         | 30003   | Malformed JSON or schema violation                      |
+| 401    | `invalid_credentials` | 30001   | Sign-in: unknown email or wrong password (uniform)      |
+| 401    | `invalid_credentials` | 30012   | `/deregister` password re-authentication                |
+| 401    | `otp_invalid`         | 30007   | Wrong 6-digit code                                      |
+| 401    | `otp_expired`         | 30008   | Code expired, burned, consumed, or never issued         |
+| 401    | `invalid_token`       | 30009   | Refresh token unknown/expired/revoked/reused            |
+| 401    | `invalid_token`       | 30010   | Access token missing, malformed, or failed verification |
+| 401    | `invalid_token`       | 30011   | Access token stale after an account change              |
+| 403    | `email_unverified`    | 30006   | Sign-in while the account is pending verification       |
+| 403    | `forbidden`           | 30013   | ACL permission missing (attribute `action`)             |
+| 409    | `email_taken`         | 30004   | Active account already exists for the address           |
+| 409    | `already_verified`    | 30005   | Verification requested for an active account            |
+| 429    | `rate_limited`        | 30002   | Always with a `Retry-After: <seconds>` header           |
+| 500    | `internal`            | 1000    | Unexpected failure (`common.unexpected`)                |
+
+The `forbidden` row is produced by the shared ACL middleware
+(`src/auth/permission.ts`); the auth mount's own routes do not use it today
+(the `/platform/internal` mount does; see README.md).
 
 ## Endpoints
 

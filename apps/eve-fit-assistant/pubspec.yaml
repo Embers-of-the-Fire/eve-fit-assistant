@@ -41,6 +41,8 @@ dependencies:
     path: ../../packages/efa_component
   efa_constant:
     path: ../../packages/efa_constant
+  efa_error:
+    path: ../../packages/efa_error/dart
   efa_fit:
     path: ../../packages/efa_fit
   efa_fit_snapshot:

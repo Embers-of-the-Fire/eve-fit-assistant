@@ -1,0 +1,10 @@
+id: 12006
+tag: fit.import.efa-payload-invalid
+severity: error
+content:
+  en:
+    title: Damaged EFA export
+    short: The EFA export is damaged or incomplete. Export the fit again and paste the complete text.
+  zh:
+    title: EFA 导出已损坏
+    short: 该 EFA 导出已损坏或不完整。请重新导出配装并粘贴完整文本。

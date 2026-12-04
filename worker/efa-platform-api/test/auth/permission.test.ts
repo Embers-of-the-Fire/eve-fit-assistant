@@ -4,6 +4,7 @@
 // middleware.test.ts.
 
 import { env } from "cloudflare:workers";
+import { ErrorIds } from "efa-error-ts";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setUserAclRoles } from "../../src/auth/acl.ts";
@@ -82,7 +83,13 @@ describe("requirePermission", () => {
         const { token } = await seedUser([]);
         const res = await get(setup("post:create"), token);
         expect(res.status).toBe(403);
-        expect(await res.json()).toMatchObject({ error: "forbidden" });
+        expect(await res.json()).toEqual({
+            error: "forbidden",
+            message: "permission denied",
+            error_id: ErrorIds.platformAccountPermissionDenied,
+            tag: "platform.account.permission-denied",
+            attributes: { action: "post:create" },
+        });
     });
 
     it("passes a qualified action when any qualifier token is present", async () => {
@@ -100,6 +107,10 @@ describe("requirePermission", () => {
         const { token } = await seedUser([]);
         const res = await get(setup("post:delete"), token);
         expect(res.status).toBe(403);
-        expect(await res.json()).toMatchObject({ error: "forbidden" });
+        expect(await res.json()).toMatchObject({
+            error: "forbidden",
+            error_id: ErrorIds.platformAccountPermissionDenied,
+            attributes: { action: "post:delete" },
+        });
     });
 });

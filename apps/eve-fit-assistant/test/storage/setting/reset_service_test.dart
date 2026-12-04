@@ -3,9 +3,11 @@ library;
 
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/features/remote_content/cache_manager.dart";
 import "package:eve_fit_assistant/storage/setting/reset_service.dart";
+import "package:flutter/foundation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
@@ -82,18 +84,43 @@ void main() {
     "resetAll clears credentials even when reset work fails",
     () async {
       // Force StorageRootPreference.write(null) to fail: the preference file
-      // exists but its directory is read-only, so the delete throws and
-      // resetAll aborts before reaching the credential cleanup.
+      // exists but its directory is read-only. The storage boundary registers
+      // the delete failure and resetAll must still clear credentials.
       final prefDir = Directory(PathProvider.defaultAppSupportPath);
       await prefDir.create(recursive: true);
       await File(p.join(prefDir.path, "storage_root.json")).writeAsString("{}");
       await Process.run("chmod", ["a-w", prefDir.path]);
+      final diagnostics = <String>[];
+      final originalDebugPrint = debugPrint;
+      debugPrint = (message, {wrapWidth}) {
+        if (message != null) diagnostics.add(message);
+      };
       try {
-        await expectLater(service().resetAll(), throwsA(isA<FileSystemException>()));
+        await expectLater(
+          service().resetAll(),
+          throwsA(
+            isA<ErrorInfo>()
+                .having((error) => error.id, "id", 24003)
+                .having((error) => error.tag, "tag", Errors.storageRootPreferenceFailed().tag)
+                .having((error) => error.attributes, "attributes", isEmpty),
+          ),
+        );
       } finally {
+        debugPrint = originalDebugPrint;
         await Process.run("chmod", ["u+w", prefDir.path]);
       }
       expect(accountCredentialsCleared, isTrue);
+      expect(
+        diagnostics,
+        contains(
+          allOf(
+            startsWith("StorageRoot: failed to save preference: "),
+            contains("Cannot delete file"),
+            contains(p.join(prefDir.path, "storage_root.json")),
+            contains("Permission denied"),
+          ),
+        ),
+      );
     },
     // Relies on POSIX permissions to make the preference delete fail.
     skip: Platform.isWindows,

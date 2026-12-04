@@ -102,14 +102,11 @@ class _StorageRootTileState extends ConsumerState<StorageRootTile> {
       await migrateStorageRootContents(newRoot);
       final isDefault = p.equals(newRoot, PathProvider.defaultAppSupportPath);
       await StorageRootPreference.write(isDefault ? null : newRoot);
-    } on Object catch (e) {
+    } on Object catch (e, stackTrace) {
+      warning("Storage root migration failed: $e", stackTrace: stackTrace);
       GlobalLoading.dismiss(_storageRootLoadingKey);
       if (context.mounted) {
-        await showInfoDialog(
-          context,
-          title: l10n.appSettingsPageStorageRootErrorTitle,
-          content: Text("$e"),
-        );
+        await showAppErrorDialog(context, error: storageRootError(e));
       }
       if (mounted) setState(() => _busy = false);
       return;

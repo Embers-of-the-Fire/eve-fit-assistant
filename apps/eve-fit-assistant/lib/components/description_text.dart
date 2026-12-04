@@ -1,4 +1,7 @@
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/pages/item-detail/page.dart";
+import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
 import "package:html/dom.dart" as html;
@@ -116,9 +119,19 @@ class _DescriptionTextState extends State<DescriptionText>
         ..onTap = () async {
           try {
             await handler(context, uri);
-          } on Object catch (e) {
+          } on Object catch (e, stackTrace) {
+            warning("Description link failed: $e", stackTrace: stackTrace);
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("$e")));
+              final error = e is ErrorInfo
+                  ? e
+                  : uri.scheme == "showinfo"
+                  ? Errors.descriptionItemFailed()
+                  : Errors.descriptionLinkFailed();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(formatInlineError(error, locale: context.locale.languageCode)),
+                ),
+              );
             }
           }
         };
@@ -160,7 +173,7 @@ Future<void> _handleShowInfo(BuildContext context, Uri uri) async {
 Future<void> _handleExternalUrl(BuildContext context, Uri uri) async {
   final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!didLaunch) {
-    throw StateError("Could not launch external URL: $uri");
+    throw Errors.descriptionLinkFailed();
   }
 }
 

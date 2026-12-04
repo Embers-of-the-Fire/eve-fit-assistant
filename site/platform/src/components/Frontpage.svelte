@@ -1,10 +1,12 @@
 <script lang="ts">
+import type { ErrorInfo } from "efa-error-ts";
 import { onMount, untrack } from "svelte";
-import { fetchPosts, fetchStats } from "../lib/api";
+import { fetchPosts, fetchStats, platformErrorInfo } from "../lib/api";
 import { initLocale, locale, t } from "../lib/i18n.svelte";
 import { DOWNLOAD_URL, WEB_URL } from "../lib/share-target";
 import type { Locale } from "../lib/translations";
 import type { PlatformStats, PostSummary, TopShip } from "../lib/types";
+import ErrorNotice from "./ErrorNotice.svelte";
 import PostCard from "./PostCard.svelte";
 
 const GITHUB_URL = "https://github.com/Embers-of-the-Fire/eve-fit-assistant";
@@ -16,7 +18,9 @@ let posts = $state<PostSummary[]>([]);
 let nextCursor = $state<string | null>(null);
 let activeShip = $state<TopShip | null>(null);
 let initialLoading = $state(true);
-let failed = $state(false);
+let failed = $state<ErrorInfo | null>(null);
+let loadMoreError = $state<ErrorInfo | null>(null);
+let statsError = $state<ErrorInfo | null>(null);
 let loadingMore = $state(false);
 let feedVersion = 0;
 let statsVersion = 0;
@@ -24,13 +28,15 @@ let fetchedLocale: Locale | null = null;
 
 async function loadStats() {
     const version = ++statsVersion;
+    statsError = null;
     try {
         const value = await fetchStats(locale.current);
         if (version !== statsVersion) return;
         stats = value;
-    } catch {
+    } catch (error) {
         if (version !== statsVersion) return;
         stats = null;
+        statsError = platformErrorInfo(error);
     }
 }
 
@@ -39,7 +45,8 @@ async function loadFirstPage() {
     fetchedLocale = locale.current;
     loadingMore = false;
     initialLoading = true;
-    failed = false;
+    failed = null;
+    loadMoreError = null;
     try {
         const page = await fetchPosts(locale.current, {
             limit: PAGE_SIZE,
@@ -48,9 +55,9 @@ async function loadFirstPage() {
         if (version !== feedVersion) return;
         posts = page.posts;
         nextCursor = page.nextCursor;
-    } catch {
+    } catch (error) {
         if (version !== feedVersion) return;
-        failed = true;
+        failed = platformErrorInfo(error);
     } finally {
         if (version === feedVersion) initialLoading = false;
     }
@@ -60,6 +67,7 @@ async function loadMore() {
     if (!nextCursor || loadingMore) return;
     const version = feedVersion;
     loadingMore = true;
+    loadMoreError = null;
     try {
         const page = await fetchPosts(locale.current, {
             limit: PAGE_SIZE,
@@ -69,8 +77,8 @@ async function loadMore() {
         if (version !== feedVersion) return;
         posts = [...posts, ...page.posts];
         nextCursor = page.nextCursor;
-    } catch {
-        if (version === feedVersion) nextCursor = null;
+    } catch (error) {
+        if (version === feedVersion) loadMoreError = platformErrorInfo(error);
     } finally {
         if (version === feedVersion) loadingMore = false;
     }
@@ -140,6 +148,9 @@ onMount(() => {
     </div>
 </section>
 
+{#if statsError}
+    <ErrorNotice error={statsError} />
+{/if}
 {#if stats}
     <section class="mb-8 grid grid-cols-3 gap-3">
         <div class="rounded border border-console-border bg-console-surface px-4 py-3">
@@ -222,7 +233,7 @@ onMount(() => {
         </ul>
     {:else if failed}
         <div class="rounded border border-console-border bg-console-surface p-4">
-            <p class="text-console-danger">{t("fits.error")}</p>
+            <ErrorNotice error={failed} />
             <button
                 type="button"
                 onclick={loadFirstPage}
@@ -245,6 +256,9 @@ onMount(() => {
         </ul>
         {#if nextCursor}
             <div class="mt-4 text-center">
+                {#if loadMoreError}
+                    <ErrorNotice error={loadMoreError} />
+                {/if}
                 <button
                     type="button"
                     onclick={loadMore}

@@ -1,6 +1,7 @@
 import "dart:math";
 
 import "package:efa_constant/eve.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/fit.pb.dart";
 import "package:efa_proto/fit_request.pb.dart";
 import "package:efa_proto/fit_snapshot.pb.dart";
@@ -26,6 +27,9 @@ import "package:fpdart/fpdart.dart";
 /// request cannot be addressed to a registered engine-data snapshot.
 class FitUploadNotReadyException implements Exception {
   const FitUploadNotReadyException();
+
+  /// Registered identity of the failure.
+  ErrorInfo get info => Errors.fitUploadDataNotReady();
 
   @override
   String toString() => "FitUploadNotReadyException";

@@ -1,0 +1,17 @@
+id: 32006
+tag: platform.fit-storage.validation-failed
+severity: error
+http_status: 422
+attributes:
+  issue_count:
+    type: uint32
+    description:
+      en: The number of error-level validation issues the engine reported.
+      zh: 引擎报告的错误级验证问题数量。
+content:
+  en:
+    title: Fit failed validation
+    short: "The fit failed platform validation with {issue_count} errors. Fix the fit and try again."
+  zh:
+    title: 配装未通过验证
+    short: "配装未通过平台验证，共 {issue_count} 个错误。请修正配装后重试。"

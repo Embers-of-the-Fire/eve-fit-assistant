@@ -1,8 +1,9 @@
 import "dart:async";
 
-import "package:eve_fit_assistant/components/dialog/info_dialog.dart";
+import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
 import "package:eve_fit_assistant/components/wizard/wizard.dart";
 import "package:eve_fit_assistant/config/loading.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/config/storage_root.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -56,15 +57,12 @@ class _StorageStepPageState extends ConsumerState<StorageStepPage> {
     try {
       await migrateStorageRootContents(custom);
       await StorageRootPreference.write(custom);
-    } on Object catch (e) {
+    } on Object catch (e, stackTrace) {
+      warning("Welcome storage root migration failed: $e", stackTrace: stackTrace);
       GlobalLoading.dismiss(_loadingKey);
       if (mounted) {
         setState(() => _busy = false);
-        await showInfoDialog(
-          context,
-          title: l10n.appSettingsPageStorageRootErrorTitle,
-          content: Text("$e"),
-        );
+        await showAppErrorDialog(context, error: storageRootError(e));
       }
       return;
     }

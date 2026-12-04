@@ -1,10 +1,13 @@
 <script lang="ts">
+import type { ErrorInfo } from "efa-error-ts";
 import { onMount, untrack } from "svelte";
 import { fetchMyPosts } from "../lib/account-api";
+import { platformErrorInfo } from "../lib/api";
 import { authState, getSession } from "../lib/auth.svelte";
 import { initLocale, locale, t } from "../lib/i18n.svelte";
 import type { Locale } from "../lib/translations";
 import type { PostSummary } from "../lib/types";
+import ErrorNotice from "./ErrorNotice.svelte";
 import PostCard from "./PostCard.svelte";
 
 // The caller's own posts: an authenticated feed following the Frontpage
@@ -19,9 +22,9 @@ const isServer = typeof window === "undefined";
 let posts = $state<PostSummary[]>([]);
 let nextCursor = $state<string | null>(null);
 let initialLoading = $state(true);
-let failed = $state(false);
+let failed = $state<ErrorInfo | null>(null);
 let loadingMore = $state(false);
-let loadMoreFailed = $state(false);
+let loadMoreFailed = $state<ErrorInfo | null>(null);
 let feedVersion = 0;
 let fetchedLocale: Locale | null = null;
 let loadedIdentity: string | null = null;
@@ -31,17 +34,17 @@ async function loadFirstPage() {
     const version = ++feedVersion;
     fetchedLocale = locale.current;
     loadingMore = false;
-    loadMoreFailed = false;
+    loadMoreFailed = null;
     initialLoading = true;
-    failed = false;
+    failed = null;
     try {
         const page = await fetchMyPosts(session, locale.current, { limit: PAGE_SIZE });
         if (version !== feedVersion) return;
         posts = page.posts;
         nextCursor = page.nextCursor;
-    } catch {
+    } catch (error) {
         if (version !== feedVersion) return;
-        failed = true;
+        failed = platformErrorInfo(error);
     } finally {
         if (version === feedVersion) initialLoading = false;
     }
@@ -51,7 +54,7 @@ async function loadMore() {
     if (!nextCursor || loadingMore) return;
     const version = feedVersion;
     loadingMore = true;
-    loadMoreFailed = false;
+    loadMoreFailed = null;
     try {
         const page = await fetchMyPosts(session, locale.current, {
             limit: PAGE_SIZE,
@@ -60,9 +63,9 @@ async function loadMore() {
         if (version !== feedVersion) return;
         posts = [...posts, ...page.posts];
         nextCursor = page.nextCursor;
-    } catch {
+    } catch (error) {
         if (version !== feedVersion) return;
-        loadMoreFailed = true;
+        loadMoreFailed = platformErrorInfo(error);
     } finally {
         if (version === feedVersion) loadingMore = false;
     }
@@ -85,9 +88,9 @@ $effect(() => {
             ++feedVersion;
             posts = [];
             nextCursor = null;
-            failed = false;
+            failed = null;
             loadingMore = false;
-            loadMoreFailed = false;
+            loadMoreFailed = null;
             return;
         }
         loadFirstPage();
@@ -147,7 +150,7 @@ onMount(() => {
             </ul>
         {:else if failed}
             <div class="rounded border border-console-border bg-console-surface p-4">
-                <p class="text-console-danger">{t("fits.error")}</p>
+                <ErrorNotice error={failed} />
                 <button
                     type="button"
                     onclick={loadFirstPage}
@@ -169,7 +172,7 @@ onMount(() => {
             {#if nextCursor}
                 <div class="mt-4 text-center">
                     {#if loadMoreFailed}
-                        <p class="mb-2 text-sm text-console-danger">{t("feed.loadMoreFailed")}</p>
+                        <ErrorNotice error={loadMoreFailed} />
                     {/if}
                     <button
                         type="button"

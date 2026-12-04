@@ -1,0 +1,10 @@
+id: 24022
+tag: character.save-failed
+severity: error
+content:
+  en:
+    title: Character profile could not be saved
+    short: Your character changes could not be saved. Check storage access and available space, then try saving again.
+  zh:
+    title: 无法保存角色档案
+    short: 无法保存角色修改。请检查存储访问权限和可用空间，然后重试保存。

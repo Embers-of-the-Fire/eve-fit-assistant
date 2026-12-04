@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/checkout_reflog.pb.dart";
 import "package:efa_proto/generation_resources.pb.dart";
 import "package:efa_proto/resource_index.pb.dart";
@@ -12,6 +13,7 @@ import "package:eve_fit_assistant/storage/fs/blob_store.dart";
 import "package:eve_fit_assistant/storage/repo/assets.dart";
 import "package:eve_fit_assistant/storage/repo/checkout_registry_service.dart";
 import "package:eve_fit_assistant/storage/repo/diff.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/hash.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_meta.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
@@ -230,7 +232,30 @@ class CheckoutService {
   /// [targetSnapshotHash] pins the snapshot to apply (the cadence-resolved
   /// target from the update check); when null the channel head's snapshot is
   /// applied.
-  Future<Either<String, String>> applyDataUpdate({
+  Future<Either<RepoFailure, String>> applyDataUpdate({
+    required String checkoutId,
+    required Channel channel,
+    required String channelName,
+    String? targetSnapshotHash,
+    void Function(int downloaded, int total)? onProgress,
+  }) async {
+    try {
+      return await _applyDataUpdate(
+        checkoutId: checkoutId,
+        channel: channel,
+        channelName: channelName,
+        targetSnapshotHash: targetSnapshotHash,
+        onProgress: onProgress,
+      );
+    } on UnsupportedResourceIndexError catch (error) {
+      return Left(RepoErrors.failure(error.error, requiresAppUpdate: error.requiresAppUpdate));
+    } catch (error, stackTrace) {
+      warning("Checkout update failed: $error", stackTrace: stackTrace);
+      return Left(RepoErrors.failure(Errors.unexpected(), canRetry: true));
+    }
+  }
+
+  Future<Either<RepoFailure, String>> _applyDataUpdate({
     required String checkoutId,
     required Channel channel,
     required String channelName,
@@ -238,14 +263,13 @@ class CheckoutService {
     void Function(int downloaded, int total)? onProgress,
   }) async {
     final meta = await readCheckoutMeta(checkoutId);
-    if (meta.isNone()) return const Left("Checkout metadata not found");
+    if (meta.isNone()) return Left(RepoErrors.failure(Errors.checkoutNotFound()));
     final m = meta.toNullable()!;
 
     // 1. Fetch remote head.
     final headResult = await remoteCatalogService.fetchHeadMeta(channelName);
     if (headResult.isLeft()) {
-      final err = headResult.getLeft().toNullable()!;
-      return Left(err is CatalogNetworkError ? err.message : "Failed to fetch channel head");
+      return Left(RepoErrors.catalogFailure(headResult.getLeft().toNullable()!));
     }
     final remoteHead = headResult.getRight().toNullable()!;
     final remoteLabel = Map<String, String>.from(remoteHead.label.unlock);
@@ -272,10 +296,7 @@ class CheckoutService {
         newGenerationHash,
       );
       if (genResourcesBytes.isLeft()) {
-        final err = genResourcesBytes.getLeft().toNullable()!;
-        return Left(
-          err is CatalogNetworkError ? err.message : "Failed to fetch generation resources",
-        );
+        return Left(RepoErrors.catalogFailure(genResourcesBytes.getLeft().toNullable()!));
       }
       final genResources = GenerationResources.fromBuffer(
         genResourcesBytes.getRight().toNullable()!,
@@ -295,7 +316,7 @@ class CheckoutService {
         }
       }
       if (newSnapshotHash == null) {
-        return const Left("Server not found in new generation");
+        return Left(RepoErrors.failure(Errors.checkoutServerUnavailable()));
       }
     }
 
@@ -315,7 +336,7 @@ class CheckoutService {
       // candidate list: reconciliation would trivially succeed while required
       // eager blobs remain absent.
       if (ri.isNone()) {
-        return const Left("Local resource index not found");
+        return Left(RepoErrors.failure(Errors.checkoutResourceIndexInvalid(), canRetry: true));
       }
       final localIndex = ri.toNullable()!;
       final eagerEntries = localIndex.entries
@@ -332,8 +353,8 @@ class CheckoutService {
         totalCount: eagerEntries.length,
         onProgress: onProgress,
       );
-      if (!reconciled) {
-        return const Left("Failed to download changed files");
+      if (reconciled != null) {
+        return Left(reconciled);
       }
       await _updateAfterFetch(
         checkoutId,
@@ -349,14 +370,13 @@ class CheckoutService {
     // 4. Fetch the new ResourceIndex and collect the eager entries.
     final indexBytes = await remoteCatalogService.fetchResourceIndex(newSnapshotHash);
     if (indexBytes.isLeft()) {
-      final err = indexBytes.getLeft().toNullable()!;
-      return Left(err is CatalogNetworkError ? err.message : "Failed to fetch resource index");
+      return Left(RepoErrors.catalogFailure(indexBytes.getLeft().toNullable()!));
     }
     final ResourceIndex newIndex;
     try {
       newIndex = decodeResourceIndex(indexBytes.getRight().toNullable()!);
     } on UnsupportedResourceIndexError catch (e) {
-      return Left(e.toString());
+      return Left(RepoErrors.failure(e.error, requiresAppUpdate: e.requiresAppUpdate));
     }
 
     // Every eager entry goes through blob reconciliation, including entries
@@ -384,17 +404,14 @@ class CheckoutService {
       onProgress: onProgress,
     );
 
-    if (!downloaded) {
-      return const Left("Failed to download changed files");
+    if (downloaded != null) {
+      return Left(downloaded);
     }
 
     // 6. Fetch the canonical resource snapshot metadata and write the snapshot.
     final metaResult = await remoteCatalogService.fetchResourceSnapshotMeta(newSnapshotHash);
     if (metaResult.isLeft()) {
-      final err = metaResult.getLeft().toNullable()!;
-      return Left(
-        err is CatalogNetworkError ? err.message : "Failed to fetch resource snapshot metadata",
-      );
+      return Left(RepoErrors.catalogFailure(metaResult.getLeft().toNullable()!));
     }
     final snapshotMeta = metaResult.getRight().toNullable()!;
     final localSnapshotHash = await assetStore.writeResourceSnapshot(
@@ -405,8 +422,7 @@ class CheckoutService {
     // 7. Persist the new server index and update metadata.
     final serverIndexBytes = await remoteCatalogService.fetchServerIndex(newGenerationHash);
     if (serverIndexBytes.isLeft()) {
-      final err = serverIndexBytes.getLeft().toNullable()!;
-      return Left(err is CatalogNetworkError ? err.message : "Failed to fetch server index");
+      return Left(RepoErrors.catalogFailure(serverIndexBytes.getLeft().toNullable()!));
     }
     await _writeServerIndex(channelName, serverIndexBytes.getRight().toNullable()!);
 
@@ -469,7 +485,7 @@ class CheckoutService {
   /// reported to [onProgress].
   ///
   /// Returns true when every candidate blob is present locally afterwards.
-  Future<bool> _downloadMissingBlobs({
+  Future<RepoFailure?> _downloadMissingBlobs({
     required List<({String resourceId, String contentHash, int size})> candidates,
     required int alreadySatisfied,
     required int totalCount,
@@ -503,7 +519,7 @@ class CheckoutService {
 
     var nextIdx = 0;
     var completedFromDownload = 0;
-    var downloadFailed = false;
+    RepoFailure? downloadError;
     var lastProgressMs = 0;
     const throttleMs = 200;
 
@@ -531,13 +547,16 @@ class CheckoutService {
               );
             } catch (e, stackTrace) {
               warning("Failed to write blob ${dl.blobPath}", stackTrace: stackTrace);
-              downloadFailed = true;
+              downloadError ??= RepoErrors.failure(
+                Errors.checkoutUpdateDownloadFailed(),
+                canRetry: true,
+              );
               return;
             }
             completedFromDownload++;
             maybeProgress();
           } else {
-            downloadFailed = true;
+            downloadError ??= RepoErrors.catalogFailure(blobResult.getLeft().toNullable()!);
             return;
           }
         }
@@ -552,7 +571,7 @@ class CheckoutService {
       onProgress?.call(downloadedCount + completedFromDownload, totalCount);
     }
 
-    return !downloadFailed;
+    return downloadError;
   }
 
   Future<bool> _writeCheckoutMeta(String checkoutId, CheckoutMeta meta) async {

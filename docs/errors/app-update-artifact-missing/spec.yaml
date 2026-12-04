@@ -1,0 +1,10 @@
+id: 23007
+tag: app.update.artifact-missing
+severity: error
+content:
+  en:
+    title: Update file missing
+    short: The downloaded update file could not be found. Download the update again.
+  zh:
+    title: 更新文件缺失
+    short: 找不到已下载的更新文件。请重新下载更新。

@@ -5,6 +5,7 @@ import "dart:async";
 import "dart:io";
 
 import "package:efa_acl/efa_acl.dart";
+import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations_zh.dart";
@@ -154,7 +155,9 @@ void main() {
         },
         uploadFn:
             (ref, {required fitId, required fit, allowLatestSnapshotFallback = false}) async =>
-                throw const FitUploadException(FitUploadErrorCode.forbidden),
+                throw FitUploadException(
+                  Errors.platformAccountPermissionDenied(action: "post:create"),
+                ),
       );
 
       await expectLater(
@@ -225,53 +228,100 @@ void main() {
   group("describeFitShareError", () {
     final l10n = AppLocalizationsZh();
 
-    test("maps the data-not-ready exception", () {
-      expect(
-        describeFitShareError(l10n, const FitUploadNotReadyException()),
-        l10n.fitShareErrorDataNotReady,
-      );
+    test("maps the data-not-ready exception to its registered inline error", () {
+      // 12101's bindings land with the centralized registry generation; until
+      // then the fallback text renders, but the errno prefix is stable.
+      final message = describeFitShareError(l10n, const FitUploadNotReadyException());
+      expect(message, startsWith("[E12101] "));
     });
 
-    test("maps the auth-required exception to the unauthorized message", () {
+    test("maps the auth-required exception to the legacy unauthorized message", () {
       expect(
         describeFitShareError(l10n, const PlatformAuthRequiredException()),
         l10n.fitShareErrorUnauthorized,
       );
     });
 
-    test("maps upload exceptions by code", () {
+    test("resolves registered upload failures through formatInlineError", () {
       expect(
-        describeFitShareError(l10n, const FitUploadException(FitUploadErrorCode.forbidden)),
-        l10n.fitShareErrorForbidden,
-      );
-      expect(
-        describeFitShareError(l10n, const FitUploadException(FitUploadErrorCode.network)),
-        l10n.fitShareErrorNetwork,
+        describeFitShareError(
+          l10n,
+          FitUploadException(Errors.platformAccountPermissionDenied(action: "post:create")),
+        ),
+        "[E30013] Your account does not have the permission required to perform this action.",
       );
       expect(
         describeFitShareError(
           l10n,
-          const FitUploadException(FitUploadErrorCode.unknownType, "type 12345"),
+          const FitUploadException(
+            ErrorInfo(
+              id: ErrorIds.platformFitStorageSnapshotIncomplete,
+              tag: "platform.fit-storage.snapshot-incomplete",
+            ),
+          ),
         ),
-        l10n.fitShareErrorUnknownType(message: "type 12345"),
+        "[E32004] The requested game data snapshot is not available on the platform. "
+        "Try again later or choose a different snapshot.",
       );
     });
 
-    test("joins the validation message and issues", () {
-      const issues = [
-        {"slot_type": "High", "index": 0},
-      ];
+    test("localizes the resolved content", () {
       expect(
-        describeFitShareError(
-          l10n,
-          const FitUploadException(FitUploadErrorCode.validationFailed, "bad fit", issues),
-        ),
-        l10n.fitShareErrorValidation(message: 'bad fit — [{"slot_type":"High","index":0}]'),
+        describeFitShareError(l10n, FitUploadException(Errors.networkUnavailable()), locale: "zh"),
+        "[E1001] 无法连接服务。请检查网络连接后重试。",
       );
     });
 
-    test("falls back to the generic message for unknown errors", () {
-      expect(describeFitShareError(l10n, StateError("boom")), l10n.fitShareErrorGeneric);
+    test("never surfaces raw server messages or issue arrays", () {
+      final message = describeFitShareError(
+        l10n,
+        const FitUploadException(
+          ErrorInfo(
+            id: ErrorIds.platformFitStorageValidationFailed,
+            tag: "platform.fit-storage.validation-failed",
+          ),
+          legacyMessage: "fit failed engine validation",
+          issues: [
+            {"slot_type": "High", "index": 0},
+          ],
+        ),
+      );
+      expect(message, isNot(contains("fit failed engine validation")));
+      expect(message, isNot(contains("slot_type")));
+      expect(message, startsWith("[E32006] "));
+    });
+
+    test("falls back to the unexpected inline error for unknown errors", () {
+      expect(
+        describeFitShareError(l10n, StateError("boom")),
+        "[E1000] The operation could not be completed. Try again or view the error details.",
+      );
+    });
+  });
+
+  group("logFitShareFailure", () {
+    test("accepts every failure shape without throwing", () {
+      final stackTrace = StackTrace.current;
+      logFitShareFailure(const FitUploadNotReadyException(), stackTrace);
+      logFitShareFailure(const PlatformAuthRequiredException(), stackTrace);
+      logFitShareFailure(
+        FitUploadException(Errors.unexpected(), legacyMessage: "boom"),
+        stackTrace,
+      );
+      logFitShareFailure(
+        const FitUploadException(
+          ErrorInfo(
+            id: ErrorIds.platformFitStorageValidationFailed,
+            tag: "platform.fit-storage.validation-failed",
+          ),
+          legacyMessage: "fit failed engine validation",
+          issues: [
+            {"slot_type": "High", "index": 0},
+          ],
+        ),
+        stackTrace,
+      );
+      logFitShareFailure(StateError("boom"), stackTrace);
     });
   });
 

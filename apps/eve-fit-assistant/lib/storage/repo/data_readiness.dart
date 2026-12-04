@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:efa_compat/isolate.dart";
+import "package:efa_error/efa_error.dart";
 
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/storage/fit/service.dart";
@@ -23,7 +24,8 @@ sealed class DataReadinessState with _$DataReadinessState {
   const factory DataReadinessState.idle() = DataReadinessIdle;
   const factory DataReadinessState.loading() = DataReadinessLoading;
   const factory DataReadinessState.ready() = DataReadinessReady;
-  const factory DataReadinessState.error({required String message}) = DataReadinessError;
+  const factory DataReadinessState.error({required ErrorInfo error, @Default(true) bool canRetry}) =
+      DataReadinessError;
 }
 
 /// Composite readiness level derived from collection + engine states.
@@ -128,7 +130,7 @@ class DataReadinessNotifier extends _$DataReadinessNotifier {
       if (generation != _generation || !ref.mounted) return;
       _decodeInFlight = false;
       debug("DataReadiness: collection decode failed: $e", stackTrace: st);
-      state = DataReadinessState.error(message: e.toString());
+      state = DataReadinessState.error(error: e is ErrorInfo ? e : Errors.unexpected());
     }
   }
 
@@ -140,7 +142,7 @@ class DataReadinessNotifier extends _$DataReadinessNotifier {
       // responsive and stops early when this generation is superseded.
       final collectionBytes = (await proxy.read("resource://static/collection.pb2")).toNullable();
       if (collectionBytes == null) {
-        return Future.error(StateError("collection.pb2 not found in resource index"));
+        throw Errors.dataReadinessCollectionDecodeFailed();
       }
 
       final generation = _generation;
@@ -154,7 +156,7 @@ class DataReadinessNotifier extends _$DataReadinessNotifier {
     // background isolate so the large file never transits the main isolate.
     final collectionPath = proxy.resolvePath("resource://static/collection.pb2");
     if (collectionPath == null) {
-      return Future.error(StateError("collection.pb2 not found in resource index"));
+      throw Errors.dataReadinessCollectionDecodeFailed();
     }
 
     return _decodeCollectionFromPath(collectionPath);

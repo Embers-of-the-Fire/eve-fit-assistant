@@ -508,6 +508,103 @@ class TestWebSocketTransport:
         with pytest.raises(RuntimeError, match="returned error"):
             transport.post("register", {})
 
+    def test_error_reply_raises_with_numeric_diagnostics(self) -> None:
+        from bootstrap.data.d1.sync import SyncFrameError
+
+        reply = {
+            "id": 1,
+            "ok": False,
+            "error": "Content verification failed",
+            "error_id": 34007,
+            "tag": "data-sync.content.hash-mismatch",
+            "attributes": {"family": "types", "content_hash": "ab" * 32},
+            "rejected": [{"family": "types", "content_hash": "ab" * 32, "reason": "hash mismatch"}],
+        }
+        connection = _FakeConnection(replies=[reply])
+        transport = self._make_transport(connection)
+
+        with pytest.raises(SyncFrameError) as exc_info:
+            transport.post("content", {})
+
+        error = exc_info.value
+        assert isinstance(error, RuntimeError)
+        assert error.frame == "content"
+        assert error.error_id == 34007
+        assert error.tag == "data-sync.content.hash-mismatch"
+        assert error.attributes == {"family": "types", "content_hash": "ab" * 32}
+        # The full reply (including legacy detail fields) stays available.
+        assert error.reply == reply
+        message = str(error)
+        assert "returned error" in message
+        assert "error_id=34007" in message
+        assert "data-sync.content.hash-mismatch" in message
+        assert "Content verification failed" in message
+
+    def test_error_reply_preserves_unknown_error_ids(self) -> None:
+        from bootstrap.data.d1.sync import SyncFrameError
+
+        # A newer worker may report IDs this checkout's registry does not
+        # know yet; the numeric ID is preserved as-is.
+        reply = {
+            "id": 1,
+            "ok": False,
+            "error": "Future failure",
+            "error_id": 34999,
+            "tag": "data-sync.future.failure",
+            "attributes": {},
+        }
+        connection = _FakeConnection(replies=[reply])
+        transport = self._make_transport(connection)
+
+        with pytest.raises(SyncFrameError) as exc_info:
+            transport.post("complete", {})
+
+        assert exc_info.value.error_id == 34999
+        assert "error_id=34999" in str(exc_info.value)
+
+    def test_error_reply_without_registry_payload(self) -> None:
+        from bootstrap.data.d1.sync import SyncFrameError
+
+        # Legacy replies keep the raw-dict diagnostic and carry no numeric ID.
+        reply = {"id": 1, "ok": False, "error": "bad"}
+        connection = _FakeConnection(replies=[reply])
+        transport = self._make_transport(connection)
+
+        with pytest.raises(SyncFrameError) as exc_info:
+            transport.post("register", {})
+
+        error = exc_info.value
+        assert error.error_id is None
+        assert error.tag is None
+        assert error.attributes == {}
+        assert error.reply == reply
+        assert "'bad'" in str(error)
+
+    def test_error_reply_with_malformed_registry_payload(self) -> None:
+        from bootstrap.data.d1.sync import SyncFrameError
+
+        # Malformed additive fields never crash the diagnostic; they are
+        # treated as absent.
+        reply = {
+            "id": 1,
+            "ok": False,
+            "error": "bad",
+            "error_id": "34007",
+            "tag": 42,
+            "attributes": ["not", "a", "map"],
+        }
+        connection = _FakeConnection(replies=[reply])
+        transport = self._make_transport(connection)
+
+        with pytest.raises(SyncFrameError) as exc_info:
+            transport.post("register", {})
+
+        error = exc_info.value
+        assert error.error_id is None
+        assert error.tag is None
+        assert error.attributes == {}
+        assert "returned error" in str(error)
+
     def test_reconnects_and_resends_on_connection_failure(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

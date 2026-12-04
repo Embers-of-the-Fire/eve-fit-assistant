@@ -1,0 +1,10 @@
+id: 22020
+tag: app.storage.repository-clear-failed
+severity: error
+content:
+  en:
+    title: Storage could not be cleared
+    short: Some downloaded data could not be cleared. Check storage permissions and retry.
+  zh:
+    title: 无法清理存储
+    short: 无法清理部分已下载数据。请检查存储权限后重试。

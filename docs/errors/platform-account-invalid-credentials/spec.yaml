@@ -1,0 +1,11 @@
+id: 30001
+tag: platform.account.invalid-credentials
+severity: error
+http_status: 401
+content:
+  en:
+    title: Sign-in failed
+    short: The email address or password is incorrect. Check your credentials and try again.
+  zh:
+    title: 登录失败
+    short: 邮箱地址或密码不正确。请检查登录信息后重试。

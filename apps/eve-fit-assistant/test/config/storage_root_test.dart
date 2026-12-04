@@ -3,6 +3,7 @@ library;
 
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/config/storage_root.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -91,5 +92,49 @@ void main() {
   test("is a no-op when the new root equals the current root", () async {
     await migrateStorageRootContents(sourceRoot);
     expect(Directory(targetRoot).existsSync(), isFalse);
+  });
+
+  test("maps root conflicts without disclosing filesystem paths", () {
+    const failure = StorageRootMigrationConflictException(["/private/location/settings"]);
+    expect(storageRootError(failure).id, ErrorIds.storageRootConflict);
+    for (final locale in ["en", "zh"]) {
+      final message = formatInlineError(storageRootError(failure), locale: locale);
+      expect(message, startsWith("[E24001] "));
+      expect(message, isNot(contains("/private/location")));
+    }
+  });
+
+  test("preserves structured errors and keeps invariants unexpected", () {
+    const futureError = ErrorInfo(id: 4294967295, tag: "future.storage");
+    expect(storageRootError(futureError), same(futureError));
+    expect(storageRootError(StateError("private detail")).id, 1000);
+    expect(
+      storageRootError(const FileSystemException("private detail")).id,
+      ErrorIds.storageRootMoveFailed,
+    );
+  });
+
+  test("registers filesystem failures while moving storage", () async {
+    await seedFile(sourceRoot, "settings", "settings.json", "source");
+    await Directory(targetRoot).parent.create(recursive: true);
+    await File(targetRoot).writeAsString("blocks directory creation");
+
+    await expectLater(
+      migrateStorageRootContents(targetRoot),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.storageRootMoveFailed)),
+    );
+    expect(File(p.join(sourceRoot, "settings", "settings.json")).readAsStringSync(), "source");
+  });
+
+  test("registers preference write failures separately from move failures", () async {
+    await Directory(sourceRoot).parent.create(recursive: true);
+    await File(sourceRoot).writeAsString("blocks preference folder");
+
+    await expectLater(
+      StorageRootPreference.write(targetRoot),
+      throwsA(
+        isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.storageRootPreferenceFailed),
+      ),
+    );
   });
 }

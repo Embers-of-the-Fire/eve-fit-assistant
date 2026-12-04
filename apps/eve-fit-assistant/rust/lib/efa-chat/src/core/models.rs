@@ -3,7 +3,7 @@ use rig::model::ModelList;
 use rig::providers::{anthropic, deepseek, openai};
 
 use crate::core::config::{ChatProviderKind, ProxyRouting};
-use crate::core::error::ChatError;
+use crate::core::error::{ChatError, ConfigField};
 
 /// A model exposed by a provider's list endpoint.
 #[derive(Debug)]
@@ -26,7 +26,10 @@ pub async fn list_models(
     routing: &ProxyRouting,
 ) -> Result<Vec<ListedModel>, ChatError> {
     if api_key.trim().is_empty() {
-        return Err(ChatError::InvalidConfig("api key is empty".into()));
+        return Err(ChatError::InvalidConfig {
+            field: ConfigField::ApiKey,
+            message: "api key is empty".into(),
+        });
     }
     let base_url = if base_url.trim().is_empty() {
         provider.default_base_url().to_string()
@@ -102,6 +105,12 @@ mod tests {
                 &ProxyRouting::Default,
             ))
             .unwrap_err();
-        assert!(matches!(err, ChatError::InvalidConfig(_)));
+        assert!(matches!(
+            err,
+            ChatError::InvalidConfig {
+                field: ConfigField::ApiKey,
+                ..
+            }
+        ));
     }
 }

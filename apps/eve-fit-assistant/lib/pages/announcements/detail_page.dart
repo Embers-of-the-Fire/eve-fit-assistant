@@ -1,5 +1,8 @@
 import "dart:async";
 
+import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/constant/colors.dart";
 import "package:eve_fit_assistant/features/announcements/models/models.dart";
 import "package:eve_fit_assistant/features/announcements/remote/remote.dart";
@@ -17,15 +20,21 @@ final announcementBodyProvider = FutureProvider.family<String?, String>((
   String bodyHash,
 ) async {
   if (bodyHash.isEmpty) return null;
-  final cached = await AnnouncementBodyCache.get(bodyHash);
-  if (cached != null) return cached;
+  try {
+    final cached = await AnnouncementBodyCache.get(bodyHash);
+    if (cached != null) return cached;
 
-  final repo = ref.read(announcementRepositoryProvider);
-  final body = await repo.fetchAnnouncementBody(bodyHash);
-  if (body != null) {
-    await AnnouncementBodyCache.put(bodyHash, body);
+    final repo = ref.read(announcementRepositoryProvider);
+    final body = await repo.fetchAnnouncementBody(bodyHash);
+    if (body != null) {
+      await AnnouncementBodyCache.put(bodyHash, body);
+    }
+    return body;
+  } on Object catch (error, stackTrace) {
+    warning("Announcement body loading failed: $error", stackTrace: stackTrace);
+    if (error is ErrorInfo) rethrow;
+    throw Errors.unexpected();
   }
-  return body;
 });
 
 /// Full-page detail view (standalone, with Scaffold + AppBar).
@@ -162,33 +171,16 @@ class AnnouncementDetailContent extends ConsumerWidget {
                     );
                   },
                   loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (error, _) => Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.error_outline,
-                            size: 48,
-                            color: context.theme.colorScheme.error,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            context.l10n.announcementBodyLoadError,
-                            style: context.theme.textTheme.titleMedium,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          ElevatedButton(
-                            onPressed: () {
-                              ref.invalidate(announcementBodyProvider(record!.bodyHash));
-                            },
-                            child: Text(context.l10n.announcementBodyLoadRetry),
-                          ),
-                        ],
+                  error: (error, _) => AppErrorView(
+                    error: error is ErrorInfo ? error : Errors.unexpected(),
+                    actions: [
+                      ElevatedButton(
+                        onPressed: () {
+                          ref.invalidate(announcementBodyProvider(record!.bodyHash));
+                        },
+                        child: Text(context.l10n.announcementBodyLoadRetry),
                       ),
-                    ),
+                    ],
                   ),
                 ),
         ),

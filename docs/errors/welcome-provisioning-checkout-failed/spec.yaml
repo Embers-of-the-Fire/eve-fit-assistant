@@ -1,0 +1,10 @@
+id: 21008
+tag: welcome.provisioning.checkout-failed
+severity: error
+content:
+  en:
+    title: Setup could not finish
+    short: Setup could not create a local checkout. Go back and select the game data again.
+  zh:
+    title: 无法完成安装
+    short: 安装向导无法创建本地检出。请返回并重新选择游戏数据。

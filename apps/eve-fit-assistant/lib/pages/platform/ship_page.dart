@@ -3,6 +3,7 @@ import "dart:async";
 import "package:auto_route/auto_route.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:eve_fit_assistant/components/layout.dart";
+import "package:eve_fit_assistant/features/platform/errors.dart";
 import "package:eve_fit_assistant/features/platform/providers.dart";
 import "package:eve_fit_assistant/pages/platform/common.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -48,8 +49,8 @@ class _PlatformShipPageState extends ConsumerState<PlatformShipPage> {
   Future<void> _loadMore() async {
     try {
       await ref.read(platformFeedProvider(_filter).notifier).loadMore();
-    } on Object {
-      if (mounted) showPlatformLoadMoreError(context);
+    } on Object catch (error) {
+      if (mounted) showPlatformLoadMoreError(context, platformErrorInfo(error));
     }
   }
 
@@ -101,8 +102,10 @@ class _PlatformShipPageState extends ConsumerState<PlatformShipPage> {
             itemBuilder: (context, index) => const PlatformPostCardSkeleton(),
           ),
         ),
-        error: (error, _) =>
-            PlatformErrorView(onRetry: () => ref.invalidate(platformFeedProvider(_filter))),
+        error: (error, _) => PlatformErrorView(
+          error: platformErrorInfo(error),
+          onRetry: () => ref.invalidate(platformFeedProvider(_filter)),
+        ),
       ),
     );
   }

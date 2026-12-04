@@ -12,5 +12,6 @@ Reusable across more than one place, not necessarily across platforms.
 | Voice and action labels | [voice.md](./voice.md) |
 | zh/en copy and layout | [language.md](./language.md) |
 | Accessibility and platform behavior | [accessibility.md](./accessibility.md) |
+| Registered error content and presentation | [errors.md](./errors.md) |
 
 Add a pattern file here when a rule is reused across places; do not create empty leaves.
