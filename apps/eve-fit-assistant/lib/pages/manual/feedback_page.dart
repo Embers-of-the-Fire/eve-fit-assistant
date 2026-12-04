@@ -292,7 +292,7 @@ class _ManualFeedbackPageState extends ConsumerState<ManualFeedbackPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+              formatInlineError(Errors.reportOpenLinkFailed(), locale: context.locale.languageCode),
             ),
           ),
         );
@@ -303,7 +303,7 @@ class _ManualFeedbackPageState extends ConsumerState<ManualFeedbackPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+              formatInlineError(Errors.reportOpenLinkFailed(), locale: context.locale.languageCode),
             ),
           ),
         );

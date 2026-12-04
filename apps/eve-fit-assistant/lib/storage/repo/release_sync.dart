@@ -3,7 +3,6 @@ import "package:efa_proto/generation_pointer.pb.dart";
 import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
-import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/remote_app_release.dart";
 import "package:eve_fit_assistant/storage/repo/remote_catalog.dart";
 import "package:eve_fit_assistant/utils/version.dart";
@@ -151,11 +150,11 @@ class ReleaseSyncService {
       pointer = GenerationPointer.fromBuffer(pointerResult.getRight().toNullable()!);
     } catch (error, stackTrace) {
       warning("Invalid release pointer: $error", stackTrace: stackTrace);
-      return const Left(RepoErrors.releaseIndexInvalid);
+      return Left(Errors.releaseIndexInvalid());
     }
     final snapshotHash = pointer.snapshotHash;
     if (snapshotHash.isEmpty) {
-      return const Left(RepoErrors.releaseIndexInvalid);
+      return Left(Errors.releaseIndexInvalid());
     }
     return Right(snapshotHash);
   }
@@ -184,7 +183,7 @@ class ReleaseSyncService {
       index = ReleaseIndex.fromBuffer(indexResult.getRight().toNullable()!);
     } catch (error, stackTrace) {
       warning("Invalid release index: $error", stackTrace: stackTrace);
-      return const Left(RepoErrors.releaseIndexInvalid);
+      return Left(Errors.releaseIndexInvalid());
     }
 
     final installedVersionRaw = await currentVersionProvider();
@@ -192,12 +191,12 @@ class ReleaseSyncService {
     final installedBuild = _buildNumberOf(installedVersionRaw);
 
     if (!_isValidVersion(installedVersion)) {
-      return const Left(RepoErrors.releaseIndexInvalid);
+      return Left(Errors.releaseIndexInvalid());
     }
 
     final remoteVersion = _stripBuildMetadata(index.version);
     if (!_isValidVersion(remoteVersion)) {
-      return const Left(RepoErrors.releaseIndexInvalid);
+      return Left(Errors.releaseIndexInvalid());
     }
 
     final cmp = _compareVersions(remoteVersion, installedVersion);

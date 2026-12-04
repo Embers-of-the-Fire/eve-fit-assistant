@@ -147,8 +147,8 @@ void main() {
     when(() => remote.fetchResourceIndex("snapshot")).thenAnswer((_) async {
       attempts++;
       return attempts == 1
-          ? const Left(CatalogNetworkError(message: "private exception"))
-          : const Left(CatalogNotFoundError());
+          ? Left(CatalogNetworkError(message: "private exception"))
+          : Left(CatalogNotFoundError());
     });
     await tester.pumpWidget(
       ProviderScope(

@@ -294,11 +294,28 @@ void main() {
         "internal": ErrorIds.unexpected,
       };
       for (final MapEntry(:key, :value) in cases.entries) {
-        final dio = _jsonResponse({"error": key, "message": "m"}, 400);
+        final message = key == "unknown_type" ? "unknown type id: 12345" : "m";
+        final status = key == "unknown_type" ? 422 : 400;
+        final dio = _jsonResponse({"error": key, "message": message}, status);
         final e = await _submitFailure(dio);
         expect(e.errorInfo.id, value, reason: key);
         expect(e.legacyCode, key);
+        if (key == "forbidden") {
+          expect(e.errorInfo.attributes["action"], "unknown");
+        }
       }
+    });
+
+    test("does not fabricate required legacy attributes", () async {
+      final unknownType = await _submitFailure(
+        _jsonResponse({"error": "unknown_type", "message": "unparseable diagnostic"}, 422),
+      );
+      expect(unknownType.errorInfo.id, ErrorIds.unexpected);
+
+      final validation = await _submitFailure(
+        _jsonResponse({"error": "validation_failed", "message": "validation failed"}, 422),
+      );
+      expect(validation.errorInfo.id, ErrorIds.unexpected);
     });
 
     test("recovers a legacy unknown-type required attribute from its diagnostic", () async {

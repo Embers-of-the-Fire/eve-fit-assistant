@@ -130,11 +130,11 @@ void main() {
 
   test("all-failed batch retains identity, retryability and app-update control", () async {
     when(() => service.applyAllCheckouts(onProgress: any(named: "onProgress"))).thenAnswer(
-      (_) async => const BatchUpdateResult(
+      (_) async => BatchUpdateResult(
         successes: [],
         failures: {
           "first": RepoFailure(error: unknown, requiresAppUpdate: true),
-          "second": RepoFailure(error: RepoErrors.checkoutUpdateDownloadFailed, canRetry: true),
+          "second": RepoFailure(error: Errors.checkoutUpdateDownloadFailed(), canRetry: true),
         },
         skipped: [],
       ),

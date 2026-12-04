@@ -7,7 +7,6 @@ import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
-import "package:eve_fit_assistant/config/storage_errors.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/setting/app-settings/restart_init.dart";
 import "package:eve_fit_assistant/pages/setting/app-settings/trigger_feedback.dart";
@@ -96,7 +95,7 @@ class ResetStorageTile extends ConsumerWidget {
                   if (context.mounted) {
                     await showAppErrorDialog(
                       context,
-                      error: e is ErrorInfo ? e : StorageErrors.resetFailed,
+                      error: e is ErrorInfo ? e : Errors.storageResetFailed(),
                     );
                   }
                   debugPrint("ResetStorageTile failed: $e");

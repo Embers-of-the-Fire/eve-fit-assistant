@@ -3,7 +3,6 @@ import "dart:convert";
 import "package:efa_compat/io.dart";
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/paths.dart";
-import "package:eve_fit_assistant/config/storage_errors.dart";
 import "package:flutter/foundation.dart";
 import "package:path/path.dart" as p;
 
@@ -51,7 +50,7 @@ class StorageRootPreference {
       await _write(root);
     } on FileSystemException catch (e, stackTrace) {
       debugPrint("StorageRoot: failed to save preference: $e");
-      Error.throwWithStackTrace(StorageErrors.rootPreferenceFailed, stackTrace);
+      Error.throwWithStackTrace(Errors.storageRootPreferenceFailed(), stackTrace);
     }
   }
 
@@ -89,8 +88,8 @@ class StorageRootMigrationConflictException implements Exception {
 /// Resolves failures at the storage-root settings boundary.
 ErrorInfo storageRootError(Object failure) => switch (failure) {
   ErrorInfo() => failure,
-  StorageRootMigrationConflictException() => StorageErrors.rootConflict,
-  FileSystemException() => StorageErrors.rootMoveFailed,
+  StorageRootMigrationConflictException() => Errors.storageRootConflict(),
+  FileSystemException() => Errors.storageRootMoveFailed(),
   _ => Errors.unexpected(),
 };
 
@@ -148,7 +147,7 @@ Future<void> _moveStorageDir(String sourcePath, String targetPath) async {
   } on FileSystemException catch (e, stackTrace) {
     debugPrint("StorageRoot: failed to move '$sourcePath' -> '$targetPath': $e");
     await _deleteQuietly(staging);
-    Error.throwWithStackTrace(StorageErrors.rootMoveFailed, stackTrace);
+    Error.throwWithStackTrace(Errors.storageRootMoveFailed(), stackTrace);
   }
 }
 

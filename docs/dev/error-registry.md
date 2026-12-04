@@ -107,20 +107,22 @@ wire-compatible.
 ./x generate errors --check  # read-only, formatter-aware freshness check
 ```
 
-Outputs are tracked product bindings:
+The Dart, TypeScript, and Rust bindings are generated local outputs and are ignored by Git, not
+tracked. Run `./x generate errors` before analyzing or testing a consumer package; the package
+codegen graph runs the `errors` step for those checks. The `--check` freshness check expects the
+local generated outputs to already exist.
 
-- `packages/efa_error/dart/lib/src/errors.generated.dart`
-- `packages/efa_error/ts/src/errors.generated.ts`
-- `packages/efa_error/rust/src/errors.generated.rs`
-
-Do not edit them manually. `bootstrap/error_registry/` owns strict source validation,
-normalization, deterministic emitters, and formatter-aware checking. The compiler rejects
+Do not edit them manually or commit them. `./x generate errors --check` validates source and
+checks generated output freshness without writing files. The tracked
+`bootstrap/error_registry/` implementation owns strict source validation, normalization,
+deterministic emitters, and formatter-aware checking. The compiler rejects
 unknown keys, duplicate IDs, malformed slugs/tags/attributes, missing locales, Markdown in
 short content, and invalid or mismatched placeholders. Duplicate tags are deliberately valid
 and have regression tests.
 
 The `errors` step is part of `./x generate all`. FRB depends on it, and app manual assets depend
-on both it and protobuf generation.
+on both it and protobuf generation. Dart, TypeScript, and Rust error package checks include it
+through the package codegen closure.
 
 ## Runtime And Wire Contract
 

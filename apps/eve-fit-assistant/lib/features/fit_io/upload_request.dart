@@ -23,20 +23,13 @@ import "package:fixnum/fixnum.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:fpdart/fpdart.dart";
 
-/// Registry ID of [FitUploadNotReadyException]: the app-origin
-/// upload-preparation failure for a missing active data snapshot
-/// (docs/errors/fit-upload-data-not-ready).
-const fitUploadDataNotReadyErrorId = 12101;
-const fitUploadDataNotReadyTag = "fit.upload.data-not-ready";
-
 /// The data repository has no active checkout/snapshot yet, so an upload
 /// request cannot be addressed to a registered engine-data snapshot.
 class FitUploadNotReadyException implements Exception {
   const FitUploadNotReadyException();
 
   /// Registered identity of the failure.
-  ErrorInfo get info =>
-      const ErrorInfo(id: fitUploadDataNotReadyErrorId, tag: fitUploadDataNotReadyTag);
+  ErrorInfo get info => Errors.fitUploadDataNotReady();
 
   @override
   String toString() => "FitUploadNotReadyException";

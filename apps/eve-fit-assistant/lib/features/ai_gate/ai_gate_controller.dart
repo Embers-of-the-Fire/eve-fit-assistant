@@ -143,9 +143,7 @@ class AiGateController extends _$AiGateController {
       if (entry == null) {
         _publishTerminal(
           checkoutId,
-          const AiGateState.dataRequiredUpdate(
-            error: ErrorInfo(id: 24123, tag: "app.agent-db.download-unavailable"),
-          ),
+          AiGateState.dataRequiredUpdate(error: Errors.agentDbDownloadUnavailable()),
         );
         return;
       }
@@ -189,9 +187,9 @@ class AiGateController extends _$AiGateController {
         warning("AI gate: agent database content hash mismatch");
         _publishTerminal(
           checkoutId,
-          const AiGateState.downloadFailed(
+          AiGateState.downloadFailed(
             reason: AiGateDownloadFailureReason.integrity,
-            error: ErrorInfo(id: 24124, tag: "app.agent-db.download-integrity"),
+            error: Errors.agentDbDownloadIntegrity(),
           ),
         );
         return;

@@ -42,7 +42,7 @@ class ChannelService {
 
     // Write locally
     if (!await _writeChannelRegistry(remoteRegistry)) {
-      return Left(RepoErrors.failure(RepoErrors.channelCatalogWriteFailed, canRetry: true));
+      return Left(RepoErrors.failure(Errors.channelCatalogWriteFailed(), canRetry: true));
     }
 
     return Right(remoteRegistry);
@@ -63,14 +63,14 @@ class ChannelService {
 
     // Write local channel head metadata
     if (!await _writeLocalHeadMeta(channelName, head)) {
-      return Left(RepoErrors.failure(RepoErrors.channelCatalogWriteFailed, canRetry: true));
+      return Left(RepoErrors.failure(Errors.channelCatalogWriteFailed(), canRetry: true));
     }
 
     // Fetch and write server index
     final serverResult = await remoteCatalogService.fetchServerIndex(head.generationHash);
     if (serverResult.isRight()) {
       if (!await _writeServerIndex(channelName, serverResult.getRight().toNullable()!)) {
-        return Left(RepoErrors.failure(RepoErrors.channelCatalogWriteFailed, canRetry: true));
+        return Left(RepoErrors.failure(Errors.channelCatalogWriteFailed(), canRetry: true));
       }
     }
 
@@ -154,7 +154,7 @@ class ChannelService {
 
     // Publish the new head only after every generation file persisted.
     if (!await _writeLocalHeadMeta(channelName, head)) {
-      return Left(RepoErrors.failure(RepoErrors.channelCatalogWriteFailed, canRetry: true));
+      return Left(RepoErrors.failure(Errors.channelCatalogWriteFailed(), canRetry: true));
     }
 
     return const Right(unit);
@@ -317,7 +317,7 @@ class ChannelService {
       await _store.write(path, bytes);
     } catch (e, stackTrace) {
       warning("Failed to write $label for $channelName: $path", stackTrace: stackTrace);
-      return RepoErrors.channelCatalogWriteFailed;
+      return Errors.channelCatalogWriteFailed();
     }
     return null;
   }

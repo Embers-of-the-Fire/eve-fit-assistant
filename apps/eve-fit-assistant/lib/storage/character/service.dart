@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
-import "package:eve_fit_assistant/storage/character/errors.dart";
 import "package:eve_fit_assistant/storage/character/manager.dart";
 import "package:eve_fit_assistant/storage/character/schema.dart";
 import "package:eve_fit_assistant/utils/riverpod.dart";
@@ -104,7 +103,7 @@ class CharacterService extends _$CharacterService {
       );
     } on Object catch (errorValue, stackTrace) {
       error("Failed to load character $characterId", error: errorValue, stackTrace: stackTrace);
-      failure = errorValue is ErrorInfo ? errorValue : CharacterErrors.load;
+      failure = errorValue is ErrorInfo ? errorValue : Errors.characterLoadFailed();
       final message = formatInlineError(failure!);
       state = CharacterServiceState.error(status: CharacterServiceStatus.error(message: message));
     }
@@ -151,7 +150,7 @@ class CharacterService extends _$CharacterService {
         error: errorValue,
         stackTrace: stackTrace,
       );
-      failure = errorValue is ErrorInfo ? errorValue : CharacterErrors.save;
+      failure = errorValue is ErrorInfo ? errorValue : Errors.characterSaveFailed();
       final message = formatInlineError(failure!);
       state = CharacterServiceState.loaded(
         status: CharacterServiceStatus.error(message: message),

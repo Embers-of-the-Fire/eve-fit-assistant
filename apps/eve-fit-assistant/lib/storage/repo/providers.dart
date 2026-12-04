@@ -325,8 +325,8 @@ class RepoStateNotifier extends _$RepoStateNotifier {
           if (entry != null) {
             state = RepoState.active(entry: entry);
           } else {
-            state = const RepoState.error(
-              error: RepoError(error: RepoErrors.repositoryRegistryCorrupt, canRetry: true),
+            state = RepoState.error(
+              error: RepoError(error: Errors.repositoryRegistryCorrupt(), canRetry: true),
             );
           }
         } else {
@@ -336,8 +336,8 @@ class RepoStateNotifier extends _$RepoStateNotifier {
       } else if (registry.fileState == RegistryFileState.corrupt) {
         // The file exists but could not be parsed (corruption). Do not
         // overwrite it with an empty registry.
-        state = const RepoState.error(
-          error: RepoError(error: RepoErrors.repositoryRegistryCorrupt, canRetry: true),
+        state = RepoState.error(
+          error: RepoError(error: Errors.repositoryRegistryCorrupt(), canRetry: true),
         );
       } else {
         // No registry — first launch
@@ -356,8 +356,8 @@ class RepoStateNotifier extends _$RepoStateNotifier {
       state = RepoState.error(error: RepoError(error: e, canRetry: true));
     } catch (e, stackTrace) {
       warning("Repository initialization failed: $e", stackTrace: stackTrace);
-      state = const RepoState.error(
-        error: RepoError(error: RepoErrors.repositoryInitializationFailed, canRetry: true),
+      state = RepoState.error(
+        error: RepoError(error: Errors.repositoryInitializationFailed(), canRetry: true),
       );
     }
 

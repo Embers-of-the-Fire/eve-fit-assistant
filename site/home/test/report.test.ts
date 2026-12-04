@@ -1,4 +1,4 @@
-import { ErrorInfo, Errors, formatInlineError } from "efa-error-ts";
+import { Errors, formatInlineError } from "efa-error-ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, reportErrorMessage, submitAgentFeedback } from "../src/lib/api/report.js";
 
@@ -17,9 +17,7 @@ describe("report error presentation", () => {
         expect(error.errors).toEqual(details);
         expect(error.details).toEqual(details);
         const message = reportErrorMessage(error, locale);
-        expect(message).toBe(
-            formatInlineError(new ErrorInfo(33002, "issue.redirect.validation-failed"), locale),
-        );
+        expect(message).toBe(formatInlineError(Errors.issueRedirectValidationFailed(), locale));
         expect(message).toMatch(/^\[E33002\] /);
         expect(message).not.toContain(details[0].message);
         expect(message).not.toContain("Validation failed");

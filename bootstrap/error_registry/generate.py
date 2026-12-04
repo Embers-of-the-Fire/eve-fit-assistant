@@ -62,6 +62,7 @@ def _formatted_copy(path: Path, content: str) -> str:
                 "biome",
                 "check",
                 "--write",
+                "--vcs-enabled=false",
                 str(temporary),
             ]
         elif path.suffix == ".rs":

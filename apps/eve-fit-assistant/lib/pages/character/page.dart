@@ -5,7 +5,6 @@ import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/constant/colors.dart";
 import "package:eve_fit_assistant/pages/character/skill_list.dart";
-import "package:eve_fit_assistant/storage/character/errors.dart";
 import "package:eve_fit_assistant/storage/character/manager.dart";
 import "package:eve_fit_assistant/storage/character/schema.dart";
 import "package:eve_fit_assistant/storage/character/service.dart";
@@ -79,7 +78,7 @@ class CharacterPage extends ConsumerWidget {
       if (context.mounted) {
         _showCharacterActionError(
           context,
-          errorValue is ErrorInfo ? errorValue : CharacterErrors.create,
+          errorValue is ErrorInfo ? errorValue : Errors.characterCreateFailed(),
         );
       }
       return;
@@ -208,7 +207,7 @@ class _CharacterProfileTile extends ConsumerWidget {
       if (context.mounted) {
         _showCharacterActionError(
           context,
-          errorValue is ErrorInfo ? errorValue : CharacterErrors.clone,
+          errorValue is ErrorInfo ? errorValue : Errors.characterCloneFailed(),
         );
       }
       return;
@@ -248,7 +247,7 @@ class _CharacterProfileTile extends ConsumerWidget {
       if (!context.mounted) return;
       _showCharacterActionError(
         context,
-        errorValue is ErrorInfo ? errorValue : CharacterErrors.delete,
+        errorValue is ErrorInfo ? errorValue : Errors.characterDeleteFailed(),
       );
     }
   }

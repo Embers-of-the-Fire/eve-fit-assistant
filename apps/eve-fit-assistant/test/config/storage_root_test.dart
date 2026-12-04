@@ -5,7 +5,6 @@ import "dart:io";
 
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/paths.dart";
-import "package:eve_fit_assistant/config/storage_errors.dart";
 import "package:eve_fit_assistant/config/storage_root.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
@@ -97,7 +96,7 @@ void main() {
 
   test("maps root conflicts without disclosing filesystem paths", () {
     const failure = StorageRootMigrationConflictException(["/private/location/settings"]);
-    expect(storageRootError(failure), StorageErrors.rootConflict);
+    expect(storageRootError(failure).id, ErrorIds.storageRootConflict);
     for (final locale in ["en", "zh"]) {
       final message = formatInlineError(storageRootError(failure), locale: locale);
       expect(message, startsWith("[E24001] "));
@@ -110,8 +109,8 @@ void main() {
     expect(storageRootError(futureError), same(futureError));
     expect(storageRootError(StateError("private detail")).id, 1000);
     expect(
-      storageRootError(const FileSystemException("private detail")),
-      StorageErrors.rootMoveFailed,
+      storageRootError(const FileSystemException("private detail")).id,
+      ErrorIds.storageRootMoveFailed,
     );
   });
 
@@ -122,7 +121,7 @@ void main() {
 
     await expectLater(
       migrateStorageRootContents(targetRoot),
-      throwsA(equals(StorageErrors.rootMoveFailed)),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.storageRootMoveFailed)),
     );
     expect(File(p.join(sourceRoot, "settings", "settings.json")).readAsStringSync(), "source");
   });
@@ -133,7 +132,9 @@ void main() {
 
     await expectLater(
       StorageRootPreference.write(targetRoot),
-      throwsA(equals(StorageErrors.rootPreferenceFailed)),
+      throwsA(
+        isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.storageRootPreferenceFailed),
+      ),
     );
   });
 }

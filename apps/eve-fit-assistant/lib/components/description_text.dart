@@ -1,6 +1,5 @@
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
-import "package:eve_fit_assistant/config/storage_errors.dart";
 import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/gestures.dart";
@@ -126,8 +125,8 @@ class _DescriptionTextState extends State<DescriptionText>
               final error = e is ErrorInfo
                   ? e
                   : uri.scheme == "showinfo"
-                  ? StorageErrors.descriptionItemFailed
-                  : StorageErrors.descriptionLinkFailed;
+                  ? Errors.descriptionItemFailed()
+                  : Errors.descriptionLinkFailed();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(formatInlineError(error, locale: context.locale.languageCode)),
@@ -174,7 +173,7 @@ Future<void> _handleShowInfo(BuildContext context, Uri uri) async {
 Future<void> _handleExternalUrl(BuildContext context, Uri uri) async {
   final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!didLaunch) {
-    throw StorageErrors.descriptionLinkFailed;
+    throw Errors.descriptionLinkFailed();
   }
 }
 

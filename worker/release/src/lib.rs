@@ -1,4 +1,4 @@
-use efa_error::{ErrorId, ErrorInfo, factories};
+use efa_error::{ErrorInfo, factories};
 use prost::Message;
 use serde::Serialize;
 use serde_json::json;
@@ -349,11 +349,7 @@ async fn main(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             // Unexpected failure: log the real cause and return a scrubbed,
             // additive JSON body instead of the internal error text.
             console_error!("release worker request failed: {e}");
-            json_error_response(
-                &ErrorInfo::new(ErrorId::Unexpected),
-                "internal server error",
-                500,
-            )?
+            json_error_response(&factories::unexpected(), "internal server error", 500)?
         }
     };
     add_cors(&mut res)?;
@@ -394,7 +390,7 @@ async fn handle_artifacts(req: Request, env: Env) -> Result<Response> {
         Err(e) => {
             console_error!("failed to read channel registry: {e}");
             return artifact_error_response(
-                &ErrorInfo::new(ErrorId::Unexpected),
+                &factories::unexpected(),
                 "failed to read channel registry",
                 500,
             );
@@ -681,7 +677,7 @@ mod tests {
         assert_eq!(not_found["error"], "channel registry not found");
 
         let unexpected = serde_json::to_value(artifact_error_body(
-            &ErrorInfo::new(ErrorId::Unexpected),
+            &factories::unexpected(),
             "failed to read channel registry",
         ))
         .unwrap();
@@ -840,10 +836,7 @@ mod tests {
 
     #[test]
     fn download_unexpected_body_is_scrubbed() {
-        let body = json_error_body(
-            &ErrorInfo::new(ErrorId::Unexpected),
-            "internal server error",
-        );
+        let body = json_error_body(&factories::unexpected(), "internal server error");
         assert_eq!(body["error_id"], 1000);
         assert_eq!(body["tag"], "common.unexpected");
         assert_eq!(body["error"], "internal server error");

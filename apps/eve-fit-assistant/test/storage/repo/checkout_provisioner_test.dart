@@ -153,7 +153,7 @@ void main() {
     // writes to the real filesystem.
     when(
       () => mockRemoteCatalog.fetchServerIndex(any()),
-    ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "stubbed")));
+    ).thenAnswer((_) async => Left(CatalogNetworkError(message: "stubbed")));
 
     // Default blob stub — individual tests override with specific content.
     when(
@@ -364,7 +364,7 @@ void main() {
           badCH,
           onReceiveProgress: any(named: "onReceiveProgress"),
         ),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "timeout")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "timeout")));
 
       configureProvisioner();
       final states = await collectStates();
@@ -416,7 +416,7 @@ void main() {
 
       when(
         () => mockRemoteCatalog.fetchResourceIndex(any()),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "connection refused")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "connection refused")));
 
       configureProvisioner();
       final states = await collectStates();
@@ -437,7 +437,7 @@ void main() {
 
       when(
         () => mockRemoteCatalog.fetchResourceIndex(any()),
-      ).thenAnswer((_) async => const Left(CatalogParseError(message: "invalid protobuf")));
+      ).thenAnswer((_) async => Left(CatalogParseError(message: "invalid protobuf")));
 
       configureProvisioner();
       final states = await collectStates();
@@ -680,7 +680,7 @@ void main() {
       ).thenAnswer((_) async => Right(Uint8List.fromList(ri.writeToBuffer())));
       when(
         () => mockRemoteCatalog.fetchResourceSnapshotMeta(any()),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "metadata timeout")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "metadata timeout")));
       when(
         () => mockRemoteCatalog.fetchServerIndex(any()),
       ).thenAnswer((_) async => Right(Uint8List.fromList(si.writeToBuffer())));

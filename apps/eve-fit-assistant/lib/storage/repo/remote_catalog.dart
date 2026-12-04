@@ -29,35 +29,35 @@ sealed class CatalogError implements Exception {
 }
 
 class CatalogNetworkError extends CatalogError {
-  const CatalogNetworkError({
+  CatalogNetworkError({
     // Retained for existing callers. Raw text is no longer presentation data.
     // ignore: avoid_unused_constructor_parameters
     String? message,
     this.statusCode,
-    super.error = const ErrorInfo(id: 1001, tag: "common.network.unavailable"),
+    ErrorInfo? error,
     super.retryable = true,
-    super.cancelled = false,
-  });
+    super.cancelled,
+  }) : super(error: error ?? Errors.networkUnavailable());
 
   final int? statusCode;
 }
 
 class CatalogNotFoundError extends CatalogError {
-  const CatalogNotFoundError({
+  CatalogNotFoundError({
     // Retained for existing callers. Raw text is no longer presentation data.
     // ignore: avoid_unused_constructor_parameters
     String? message,
-    super.error = const ErrorInfo(id: 21001, tag: "catalog.not-found", attributes: {"path": ""}),
-  }) : super(retryable: false);
+    ErrorInfo? error,
+  }) : super(error: error ?? Errors.catalogNotFound(path: ""), retryable: false);
 }
 
 class CatalogParseError extends CatalogError {
-  const CatalogParseError({
+  CatalogParseError({
     // Retained for existing callers. Raw text is no longer presentation data.
     // ignore: avoid_unused_constructor_parameters
     String? message,
-    super.error = const ErrorInfo(id: 21003, tag: "catalog.schema-error", attributes: {"path": ""}),
-  }) : super(retryable: false);
+    ErrorInfo? error,
+  }) : super(error: error ?? Errors.catalogSchemaError(path: ""), retryable: false);
 }
 
 /// Fetches remote catalog data under `efa/v2/` with the shared HTTP cache.

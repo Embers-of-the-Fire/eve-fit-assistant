@@ -21,9 +21,7 @@ void main() {
 
     test("collection with drone mutators exposes options for applicable drones", () {
       final raw = Collection()
-        ..types.addAll({
-          2203: pb_types.Type(typeId: 2203, groupId: 100, published: true),
-        })
+        ..types.addAll({2203: pb_types.Type(typeId: 2203, groupId: 100, published: true)})
         ..dynamicMutators.addAll({
           60460: pb_dynamic.DynamicMutator(
             modifierTypeId: 60460,

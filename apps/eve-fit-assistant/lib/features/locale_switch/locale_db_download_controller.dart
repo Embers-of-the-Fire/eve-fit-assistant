@@ -35,9 +35,9 @@ class LocaleDbDownloadController extends _$LocaleDbDownloadController {
       final entry = proxy?.entry(resourceId);
       if (entry == null) {
         warning("Locale DB download: $resourceId absent from the checkout index");
-        state = const LocaleDbDownloadState.failed(
+        state = LocaleDbDownloadState.failed(
           reason: LocaleDbDownloadFailureReason.unknown,
-          error: ErrorInfo(id: 24121, tag: "app.locale-db.download-unavailable"),
+          error: Errors.localeDbDownloadUnavailable(),
         );
         return;
       }
@@ -76,9 +76,9 @@ class LocaleDbDownloadController extends _$LocaleDbDownloadController {
       final bytes = result.getRight().toNullable()!;
       if (RepoHash.hashContent(bytes) != entry.contentHash) {
         warning("Locale DB download content hash mismatch for $locale");
-        state = const LocaleDbDownloadState.failed(
+        state = LocaleDbDownloadState.failed(
           reason: LocaleDbDownloadFailureReason.integrity,
-          error: ErrorInfo(id: 24122, tag: "app.locale-db.download-integrity"),
+          error: Errors.localeDbDownloadIntegrity(),
         );
         return;
       }

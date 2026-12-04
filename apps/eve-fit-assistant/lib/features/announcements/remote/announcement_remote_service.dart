@@ -98,7 +98,7 @@ class AnnouncementRemoteService {
       );
       final content = response.data;
       if (content == null) {
-        throw const ErrorInfo(id: 24125, tag: "app.announcement.body-load-failed");
+        throw Errors.announcementBodyLoadFailed();
       }
       await AnnouncementBodyCache.put(bodyHash, content);
       return content;
@@ -118,7 +118,7 @@ class AnnouncementRemoteService {
         throw Errors.networkUnavailable();
       }
       if (e is DioException && e.type == DioExceptionType.badResponse) {
-        throw const ErrorInfo(id: 24125, tag: "app.announcement.body-load-failed");
+        throw Errors.announcementBodyLoadFailed();
       }
       throw Errors.unexpected();
     }

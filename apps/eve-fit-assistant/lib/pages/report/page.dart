@@ -7,7 +7,6 @@ import "package:eve_fit_assistant/components/dialog/dialog.dart";
 import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/config/logger.dart";
-import "package:eve_fit_assistant/features/report/errors.dart";
 import "package:eve_fit_assistant/features/report/report_api.dart";
 import "package:eve_fit_assistant/features/report/report_schema.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -506,7 +505,7 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+              formatInlineError(Errors.reportOpenLinkFailed(), locale: context.locale.languageCode),
             ),
           ),
         );
@@ -517,7 +516,7 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+              formatInlineError(Errors.reportOpenLinkFailed(), locale: context.locale.languageCode),
             ),
           ),
         );

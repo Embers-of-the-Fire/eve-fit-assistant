@@ -263,7 +263,7 @@ class CheckoutService {
     void Function(int downloaded, int total)? onProgress,
   }) async {
     final meta = await readCheckoutMeta(checkoutId);
-    if (meta.isNone()) return Left(RepoErrors.failure(RepoErrors.checkoutNotFound));
+    if (meta.isNone()) return Left(RepoErrors.failure(Errors.checkoutNotFound()));
     final m = meta.toNullable()!;
 
     // 1. Fetch remote head.
@@ -316,7 +316,7 @@ class CheckoutService {
         }
       }
       if (newSnapshotHash == null) {
-        return Left(RepoErrors.failure(RepoErrors.checkoutServerUnavailable));
+        return Left(RepoErrors.failure(Errors.checkoutServerUnavailable()));
       }
     }
 
@@ -336,7 +336,7 @@ class CheckoutService {
       // candidate list: reconciliation would trivially succeed while required
       // eager blobs remain absent.
       if (ri.isNone()) {
-        return Left(RepoErrors.failure(RepoErrors.checkoutResourceIndexInvalid, canRetry: true));
+        return Left(RepoErrors.failure(Errors.checkoutResourceIndexInvalid(), canRetry: true));
       }
       final localIndex = ri.toNullable()!;
       final eagerEntries = localIndex.entries
@@ -548,7 +548,7 @@ class CheckoutService {
             } catch (e, stackTrace) {
               warning("Failed to write blob ${dl.blobPath}", stackTrace: stackTrace);
               downloadError ??= RepoErrors.failure(
-                RepoErrors.checkoutUpdateDownloadFailed,
+                Errors.checkoutUpdateDownloadFailed(),
                 canRetry: true,
               );
               return;

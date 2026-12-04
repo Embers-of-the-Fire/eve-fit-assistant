@@ -96,7 +96,7 @@ void main() {
     when(() => mockChannelService.readServerHistory(any())).thenAnswer((_) async => const None());
     when(
       () => mockRemoteCatalogService.fetchServerHistory(any()),
-    ).thenAnswer((_) async => const Left(CatalogNotFoundError(message: "no history")));
+    ).thenAnswer((_) async => Left(CatalogNotFoundError(message: "no history")));
   });
 
   tearDown(() {
@@ -298,7 +298,7 @@ void main() {
 
       expect(result, isA<DataUpdateCheckResultFailed>());
       final failed = result as DataUpdateCheckResultFailed;
-      expect(failed.error.id, RepoErrors.checkoutServerUnavailable.id);
+      expect(failed.error.id, Errors.checkoutServerUnavailable().id);
       expect(failed.canRetry, isTrue);
     });
     test("returns failed when checkout is missing", () async {
@@ -309,7 +309,7 @@ void main() {
 
       expect(result, isA<DataUpdateCheckResultFailed>());
       final failed = result as DataUpdateCheckResultFailed;
-      expect(failed.error.id, RepoErrors.checkoutNotFound.id);
+      expect(failed.error.id, Errors.checkoutNotFound().id);
       expect(failed.canRetry, isFalse);
     });
 
@@ -341,7 +341,7 @@ void main() {
       );
       when(
         () => mockRemoteCatalogService.fetchHeadMeta("testing"),
-      ).thenAnswer((_) async => Left(const CatalogNetworkError(message: "connection refused")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "connection refused")));
 
       final service = makeService();
       final result = await service.checkForCheckout("checkout-1");
@@ -361,7 +361,7 @@ void main() {
       final result = await service.applyCheckoutUpdate("missing-checkout", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable()!.error.id, RepoErrors.checkoutNotFound.id);
+      expect(result.getLeft().toNullable()!.error.id, Errors.checkoutNotFound().id);
     });
 
     test("returns the channel-check error when the channel check fails", () async {
@@ -371,7 +371,7 @@ void main() {
       ).thenAnswer((_) async => testLocalHash);
       when(
         () => mockRemoteCatalogService.fetchHeadMeta("testing"),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "connection refused")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "connection refused")));
 
       final service = makeService();
       final result = await service.applyCheckoutUpdate("checkout-1", onProgress: (_, _) {});
@@ -412,7 +412,7 @@ void main() {
       final result = await service.applyCheckoutUpdate("checkout-1", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable()!.error.id, RepoErrors.checkoutHistoryUnavailable.id);
+      expect(result.getLeft().toNullable()!.error.id, Errors.checkoutHistoryUnavailable().id);
       verifyNever(
         () => mockCheckoutService.applyDataUpdate(
           checkoutId: any(named: "checkoutId"),
@@ -436,14 +436,14 @@ void main() {
           onProgress: any(named: "onProgress"),
         ),
       ).thenAnswer(
-        (_) async => const Left(RepoFailure(error: RepoErrors.checkoutUpdateDownloadFailed)),
+        (_) async => Left(RepoFailure(error: Errors.checkoutUpdateDownloadFailed())),
       );
 
       final service = makeService();
       final result = await service.applyCheckoutUpdate("checkout-1", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable()!.error.id, RepoErrors.checkoutUpdateDownloadFailed.id);
+      expect(result.getLeft().toNullable()!.error.id, Errors.checkoutUpdateDownloadFailed().id);
     });
 
     test("prepares native directory and returns new snapshot hash on success", () async {
@@ -498,7 +498,7 @@ void main() {
       final result = await service.applyCheckoutUpdate("checkout-1", onProgress: (_, _) {});
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable()!.error.id, RepoErrors.checkoutResourceIndexInvalid.id);
+      expect(result.getLeft().toNullable()!.error.id, Errors.checkoutResourceIndexInvalid().id);
     });
   });
 
@@ -1027,7 +1027,7 @@ void main() {
       expect(result, isA<DataUpdateCheckResultFailed>());
       expect(
         (result as DataUpdateCheckResultFailed).error.id,
-        RepoErrors.checkoutHistoryUnavailable.id,
+        Errors.checkoutHistoryUnavailable().id,
       );
       expect(result.canRetry, isTrue);
     });

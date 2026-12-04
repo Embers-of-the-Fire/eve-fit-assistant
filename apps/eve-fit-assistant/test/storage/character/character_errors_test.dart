@@ -92,11 +92,11 @@ void main() {
   });
 
   for (final error in [
-    CharacterErrors.load,
-    CharacterErrors.save,
-    CharacterErrors.create,
-    CharacterErrors.clone,
-    CharacterErrors.delete,
+    Errors.characterLoadFailed(),
+    Errors.characterSaveFailed(),
+    Errors.characterCreateFailed(),
+    Errors.characterCloneFailed(),
+    Errors.characterDeleteFailed(),
   ]) {
     test("character boundary registers ${error.id} and retains successful values", () async {
       expect(await characterOperation(error, () async => 42), 42);
@@ -110,7 +110,7 @@ void main() {
   test("character boundary retains unknown numeric identity", () async {
     const unknown = ErrorInfo(id: 4294967295, tag: "future.character");
     await expectLater(
-      characterOperation<int>(CharacterErrors.create, () async => throw unknown),
+      characterOperation<int>(Errors.characterCreateFailed(), () async => throw unknown),
       throwsA(same(unknown)),
     );
   });
@@ -124,7 +124,7 @@ void main() {
     final service = container.read(characterServiceProvider.notifier);
 
     await service.mount("custom");
-    expect(service.failure, same(CharacterErrors.load));
+    expect(service.failure?.id, ErrorIds.characterLoadFailed);
     expect(container.read(characterServiceProvider).isInitialized, isFalse);
     final statusMessage = container
         .read(characterServiceProvider)
@@ -149,7 +149,7 @@ void main() {
     await service.mount("custom");
 
     expect(await service.update((character) => character.copyWith(name: "Edited")), isFalse);
-    expect(service.failure, same(CharacterErrors.save));
+    expect(service.failure?.id, ErrorIds.characterSaveFailed);
     expect(container.read(characterServiceProvider).character.name, "Edited");
 
     registry.saveFailure = null;
@@ -184,25 +184,40 @@ void main() {
     // Let the registry's initial asynchronous read finish before exercising writes.
     await Future<void>.delayed(Duration.zero);
 
-    await expectLater(manager.loadCharacter("missing"), throwsA(same(CharacterErrors.load)));
+    await expectLater(
+      manager.loadCharacter("missing"),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.characterLoadFailed)),
+    );
     store.documents["corrupt.json"] = "{";
-    await expectLater(manager.loadCharacter("corrupt"), throwsA(same(CharacterErrors.load)));
+    await expectLater(
+      manager.loadCharacter("corrupt"),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.characterLoadFailed)),
+    );
     expect(await manager.tryLoadCharacter("missing"), isNull);
 
     store.failWrites = true;
-    await expectLater(manager.saveCharacter(_character), throwsA(same(CharacterErrors.save)));
-    await expectLater(manager.createCharacter(name: "New"), throwsA(same(CharacterErrors.create)));
+    await expectLater(
+      manager.saveCharacter(_character),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.characterSaveFailed)),
+    );
+    await expectLater(
+      manager.createCharacter(name: "New"),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.characterCreateFailed)),
+    );
     await expectLater(
       manager.cloneCharacter(predefinedMaxCharacterId),
-      throwsA(same(CharacterErrors.clone)),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.characterCloneFailed)),
     );
     await expectLater(
       manager.importCharacter(name: "Imported", skills: const {123: 4}),
-      throwsA(same(CharacterErrors.create)),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.characterCreateFailed)),
     );
     store.failWrites = false;
     store.failDeletes = true;
-    await expectLater(manager.deleteCharacter("custom"), throwsA(same(CharacterErrors.delete)));
+    await expectLater(
+      manager.deleteCharacter("custom"),
+      throwsA(isA<ErrorInfo>().having((error) => error.id, "id", ErrorIds.characterDeleteFailed)),
+    );
   });
 
   testWidgets("character load panel keeps unknown identity and hides raw attributes", (

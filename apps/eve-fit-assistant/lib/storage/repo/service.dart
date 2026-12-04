@@ -1,3 +1,4 @@
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/cache_manager.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
@@ -215,7 +216,7 @@ class RepoService {
       }
     }
     if (failed) {
-      return Left(RepoErrors.failure(RepoErrors.clearFailed, canRetry: true));
+      return Left(RepoErrors.failure(Errors.repositoryClearFailed(), canRetry: true));
     }
     // Clear the shared HTTP cache so that the next sync re-fetches metadata
     // instead of relying on ETags that referenced now-deleted assets.
@@ -223,7 +224,7 @@ class RepoService {
       await RemoteCache.clear();
     } catch (e, stackTrace) {
       warning("Failed to clear repository HTTP cache", stackTrace: stackTrace);
-      return Left(RepoErrors.failure(RepoErrors.clearFailed, canRetry: true));
+      return Left(RepoErrors.failure(Errors.repositoryClearFailed(), canRetry: true));
     }
     return const Right(unit);
   }

@@ -1,10 +1,10 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/storage/fs/blob_store.dart";
 import "package:eve_fit_assistant/storage/fs/repo_store.dart";
-import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/paths.dart";
 import "package:eve_fit_assistant/storage/repo/repo_version.dart";
 import "package:fpdart/fpdart.dart";
@@ -35,7 +35,7 @@ class SchemaVersionService {
       );
     } catch (e, stackTrace) {
       warning("Failed to write schema_version.json", stackTrace: stackTrace);
-      throw RepoErrors.schemaWriteFailed;
+      throw Errors.repositorySchemaWriteFailed();
     }
   }
 

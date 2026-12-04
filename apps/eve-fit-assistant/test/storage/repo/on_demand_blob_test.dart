@@ -78,7 +78,7 @@ void main() {
     test("returns None when the remote fetch fails", () async {
       when(
         () => mockRemote.fetchBlob(any(), any()),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "offline")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "offline")));
 
       final result = await fetcher.read(identHash, contentHash);
 

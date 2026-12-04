@@ -7,7 +7,6 @@ import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
-import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/migration/action/service.dart";
 import "package:eve_fit_assistant/storage/repo/schema_version.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -158,7 +157,7 @@ class _MigrationGateState extends State<MigrationGate> {
 
     try {
       final result = await MigrateService(schemaVersionService: SchemaVersionService()).migrate();
-      if (!result.isComplete) throw RepoErrors.migrationFailed;
+      if (!result.isComplete) throw Errors.repositoryMigrationFailed();
 
       if (mounted) {
         navigator.popUntil((route) => route.isFirst);

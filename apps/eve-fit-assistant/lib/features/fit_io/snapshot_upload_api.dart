@@ -221,20 +221,16 @@ class FitSnapshotUploadApi {
     required String serverId,
     required String snapshotHash,
   }) => switch (code) {
-    "snapshot_incomplete" => ErrorInfo(
-      id: ErrorIds.platformFitStorageSnapshotIncomplete,
-      tag: "platform.fit-storage.snapshot-incomplete",
-      attributes: {"server_id": serverId, "snapshot_hash": snapshotHash},
+    "snapshot_incomplete" => Errors.platformFitStorageSnapshotIncomplete(
+      serverId: serverId,
+      snapshotHash: snapshotHash,
     ),
     "unknown_type" => _legacyUnknownTypeInfo(message),
     "validation_failed" => _validationFailedInfo(issues),
     "bad_request" => Errors.platformFitStorageMalformedRequest(),
     "not_found" => Errors.platformFitStorageRouteNotFound(),
     "invalid_token" => Errors.platformAccountAccessTokenInvalid(),
-    "forbidden" => const ErrorInfo(
-      id: ErrorIds.platformAccountPermissionDenied,
-      tag: "platform.account.permission-denied",
-    ),
+    "forbidden" => Errors.platformAccountPermissionDenied(action: "unknown"),
     "internal" => Errors.unexpected(),
     _ => null,
   };
@@ -246,10 +242,7 @@ class FitSnapshotUploadApi {
     final match = RegExp(r"^unknown type id: (-?\d+)$").firstMatch(message ?? "");
     final typeId = match == null ? null : int.tryParse(match.group(1)!);
     return typeId == null
-        ? const ErrorInfo(
-            id: ErrorIds.platformFitStorageUnknownType,
-            tag: "platform.fit-storage.unknown-type",
-          )
+        ? Errors.unexpected()
         : Errors.platformFitStorageUnknownType(typeId: typeId);
   }
 
@@ -266,15 +259,11 @@ class FitSnapshotUploadApi {
     return switch (statusCode) {
       400 => Errors.platformFitStorageMalformedRequest(),
       401 => Errors.platformAccountAccessTokenInvalid(),
-      403 => const ErrorInfo(
-        id: ErrorIds.platformAccountPermissionDenied,
-        tag: "platform.account.permission-denied",
-      ),
+      403 => Errors.platformAccountPermissionDenied(action: "unknown"),
       404 => Errors.platformFitStorageRouteNotFound(),
-      409 => ErrorInfo(
-        id: ErrorIds.platformFitStorageSnapshotIncomplete,
-        tag: "platform.fit-storage.snapshot-incomplete",
-        attributes: {"server_id": serverId, "snapshot_hash": snapshotHash},
+      409 => Errors.platformFitStorageSnapshotIncomplete(
+        serverId: serverId,
+        snapshotHash: snapshotHash,
       ),
       // A bare 422 does not identify whether the fit-storage rejection was
       // unknown_type (which needs type_id) or validation_failed (which needs
@@ -289,10 +278,7 @@ class FitSnapshotUploadApi {
   /// sibling array; the registry attributes hold only its scalar count.
   static ErrorInfo _validationFailedInfo(Object? issues) => issues is List
       ? Errors.platformFitStorageValidationFailed(issueCount: issues.length)
-      : const ErrorInfo(
-          id: ErrorIds.platformFitStorageValidationFailed,
-          tag: "platform.fit-storage.validation-failed",
-        );
+      : Errors.unexpected();
 
   /// Normalizes the fallback candidate into the typed attribute so the
   /// consent flow reads one path regardless of envelope generation.
@@ -302,10 +288,10 @@ class FitSnapshotUploadApi {
         info.attributes["latest_snapshot_hash"] is String) {
       return info;
     }
-    return ErrorInfo(
-      id: info.id,
-      tag: info.tag,
-      attributes: {...info.attributes, "latest_snapshot_hash": legacyLatest},
+    return Errors.platformFitStorageSnapshotIncomplete(
+      serverId: info.attributes["server_id"]! as String,
+      snapshotHash: info.attributes["snapshot_hash"]! as String,
+      latestSnapshotHash: legacyLatest,
     );
   }
 

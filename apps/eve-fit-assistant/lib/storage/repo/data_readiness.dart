@@ -142,7 +142,7 @@ class DataReadinessNotifier extends _$DataReadinessNotifier {
       // responsive and stops early when this generation is superseded.
       final collectionBytes = (await proxy.read("resource://static/collection.pb2")).toNullable();
       if (collectionBytes == null) {
-        throw const ErrorInfo(id: 24126, tag: "app.data-readiness.collection-decode-failed");
+        throw Errors.dataReadinessCollectionDecodeFailed();
       }
 
       final generation = _generation;
@@ -156,7 +156,7 @@ class DataReadinessNotifier extends _$DataReadinessNotifier {
     // background isolate so the large file never transits the main isolate.
     final collectionPath = proxy.resolvePath("resource://static/collection.pb2");
     if (collectionPath == null) {
-      throw const ErrorInfo(id: 24126, tag: "app.data-readiness.collection-decode-failed");
+      throw Errors.dataReadinessCollectionDecodeFailed();
     }
 
     return _decodeCollectionFromPath(collectionPath);

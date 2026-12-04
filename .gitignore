@@ -70,7 +70,11 @@ pkg/*/.wrangler/
 # Python artifact
 *.egg-info/
 
+# Error registry bindings (generated locally and validated by codegen).
+/packages/efa_error/dart/lib/src/errors.generated.dart
+/packages/efa_error/ts/src/errors.generated.ts
+/packages/efa_error/rust/src/errors.generated.rs
+
 # External build artifact, e.g. AppImage
 dist/
 appimage-build/
-

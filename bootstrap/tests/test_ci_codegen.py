@@ -46,6 +46,11 @@ def test_efa_constant_generates_dart_tools():
     assert steps_for_packages(["efa_constant"]) == ["dart_tools"]
 
 
+def test_error_binding_packages_generate_their_ignored_bindings():
+    for package_id in ("efa_error", "efa-error-ts", "efa-error"):
+        assert steps_for_packages([package_id]) == ["errors"]
+
+
 def test_app_closure_resolves_full_step_set():
     steps = set(steps_for_packages(["eve_fit_assistant"]))
     assert steps == {

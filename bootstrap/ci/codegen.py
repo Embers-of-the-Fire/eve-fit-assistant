@@ -307,7 +307,14 @@ def _format_errors() -> None:
     pnpm = shutil.which("pnpm")
     if pnpm is not None:
         runtime.execute(
-            [pnpm, "biome", "check", "--write", "packages/efa_error/ts/"],
+            [
+                pnpm,
+                "biome",
+                "check",
+                "--write",
+                "--vcs-enabled=false",
+                "packages/efa_error/ts/",
+            ],
             "BIOME FORMAT OUTPUT",
             cwd=PROJECT_ROOT,
         )
@@ -535,6 +542,16 @@ def steps_for_packages(package_ids: Iterable[str]) -> list[str]:
     names: set[str] = set()
     for package_id in closure:
         names.update(by_id[package_id].codegen)
+        package_path = by_id[package_id].path.rstrip("/") + "/"
+        # Generated bindings are intentionally ignored, so package manifests
+        # cannot discover them as tracked sources. Include any codegen step
+        # whose declared outputs live inside a package in its check closure.
+        names.update(
+            step.name
+            for step in STEPS
+            if not step.local_only
+            if any(output.startswith(package_path) for output in step.outputs)
+        )
     return resolve_steps(names)
 
 

@@ -69,7 +69,7 @@ MockRemoteCatalogService _mockRemote({
   // No promoted history by default: admission timestamps resolve to null.
   when(
     () => mock.fetchServerHistory(any()),
-  ).thenAnswer((_) async => const Left(CatalogNotFoundError(message: "no history")));
+  ).thenAnswer((_) async => Left(CatalogNotFoundError(message: "no history")));
   when(() => mock.blobUri(any(), any())).thenAnswer(
     (inv) => Uri.parse(
       "http://test/efa/v2/assets/blobs/00/${inv.positionalArguments[0]}/${inv.positionalArguments[1]}",
@@ -925,7 +925,7 @@ void main() {
       );
       when(
         () => mockRemote.fetchBlob(any(), any()),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "boom")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "boom")));
 
       final service = _makeService(mockRemote);
       final checkoutId = await _createCheckout(service, snapshotHash: oldSnapshot.hash);
@@ -970,7 +970,7 @@ void main() {
       );
       when(
         () => mockRemote.fetchResourceSnapshotMeta(any()),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "metadata timeout")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "metadata timeout")));
       when(() => mockRemote.fetchBlob(any(), any())).thenAnswer((_) async => Right(newBlobContent));
 
       final service = _makeService(mockRemote);
@@ -1016,7 +1016,7 @@ void main() {
       );
       when(
         () => mockRemote.fetchServerIndex(_testGenerationHashNew),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "server index timeout")));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(message: "server index timeout")));
       when(() => mockRemote.fetchBlob(any(), any())).thenAnswer((_) async => Right(newBlobContent));
 
       final service = _makeService(mockRemote);

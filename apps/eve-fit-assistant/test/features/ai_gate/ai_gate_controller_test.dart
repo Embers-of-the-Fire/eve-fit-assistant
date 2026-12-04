@@ -160,7 +160,7 @@ void main() {
       when(
         () =>
             mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(error: error)));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(error: error)));
       final sub = container.listen(aiGateControllerProvider, (_, _) {});
       addTearDown(sub.close);
       await container.read(agentDbAvailabilityProvider.future);
@@ -200,7 +200,7 @@ void main() {
       when(
         () =>
             mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(cancelled: true)));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(cancelled: true)));
       final sub = container.listen(aiGateControllerProvider, (_, _) {});
       addTearDown(sub.close);
       await container.read(agentDbAvailabilityProvider.future);
@@ -280,7 +280,7 @@ void main() {
       container.read(_checkoutIdProvider.notifier).set("checkout-b");
       await pumpEventQueue();
 
-      completer.complete(const Left(CatalogNetworkError(message: "boom")));
+      completer.complete(Left(CatalogNetworkError(message: "boom")));
       await download;
       await pumpEventQueue();
 

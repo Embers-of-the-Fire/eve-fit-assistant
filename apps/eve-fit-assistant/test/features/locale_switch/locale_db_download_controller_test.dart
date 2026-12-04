@@ -190,7 +190,7 @@ void main() {
             mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
       ).thenAnswer((_) async {
         attempt++;
-        return attempt == 1 ? const Left(CatalogNetworkError(message: "boom")) : Right(_zhDbBytes);
+        return attempt == 1 ? Left(CatalogNetworkError(message: "boom")) : Right(_zhDbBytes);
       });
       when(() => mockAssetStore.writeBlobUncheckedAt(any(), any())).thenAnswer((_) async {});
 
@@ -284,7 +284,7 @@ void main() {
       when(
         () =>
             mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(error: error)));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(error: error)));
 
       await container.read(localeDbDownloadControllerProvider("zh").notifier).download();
       final state =
@@ -299,7 +299,7 @@ void main() {
       when(
         () =>
             mockCatalog.fetchBlob(any(), any(), onReceiveProgress: any(named: "onReceiveProgress")),
-      ).thenAnswer((_) async => const Left(CatalogNetworkError(cancelled: true)));
+      ).thenAnswer((_) async => Left(CatalogNetworkError(cancelled: true)));
 
       await container.read(localeDbDownloadControllerProvider("zh").notifier).download();
       expect(container.read(localeDbDownloadControllerProvider("zh")), isA<LocaleDbDownloadIdle>());

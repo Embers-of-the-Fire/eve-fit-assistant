@@ -7,7 +7,6 @@ import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
-import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_meta.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_registry.dart";
 import "package:eve_fit_assistant/storage/repo/models/snapshot_meta.dart";
@@ -209,7 +208,7 @@ class _CheckoutHistoryPageState extends ConsumerState<CheckoutHistoryPage> {
             SnackBar(
               content: Text(
                 formatInlineError(
-                  RepoErrors.repositoryInitializationFailed,
+                  Errors.repositoryInitializationFailed(),
                   locale: context.locale.languageCode,
                 ),
               ),

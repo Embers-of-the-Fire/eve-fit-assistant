@@ -14,6 +14,8 @@ Scope: `packages/efa_error/` and the source registry in `docs/errors/`.
   than duplicating them in apps or sites.
 - Regenerate with `./x generate errors`; use `./x generate errors --check` for
   the freshness gate.
+- Generated language bindings are ignored local outputs, not tracked files. Generate them
+  before analysis or tests; CI package closures invoke the errors generator automatically.
 
 ## Validation
 

@@ -5,7 +5,6 @@ import "dart:io";
 
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/paths.dart";
-import "package:eve_fit_assistant/config/storage_errors.dart";
 import "package:eve_fit_assistant/features/remote_content/cache_manager.dart";
 import "package:eve_fit_assistant/storage/setting/reset_service.dart";
 import "package:flutter/foundation.dart";
@@ -102,7 +101,7 @@ void main() {
           throwsA(
             isA<ErrorInfo>()
                 .having((error) => error.id, "id", 24003)
-                .having((error) => error.tag, "tag", StorageErrors.rootPreferenceFailed.tag)
+                .having((error) => error.tag, "tag", Errors.storageRootPreferenceFailed().tag)
                 .having((error) => error.attributes, "attributes", isEmpty),
           ),
         );

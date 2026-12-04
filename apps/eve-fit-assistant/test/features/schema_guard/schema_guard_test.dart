@@ -4,6 +4,7 @@ library;
 import "dart:convert";
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/config/locale.dart";
@@ -58,13 +59,8 @@ void main() {
   });
 
   testWidgets("error state renders a retry screen without Directionality errors", (tester) async {
-    await tester.pumpWidget(
-      _buildHarness(
-        const RepoState.error(
-          error: RepoError(error: RepoErrors.repositoryInitializationFailed, canRetry: true),
-        ),
-      ),
-    );
+    final error = RepoError(error: Errors.repositoryInitializationFailed(), canRetry: true);
+    await tester.pumpWidget(_buildHarness(RepoState.error(error: error)));
 
     await tester.pump();
     await tester.pump();

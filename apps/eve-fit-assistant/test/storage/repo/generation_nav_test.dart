@@ -152,7 +152,7 @@ void main() {
   test("servers whose resource index fetch fails are excluded", () async {
     when(
       () => mockRemote.fetchResourceIndex("snap-a"),
-    ).thenAnswer((_) async => const Left(CatalogNetworkError(message: "boom")));
+    ).thenAnswer((_) async => Left(CatalogNetworkError(message: "boom")));
     when(
       () => mockRemote.fetchResourceIndex("snap-b"),
     ).thenAnswer((_) async => Right(resourceIndexBytes(formatVersion: 2, entries: [])));
@@ -198,7 +198,7 @@ void main() {
     const unknown = ErrorInfo(id: 4294967295, tag: "future.catalog.failure");
     when(
       () => mockRemote.fetchHeadMeta(any()),
-    ).thenAnswer((_) async => const Left(CatalogNetworkError(error: unknown, retryable: false)));
+    ).thenAnswer((_) async => Left(CatalogNetworkError(error: unknown, retryable: false)));
     final result = await service.fetchServers(
       channel: Channel.testing,
       channelName: fixtureChannelName,

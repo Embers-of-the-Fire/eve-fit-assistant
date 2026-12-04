@@ -17,9 +17,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 /// Registry ID of the share dialog's fit-load failure
 /// (docs/errors/fit-share-load-failed).
-const fitShareLoadFailedErrorId = 12102;
-const fitShareLoadFailedTag = "fit.share.load-failed";
-
 Future<void> showFitShareDialog(
   BuildContext context, {
   required String fitId,
@@ -205,10 +202,7 @@ class _FitShareDialogState extends ConsumerState<FitShareDialog> {
     } on Object catch (error, stackTrace) {
       warning("Fit share: unable to load fit ${widget.fitId}: $error", stackTrace: stackTrace);
       if (!mounted) return;
-      setState(
-        () =>
-            _loadError = const ErrorInfo(id: fitShareLoadFailedErrorId, tag: fitShareLoadFailedTag),
-      );
+      setState(() => _loadError = Errors.fitShareLoadFailed());
     }
   }
 

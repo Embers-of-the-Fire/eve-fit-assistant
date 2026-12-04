@@ -17,6 +17,9 @@ the matching generator:
 - error registry: `./x generate errors` (freshness check: `./x generate errors --check`);
 - dogma units: `./x generate values dogma-units`.
 
+Error-registry bindings are ignored generated outputs, not version-controlled source. Run the
+errors generator before analyzing or testing package consumers; CI package closures include it.
+
 ## Language Rules
 
 - Dart analysis is strict (`strict-casts`, `strict-inference`, `strict-raw-types`) and

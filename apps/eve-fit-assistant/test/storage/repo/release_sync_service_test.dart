@@ -22,29 +22,29 @@ class _FakeRemoteCatalogService extends RemoteCatalogService {
   @override
   Future<Either<CatalogError, ChannelRegistry>> fetchChannelRegistry({
     Map<String, dynamic>? cachedPayload,
-  }) async => Left(const CatalogNetworkError(message: "not configured"));
+  }) async => Left(CatalogNetworkError(message: "not configured"));
 
   @override
   Future<Either<CatalogError, ChannelHeadMeta>> fetchHeadMeta(
     String channelName, {
     Map<String, dynamic>? cachedPayload,
-  }) async => Left(const CatalogNetworkError(message: "not configured"));
+  }) async => Left(CatalogNetworkError(message: "not configured"));
 
   @override
   Future<Either<CatalogError, Uint8List>> fetchServerIndex(String generationHash) async =>
-      Left(const CatalogNetworkError(message: "not configured"));
+      Left(CatalogNetworkError(message: "not configured"));
 
   @override
   Future<Either<CatalogError, Uint8List>> fetchGenerationResources(String generationHash) async =>
-      Left(const CatalogNetworkError(message: "not configured"));
+      Left(CatalogNetworkError(message: "not configured"));
 
   @override
   Future<Either<CatalogError, Uint8List>> fetchGenerationPointer(String generationHash) async =>
-      generationPointerResult ?? Left(const CatalogNetworkError(message: "not configured"));
+      generationPointerResult ?? Left(CatalogNetworkError(message: "not configured"));
 
   @override
   Future<Either<CatalogError, Uint8List>> fetchReleaseIndex(String snapshotHash) async =>
-      releaseIndexResult ?? Left(const CatalogNetworkError(message: "not configured"));
+      releaseIndexResult ?? Left(CatalogNetworkError(message: "not configured"));
 }
 
 GenerationPointer _makePointer(String snapshotHash) =>
@@ -150,7 +150,7 @@ void main() {
 
     test("returns network error when generation pointer fetch fails", () async {
       final remote = _FakeRemoteCatalogService(
-        generationPointerResult: Left(const CatalogNetworkError(message: "timeout")),
+        generationPointerResult: Left(CatalogNetworkError(message: "timeout")),
       );
       final service = _makeService(remote: remote);
 
@@ -164,7 +164,7 @@ void main() {
     test("returns network error when release index fetch fails", () async {
       final remote = _FakeRemoteCatalogService(
         generationPointerResult: Right(_encodePointer(_makePointer(snapshotHash))),
-        releaseIndexResult: Left(const CatalogNetworkError(message: "not found")),
+        releaseIndexResult: Left(CatalogNetworkError(message: "not found")),
       );
       final service = _makeService(remote: remote);
 
@@ -183,7 +183,7 @@ void main() {
       final result = await service.check(generationHash: generationHash);
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable()!.id, RepoErrors.releaseIndexInvalid.id);
+      expect(result.getLeft().toNullable()!.id, Errors.releaseIndexInvalid().id);
     });
 
     test("returns version parse error when installed version is invalid", () async {
@@ -198,7 +198,7 @@ void main() {
       final result = await service.check(generationHash: generationHash);
 
       expect(result.isLeft(), isTrue);
-      expect(result.getLeft().toNullable()!.id, RepoErrors.releaseIndexInvalid.id);
+      expect(result.getLeft().toNullable()!.id, Errors.releaseIndexInvalid().id);
     });
 
     group("checkFromSnapshotHash", () {
@@ -366,7 +366,7 @@ void main() {
 
       test("propagates network errors", () async {
         final remote = _FakeRemoteCatalogService(
-          releaseIndexResult: Left(const CatalogNetworkError(message: "not found")),
+          releaseIndexResult: Left(CatalogNetworkError(message: "not found")),
         );
         final service = _makeService(remote: remote);
 

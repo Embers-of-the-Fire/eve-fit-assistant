@@ -1,5 +1,6 @@
 import "package:dio/dio.dart";
 import "package:efa_compat/io.dart" show Platform;
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
 import "package:eve_fit_assistant/features/report/errors.dart";
@@ -55,7 +56,7 @@ class ManualFeedbackApi {
   Future<IssueResult> _submitDocsFlag(ManualFeedback feedback, bool includeMetadata) async {
     final docId = feedback.docId;
     if (docId == null || docId.isEmpty) {
-      throw const ReportApiException(ReportErrors.documentMissing);
+      throw ReportApiException(Errors.manualFeedbackDocumentMissing());
     }
     final data = <String, dynamic>{
       "language": feedback.locale,

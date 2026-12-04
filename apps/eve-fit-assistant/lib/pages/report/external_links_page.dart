@@ -5,7 +5,6 @@ import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/config/logger.dart";
-import "package:eve_fit_assistant/features/report/errors.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
@@ -87,7 +86,7 @@ class ReportExternalLinksPage extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+              formatInlineError(Errors.reportOpenLinkFailed(), locale: context.locale.languageCode),
             ),
           ),
         );
@@ -98,7 +97,7 @@ class ReportExternalLinksPage extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              formatInlineError(ReportErrors.openLink, locale: context.locale.languageCode),
+              formatInlineError(Errors.reportOpenLinkFailed(), locale: context.locale.languageCode),
             ),
           ),
         );
@@ -123,7 +122,7 @@ class ReportExternalLinksPage extends ConsumerWidget {
                 SnackBar(
                   content: Text(
                     formatInlineError(
-                      ReportErrors.copyContact,
+                      Errors.reportCopyContactFailed(),
                       locale: context.locale.languageCode,
                     ),
                   ),

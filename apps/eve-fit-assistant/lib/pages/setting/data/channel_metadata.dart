@@ -8,7 +8,6 @@ import "package:efa_proto/release_index.pb.dart";
 import "package:efa_proto/server_index.pb.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
-import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_head_meta.dart";
 import "package:eve_fit_assistant/storage/repo/models/channel_registry.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
@@ -364,9 +363,7 @@ class _ChannelMetadataPageState extends ConsumerState<ChannelMetadataPage>
         final err = result.getLeft().toNullable()!;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              formatInlineError(RepoErrors.catalog(err), locale: context.locale.languageCode),
-            ),
+            content: Text(formatInlineError(err.error, locale: context.locale.languageCode)),
           ),
         );
       }

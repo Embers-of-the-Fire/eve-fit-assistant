@@ -74,10 +74,7 @@ class DataUpdateService {
   Future<DataUpdateCheckResult> checkForCheckout(String checkoutId) async {
     final checkout = _readCheckout(checkoutId);
     if (checkout.isNone()) {
-      return const DataUpdateCheckResult.failed(
-        error: RepoErrors.checkoutNotFound,
-        canRetry: false,
-      );
+      return DataUpdateCheckResult.failed(error: Errors.checkoutNotFound(), canRetry: false);
     }
 
     final entry = checkout.toNullable()!;
@@ -104,7 +101,7 @@ class DataUpdateService {
     final headResult = await remoteCatalogService.fetchHeadMeta(channelName);
     if (headResult.isLeft()) {
       final err = headResult.getLeft().toNullable()!;
-      return Left(DataUpdateCheckResultFailed(error: RepoErrors.catalog(err), canRetry: true));
+      return Left(DataUpdateCheckResultFailed(error: err.error, canRetry: true));
     }
 
     final remoteHead = headResult.getRight().toNullable()!;
@@ -160,9 +157,9 @@ class DataUpdateService {
         genResourcesOpt = Some(GenerationResources.fromBuffer(result.getRight().toNullable()!));
       } catch (error, stackTrace) {
         warning("Invalid generation resources: $error", stackTrace: stackTrace);
-        return const Left(
+        return Left(
           DataUpdateCheckResultFailed(
-            error: RepoErrors.checkoutResourceIndexInvalid,
+            error: Errors.checkoutResourceIndexInvalid(),
             canRetry: false,
           ),
         );
@@ -288,8 +285,8 @@ class DataUpdateService {
     }
 
     if (info.generationResources == null) {
-      return const DataUpdateCheckResult.failed(
-        error: RepoErrors.checkoutServerUnavailable,
+      return DataUpdateCheckResult.failed(
+        error: Errors.checkoutServerUnavailable(),
         canRetry: true,
       );
     }
@@ -303,8 +300,8 @@ class DataUpdateService {
       );
       return DataUpdateCheckResult.failed(
         error: inResources
-            ? RepoErrors.checkoutHistoryUnavailable
-            : RepoErrors.checkoutServerUnavailable,
+            ? Errors.checkoutHistoryUnavailable()
+            : Errors.checkoutServerUnavailable(),
         canRetry: true,
       );
     }
@@ -327,7 +324,7 @@ class DataUpdateService {
     final registry = repoService.checkoutRegistry.readRegistry();
     final entry = registry.flatMap((r) => Option.fromNullable(r.checkouts[checkoutId]));
     if (entry.isNone()) {
-      return const Left(RepoFailure(error: RepoErrors.checkoutNotFound));
+      return Left(RepoFailure(error: Errors.checkoutNotFound()));
     }
 
     final checkout = entry.toNullable()!;
@@ -354,8 +351,8 @@ class DataUpdateService {
         return Left(
           RepoFailure(
             error: inResources
-                ? RepoErrors.checkoutHistoryUnavailable
-                : RepoErrors.checkoutServerUnavailable,
+                ? Errors.checkoutHistoryUnavailable()
+                : Errors.checkoutServerUnavailable(),
             canRetry: true,
           ),
         );
@@ -379,9 +376,7 @@ class DataUpdateService {
 
     final resourceIndex = await assetStore.readResourceIndex(newSnapshotHash);
     if (resourceIndex.isNone()) {
-      return const Left(
-        RepoFailure(error: RepoErrors.checkoutResourceIndexInvalid, canRetry: true),
-      );
+      return Left(RepoFailure(error: Errors.checkoutResourceIndexInvalid(), canRetry: true));
     }
 
     return Right(newSnapshotHash);

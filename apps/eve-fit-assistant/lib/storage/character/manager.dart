@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/storage/character/errors.dart";
 import "package:eve_fit_assistant/storage/character/schema.dart";
@@ -172,7 +173,7 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
   }
 
   Future<CharacterStorage> loadCharacter(String characterId) =>
-      characterOperation(CharacterErrors.load, () async {
+      characterOperation(Errors.characterLoadFailed(), () async {
         final character = await tryLoadCharacter(characterId);
         if (character == null) {
           throw StateError("Character file does not exist: $characterId");
@@ -228,7 +229,7 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
     required String name,
     String description = "",
     String baseCharacterId = predefinedMaxCharacterId,
-  }) => characterOperation(CharacterErrors.create, () async {
+  }) => characterOperation(Errors.characterCreateFailed(), () async {
     final baseCharacter = await loadCharacter(baseCharacterId);
     return _createCharacterFromSkills(
       name: name,
@@ -238,7 +239,7 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
   });
 
   Future<CharacterStorage> cloneCharacter(String characterId, {String? name}) =>
-      characterOperation(CharacterErrors.clone, () async {
+      characterOperation(Errors.characterCloneFailed(), () async {
         final baseCharacter = await loadCharacter(characterId);
         return _createCharacterFromSkills(
           name: name ?? "${baseCharacter.name} Copy",
@@ -254,12 +255,12 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
     required Map<int, int> skills,
     String description = "",
   }) => characterOperation(
-    CharacterErrors.create,
+    Errors.characterCreateFailed(),
     () => _createCharacterFromSkills(name: name, description: description, skills: skills),
   );
 
   Future<CharacterStorage> saveCharacter(CharacterStorage character, {bool touch = true}) =>
-      characterOperation(CharacterErrors.save, () async {
+      characterOperation(Errors.characterSaveFailed(), () async {
         if (isBuiltInCharacterId(character.characterId)) {
           throw StateError("Built-in characters cannot be modified: ${character.characterId}");
         }
@@ -283,7 +284,7 @@ class CharacterRegistryManager extends _$CharacterRegistryManager {
       });
 
   Future<void> deleteCharacter(String characterId) =>
-      characterOperation(CharacterErrors.delete, () async {
+      characterOperation(Errors.characterDeleteFailed(), () async {
         if (isBuiltInCharacterId(characterId)) {
           throw StateError("Built-in characters cannot be deleted: $characterId");
         }
