@@ -18,6 +18,17 @@ before editing a subtree (more local instructions take precedence over this file
 - After edits, run the relevant formatter and linter; use `./x lint` for mixed-language or
   uncertain changes.
 
+## Security
+
+- You **MUST NOT** access secrets. This includes but is not limited to `efa.dev.toml`, `.env`, etc.
+  If you must check for existence, use a script to dash them out.
+- You **MUST NOT** access live environment unless explicitly required. This includes but
+  is not limited to `wrangler`. Note that accessing `gh` cli is not included, which is only
+  restricted by the no-write rule.
+  **FOR EXPLICIT REQUIREMENT** it refers to direct speaking, like "use wrangler to locate my project".
+  **IMPLICIT** usages like "update the build of worker" is not accounted - you shall never
+  run commands in this context.
+
 ## UI Work
 
 - Before changing a user-facing surface, start at
