@@ -1482,20 +1482,20 @@ pub mod factories {
         ErrorInfo::new(ErrorId::NetworkUnavailable)
     }
     pub fn fit_import_format_error(line: Option<u32>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::FitImportFormatError);
+        let mut _error_info = ErrorInfo::new(ErrorId::FitImportFormatError);
         if let Some(value) = line {
-            error
+            _error_info
                 .attributes
                 .insert("line".to_owned(), Value::from(value));
         }
-        error
+        _error_info
     }
     pub fn fit_import_unknown_type(type_name: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::FitImportUnknownType);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::FitImportUnknownType);
+        _error_info
             .attributes
             .insert("type_name".to_owned(), Value::from(type_name.into()));
-        error
+        _error_info
     }
     pub fn fit_import_empty_input() -> ErrorInfo {
         ErrorInfo::new(ErrorId::FitImportEmptyInput)
@@ -1504,13 +1504,13 @@ pub mod factories {
         ErrorInfo::new(ErrorId::FitImportFittingLinkUnsupported)
     }
     pub fn fit_import_efa_version_unsupported(version: Option<u32>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::FitImportEfaVersionUnsupported);
+        let mut _error_info = ErrorInfo::new(ErrorId::FitImportEfaVersionUnsupported);
         if let Some(value) = version {
-            error
+            _error_info
                 .attributes
                 .insert("version".to_owned(), Value::from(value));
         }
-        error
+        _error_info
     }
     pub fn fit_import_efa_payload_invalid() -> ErrorInfo {
         ErrorInfo::new(ErrorId::FitImportEfaPayloadInvalid)
@@ -1519,11 +1519,11 @@ pub mod factories {
         ErrorInfo::new(ErrorId::FitImportEftInvalid)
     }
     pub fn fit_import_ship_unavailable(ship_name: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::FitImportShipUnavailable);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::FitImportShipUnavailable);
+        _error_info
             .attributes
             .insert("ship_name".to_owned(), Value::from(ship_name.into()));
-        error
+        _error_info
     }
     pub fn fit_import_data_unavailable() -> ErrorInfo {
         ErrorInfo::new(ErrorId::FitImportDataUnavailable)
@@ -1535,11 +1535,11 @@ pub mod factories {
         ErrorInfo::new(ErrorId::FitImportKillmailInvalidUrl)
     }
     pub fn fit_import_killmail_not_found(killmail_id: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::FitImportKillmailNotFound);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::FitImportKillmailNotFound);
+        _error_info
             .attributes
             .insert("killmail_id".to_owned(), Value::from(killmail_id));
-        error
+        _error_info
     }
     pub fn fit_import_killmail_fetch_blocked() -> ErrorInfo {
         ErrorInfo::new(ErrorId::FitImportKillmailFetchBlocked)
@@ -1554,11 +1554,11 @@ pub mod factories {
         ErrorInfo::new(ErrorId::FitImportKillmailUpstreamInvalid)
     }
     pub fn fit_import_killmail_ship_unavailable(ship_type_id: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::FitImportKillmailShipUnavailable);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::FitImportKillmailShipUnavailable);
+        _error_info
             .attributes
             .insert("ship_type_id".to_owned(), Value::from(ship_type_id));
-        error
+        _error_info
     }
     pub fn fit_import_killmail_data_unavailable() -> ErrorInfo {
         ErrorInfo::new(ErrorId::FitImportKillmailDataUnavailable)
@@ -1573,13 +1573,13 @@ pub mod factories {
         ErrorInfo::new(ErrorId::FitLinkPayloadInvalid)
     }
     pub fn fit_link_version_unsupported(version: Option<u32>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::FitLinkVersionUnsupported);
+        let mut _error_info = ErrorInfo::new(ErrorId::FitLinkVersionUnsupported);
         if let Some(value) = version {
-            error
+            _error_info
                 .attributes
                 .insert("version".to_owned(), Value::from(value));
         }
-        error
+        _error_info
     }
     pub fn fit_upload_data_not_ready() -> ErrorInfo {
         ErrorInfo::new(ErrorId::FitUploadDataNotReady)
@@ -1588,108 +1588,108 @@ pub mod factories {
         ErrorInfo::new(ErrorId::FitShareLoadFailed)
     }
     pub fn native_engine_initialization_failed(source: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::NativeEngineInitializationFailed);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::NativeEngineInitializationFailed);
+        _error_info
             .attributes
             .insert("source".to_owned(), Value::from(source.into()));
-        error
+        _error_info
     }
     pub fn chat_model_listing_failed(provider: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ChatModelListingFailed);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ChatModelListingFailed);
+        _error_info
             .attributes
             .insert("provider".to_owned(), Value::from(provider.into()));
-        error
+        _error_info
     }
     pub fn chat_model_listing_config_invalid(
         provider: impl Into<String>,
         field: Option<impl Into<String>>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ChatModelListingConfigInvalid);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ChatModelListingConfigInvalid);
+        _error_info
             .attributes
             .insert("provider".to_owned(), Value::from(provider.into()));
         if let Some(value) = field {
-            error
+            _error_info
                 .attributes
                 .insert("field".to_owned(), Value::from(value.into()));
         }
-        error
+        _error_info
     }
     pub fn chat_session_config_invalid(
         provider: impl Into<String>,
         field: Option<impl Into<String>>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ChatSessionConfigInvalid);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ChatSessionConfigInvalid);
+        _error_info
             .attributes
             .insert("provider".to_owned(), Value::from(provider.into()));
         if let Some(value) = field {
-            error
+            _error_info
                 .attributes
                 .insert("field".to_owned(), Value::from(value.into()));
         }
-        error
+        _error_info
     }
     pub fn chat_completion_failed(provider: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ChatCompletionFailed);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ChatCompletionFailed);
+        _error_info
             .attributes
             .insert("provider".to_owned(), Value::from(provider.into()));
-        error
+        _error_info
     }
     pub fn chat_stream_failed(provider: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ChatStreamFailed);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ChatStreamFailed);
+        _error_info
             .attributes
             .insert("provider".to_owned(), Value::from(provider.into()));
-        error
+        _error_info
     }
     pub fn catalog_not_found(path: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::CatalogNotFound);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::CatalogNotFound);
+        _error_info
             .attributes
             .insert("path".to_owned(), Value::from(path.into()));
-        error
+        _error_info
     }
     pub fn catalog_http_error(path: impl Into<String>, status_code: Option<u32>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::CatalogHttpError);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::CatalogHttpError);
+        _error_info
             .attributes
             .insert("path".to_owned(), Value::from(path.into()));
         if let Some(value) = status_code {
-            error
+            _error_info
                 .attributes
                 .insert("status_code".to_owned(), Value::from(value));
         }
-        error
+        _error_info
     }
     pub fn catalog_schema_error(path: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::CatalogSchemaError);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::CatalogSchemaError);
+        _error_info
             .attributes
             .insert("path".to_owned(), Value::from(path.into()));
-        error
+        _error_info
     }
     pub fn resource_index_unsupported(format_version: u32, max_supported: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ResourceIndexUnsupported);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ResourceIndexUnsupported);
+        _error_info
             .attributes
             .insert("format_version".to_owned(), Value::from(format_version));
-        error
+        _error_info
             .attributes
             .insert("max_supported".to_owned(), Value::from(max_supported));
-        error
+        _error_info
     }
     pub fn resource_index_legacy(format_version: u32, min_supported: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ResourceIndexLegacy);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ResourceIndexLegacy);
+        _error_info
             .attributes
             .insert("format_version".to_owned(), Value::from(format_version));
-        error
+        _error_info
             .attributes
             .insert("min_supported".to_owned(), Value::from(min_supported));
-        error
+        _error_info
     }
     pub fn provisioning_checkout_failed() -> ErrorInfo {
         ErrorInfo::new(ErrorId::ProvisioningCheckoutFailed)
@@ -1701,21 +1701,21 @@ pub mod factories {
         ErrorInfo::new(ErrorId::WelcomeProvisioningCheckoutFailed)
     }
     pub fn provisioning_blobs_incomplete(count: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ProvisioningBlobsIncomplete);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ProvisioningBlobsIncomplete);
+        _error_info
             .attributes
             .insert("count".to_owned(), Value::from(count));
-        error
+        _error_info
     }
     pub fn welcome_provisioning_incomplete(blob_count: u32, server_count: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::WelcomeProvisioningIncomplete);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::WelcomeProvisioningIncomplete);
+        _error_info
             .attributes
             .insert("blob_count".to_owned(), Value::from(blob_count));
-        error
+        _error_info
             .attributes
             .insert("server_count".to_owned(), Value::from(server_count));
-        error
+        _error_info
     }
     pub fn provisioning_index_invalid() -> ErrorInfo {
         ErrorInfo::new(ErrorId::ProvisioningIndexInvalid)
@@ -1775,23 +1775,23 @@ pub mod factories {
         ErrorInfo::new(ErrorId::AppUpdateNoAndroidApk)
     }
     pub fn app_update_download_failed(status_code: Option<u32>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::AppUpdateDownloadFailed);
+        let mut _error_info = ErrorInfo::new(ErrorId::AppUpdateDownloadFailed);
         if let Some(value) = status_code {
-            error
+            _error_info
                 .attributes
                 .insert("status_code".to_owned(), Value::from(value));
         }
-        error
+        _error_info
     }
     pub fn app_update_download_incomplete(expected_bytes: u32, received_bytes: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::AppUpdateDownloadIncomplete);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::AppUpdateDownloadIncomplete);
+        _error_info
             .attributes
             .insert("expected_bytes".to_owned(), Value::from(expected_bytes));
-        error
+        _error_info
             .attributes
             .insert("received_bytes".to_owned(), Value::from(received_bytes));
-        error
+        _error_info
     }
     pub fn app_update_download_storage() -> ErrorInfo {
         ErrorInfo::new(ErrorId::AppUpdateDownloadStorage)
@@ -1800,18 +1800,18 @@ pub mod factories {
         expected_hash: Option<impl Into<String>>,
         actual_hash: Option<impl Into<String>>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::AppUpdateVerificationFailed);
+        let mut _error_info = ErrorInfo::new(ErrorId::AppUpdateVerificationFailed);
         if let Some(value) = expected_hash {
-            error
+            _error_info
                 .attributes
                 .insert("expected_hash".to_owned(), Value::from(value.into()));
         }
         if let Some(value) = actual_hash {
-            error
+            _error_info
                 .attributes
                 .insert("actual_hash".to_owned(), Value::from(value.into()));
         }
-        error
+        _error_info
     }
     pub fn app_update_artifact_missing() -> ErrorInfo {
         ErrorInfo::new(ErrorId::AppUpdateArtifactMissing)
@@ -1823,13 +1823,13 @@ pub mod factories {
         ErrorInfo::new(ErrorId::AppUpdateOpenSettingsFailed)
     }
     pub fn app_update_install_failed(code: Option<impl Into<String>>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::AppUpdateInstallFailed);
+        let mut _error_info = ErrorInfo::new(ErrorId::AppUpdateInstallFailed);
         if let Some(value) = code {
-            error
+            _error_info
                 .attributes
                 .insert("code".to_owned(), Value::from(value.into()));
         }
-        error
+        _error_info
     }
     pub fn app_update_check_failed() -> ErrorInfo {
         ErrorInfo::new(ErrorId::AppUpdateCheckFailed)
@@ -1913,12 +1913,12 @@ pub mod factories {
         ErrorInfo::new(ErrorId::PlatformAccountInvalidCredentials)
     }
     pub fn platform_account_rate_limited(retry_after_seconds: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::PlatformAccountRateLimited);
-        error.attributes.insert(
+        let mut _error_info = ErrorInfo::new(ErrorId::PlatformAccountRateLimited);
+        _error_info.attributes.insert(
             "retry_after_seconds".to_owned(),
             Value::from(retry_after_seconds),
         );
-        error
+        _error_info
     }
     pub fn platform_account_bad_request() -> ErrorInfo {
         ErrorInfo::new(ErrorId::PlatformAccountBadRequest)
@@ -1951,28 +1951,28 @@ pub mod factories {
         ErrorInfo::new(ErrorId::PlatformAccountDeregisterInvalidCredentials)
     }
     pub fn platform_account_permission_denied(action: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::PlatformAccountPermissionDenied);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::PlatformAccountPermissionDenied);
+        _error_info
             .attributes
             .insert("action".to_owned(), Value::from(action.into()));
-        error
+        _error_info
     }
     pub fn platform_public_bad_request() -> ErrorInfo {
         ErrorInfo::new(ErrorId::PlatformPublicBadRequest)
     }
     pub fn platform_public_not_found(resource: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::PlatformPublicNotFound);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::PlatformPublicNotFound);
+        _error_info
             .attributes
             .insert("resource".to_owned(), Value::from(resource.into()));
-        error
+        _error_info
     }
     pub fn platform_public_forbidden(action: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::PlatformPublicForbidden);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::PlatformPublicForbidden);
+        _error_info
             .attributes
             .insert("action".to_owned(), Value::from(action.into()));
-        error
+        _error_info
     }
     pub fn platform_public_fit_storage_request_failed() -> ErrorInfo {
         ErrorInfo::new(ErrorId::PlatformPublicFitStorageRequestFailed)
@@ -1991,41 +1991,41 @@ pub mod factories {
         snapshot_hash: impl Into<String>,
         latest_snapshot_hash: Option<impl Into<String>>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::PlatformFitStorageSnapshotIncomplete);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::PlatformFitStorageSnapshotIncomplete);
+        _error_info
             .attributes
             .insert("server_id".to_owned(), Value::from(server_id.into()));
-        error.attributes.insert(
+        _error_info.attributes.insert(
             "snapshot_hash".to_owned(),
             Value::from(snapshot_hash.into()),
         );
         if let Some(value) = latest_snapshot_hash {
-            error
+            _error_info
                 .attributes
                 .insert("latest_snapshot_hash".to_owned(), Value::from(value.into()));
         }
-        error
+        _error_info
     }
     pub fn platform_fit_storage_unknown_type(type_id: i32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::PlatformFitStorageUnknownType);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::PlatformFitStorageUnknownType);
+        _error_info
             .attributes
             .insert("type_id".to_owned(), Value::from(type_id));
-        error
+        _error_info
     }
     pub fn platform_fit_storage_validation_failed(issue_count: u32) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::PlatformFitStorageValidationFailed);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::PlatformFitStorageValidationFailed);
+        _error_info
             .attributes
             .insert("issue_count".to_owned(), Value::from(issue_count));
-        error
+        _error_info
     }
     pub fn platform_fit_storage_fit_not_found(fit_hash: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::PlatformFitStorageFitNotFound);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::PlatformFitStorageFitNotFound);
+        _error_info
             .attributes
             .insert("fit_hash".to_owned(), Value::from(fit_hash.into()));
-        error
+        _error_info
     }
     pub fn platform_fit_storage_route_not_found() -> ErrorInfo {
         ErrorInfo::new(ErrorId::PlatformFitStorageRouteNotFound)
@@ -2058,95 +2058,95 @@ pub mod factories {
         family: impl Into<String>,
         content_hash: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::DataSyncContentInvalidBase64);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::DataSyncContentInvalidBase64);
+        _error_info
             .attributes
             .insert("family".to_owned(), Value::from(family.into()));
-        error
+        _error_info
             .attributes
             .insert("content_hash".to_owned(), Value::from(content_hash.into()));
-        error
+        _error_info
     }
     pub fn data_sync_content_hash_mismatch(
         family: impl Into<String>,
         content_hash: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::DataSyncContentHashMismatch);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::DataSyncContentHashMismatch);
+        _error_info
             .attributes
             .insert("family".to_owned(), Value::from(family.into()));
-        error
+        _error_info
             .attributes
             .insert("content_hash".to_owned(), Value::from(content_hash.into()));
-        error
+        _error_info
     }
     pub fn data_sync_content_malformed_index(
         family: impl Into<String>,
         content_hash: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::DataSyncContentMalformedIndex);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::DataSyncContentMalformedIndex);
+        _error_info
             .attributes
             .insert("family".to_owned(), Value::from(family.into()));
-        error
+        _error_info
             .attributes
             .insert("content_hash".to_owned(), Value::from(content_hash.into()));
-        error
+        _error_info
     }
     pub fn data_sync_content_metadata_mismatch(
         family: impl Into<String>,
         content_hash: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::DataSyncContentMetadataMismatch);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::DataSyncContentMetadataMismatch);
+        _error_info
             .attributes
             .insert("family".to_owned(), Value::from(family.into()));
-        error
+        _error_info
             .attributes
             .insert("content_hash".to_owned(), Value::from(content_hash.into()));
-        error
+        _error_info
     }
     pub fn data_sync_snapshot_already_complete(
         server_id: impl Into<String>,
         snapshot_hash: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::DataSyncSnapshotAlreadyComplete);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::DataSyncSnapshotAlreadyComplete);
+        _error_info
             .attributes
             .insert("server_id".to_owned(), Value::from(server_id.into()));
-        error.attributes.insert(
+        _error_info.attributes.insert(
             "snapshot_hash".to_owned(),
             Value::from(snapshot_hash.into()),
         );
-        error
+        _error_info
     }
     pub fn data_sync_register_duplicate_links(
         server_id: impl Into<String>,
         snapshot_hash: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::DataSyncRegisterDuplicateLinks);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::DataSyncRegisterDuplicateLinks);
+        _error_info
             .attributes
             .insert("server_id".to_owned(), Value::from(server_id.into()));
-        error.attributes.insert(
+        _error_info.attributes.insert(
             "snapshot_hash".to_owned(),
             Value::from(snapshot_hash.into()),
         );
-        error
+        _error_info
     }
     pub fn data_sync_register_unknown_blobs(
         server_id: impl Into<String>,
         snapshot_hash: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::DataSyncRegisterUnknownBlobs);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::DataSyncRegisterUnknownBlobs);
+        _error_info
             .attributes
             .insert("server_id".to_owned(), Value::from(server_id.into()));
-        error.attributes.insert(
+        _error_info.attributes.insert(
             "snapshot_hash".to_owned(),
             Value::from(snapshot_hash.into()),
         );
-        error
+        _error_info
     }
     pub fn data_sync_snapshot_incomplete(
         server_id: impl Into<String>,
@@ -2154,21 +2154,21 @@ pub mod factories {
         expected: u32,
         registered: u32,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::DataSyncSnapshotIncomplete);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::DataSyncSnapshotIncomplete);
+        _error_info
             .attributes
             .insert("server_id".to_owned(), Value::from(server_id.into()));
-        error.attributes.insert(
+        _error_info.attributes.insert(
             "snapshot_hash".to_owned(),
             Value::from(snapshot_hash.into()),
         );
-        error
+        _error_info
             .attributes
             .insert("expected".to_owned(), Value::from(expected));
-        error
+        _error_info
             .attributes
             .insert("registered".to_owned(), Value::from(registered));
-        error
+        _error_info
     }
     pub fn release_misconfigured() -> ErrorInfo {
         ErrorInfo::new(ErrorId::ReleaseMisconfigured)
@@ -2180,47 +2180,47 @@ pub mod factories {
         ErrorInfo::new(ErrorId::ReleaseChannelUnavailable)
     }
     pub fn release_channel_not_found(channel: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ReleaseChannelNotFound);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ReleaseChannelNotFound);
+        _error_info
             .attributes
             .insert("channel".to_owned(), Value::from(channel.into()));
-        error
+        _error_info
     }
     pub fn release_variant_not_found(
         channel: impl Into<String>,
         variant: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ReleaseVariantNotFound);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ReleaseVariantNotFound);
+        _error_info
             .attributes
             .insert("channel".to_owned(), Value::from(channel.into()));
-        error
+        _error_info
             .attributes
             .insert("variant".to_owned(), Value::from(variant.into()));
-        error
+        _error_info
     }
     pub fn release_stale_content_hash(
         channel: impl Into<String>,
         variant: impl Into<String>,
     ) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::ReleaseStaleContentHash);
-        error
+        let mut _error_info = ErrorInfo::new(ErrorId::ReleaseStaleContentHash);
+        _error_info
             .attributes
             .insert("channel".to_owned(), Value::from(channel.into()));
-        error
+        _error_info
             .attributes
             .insert("variant".to_owned(), Value::from(variant.into()));
-        error
+        _error_info
     }
     pub fn release_blob_not_found() -> ErrorInfo {
         ErrorInfo::new(ErrorId::ReleaseBlobNotFound)
     }
     pub fn email_filter_subject_prefix(required_prefix: impl Into<String>) -> ErrorInfo {
-        let mut error = ErrorInfo::new(ErrorId::EmailFilterSubjectPrefix);
-        error.attributes.insert(
+        let mut _error_info = ErrorInfo::new(ErrorId::EmailFilterSubjectPrefix);
+        _error_info.attributes.insert(
             "required_prefix".to_owned(),
             Value::from(required_prefix.into()),
         );
-        error
+        _error_info
     }
 }

@@ -30,6 +30,19 @@ describe("error registry", () => {
         expect(resolveErrorContent(error, "zh").short).toContain("Unknown module");
     });
 
+    it("uses a fallback placeholder for non-primitive attribute values", () => {
+        const error = ErrorInfo.tryParse({
+            error: {
+                id: ErrorIds.fitImportUnknownType,
+                tag: "fit.import.unknown-type",
+                attributes: { type_name: { toString: null } },
+            },
+        });
+
+        expect(error).toBeDefined();
+        expect(resolveErrorContent(error!).short).toContain("unknown item: ?");
+    });
+
     it("decodes canonical and additive envelopes", () => {
         const canonical = ErrorInfo.tryParse(
             Errors.platformAccountRateLimited({ retryAfterSeconds: 30 }).toEnvelope(),

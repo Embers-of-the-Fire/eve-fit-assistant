@@ -55,8 +55,8 @@ export const errorDefinitions: readonly ErrorDefinition[] = [
                 short: "The text is not a supported fit format. Paste an EFA or EFT fit and try again.",
             },
             zh: {
-                title: "不支持的配装格式",
-                short: "文本不是受支持的配装格式。请粘贴 EFA 或 EFT 配装后重试。",
+                title: "不支持的配置格式",
+                short: "文本不是受支持的配置格式。请粘贴 EFA 或 EFT 配置后重试。",
             },
         },
     },
@@ -73,7 +73,7 @@ export const errorDefinitions: readonly ErrorDefinition[] = [
                 optional: false,
                 description: {
                     en: "The unresolved type name from the imported fit.",
-                    zh: "导入配装中无法解析的物品名称。",
+                    zh: "导入配置中无法解析的物品名称。",
                 },
             },
         ],
@@ -84,7 +84,7 @@ export const errorDefinitions: readonly ErrorDefinition[] = [
             },
             zh: {
                 title: "未知物品类型",
-                short: "配装包含未知物品：{type_name}。请更新游戏数据后重试。",
+                short: "配置包含未知物品：{type_name}。请更新游戏数据后重试。",
             },
         },
     },

@@ -45,7 +45,7 @@ class AppErrorDialog extends StatelessWidget {
           Icon(
             appErrorSeverityIcon(content.definition.severity),
             size: 40,
-            color: colorScheme.error,
+            color: appErrorSeverityColor(content.definition.severity, colorScheme),
           ),
           const SizedBox(height: 16),
           Text(content.short, textAlign: TextAlign.center),

@@ -13,5 +13,5 @@ content:
     title: Unsupported fit format
     short: The text is not a supported fit format. Paste an EFA or EFT fit and try again.
   zh:
-    title: 不支持的配装格式
-    short: 文本不是受支持的配装格式。请粘贴 EFA 或 EFT 配装后重试。
+    title: 不支持的配置格式
+    short: 文本不是受支持的配置格式。请粘贴 EFA 或 EFT 配置后重试。

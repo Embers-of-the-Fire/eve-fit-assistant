@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from typing import TYPE_CHECKING
 
 from bootstrap.error_registry.model import ErrorDefinition
@@ -114,8 +116,7 @@ def render_documentation(definition: ErrorDefinition, locale: str) -> str:
         )
         for name, attribute in definition.attributes.items():
             required = labels["no"] if attribute.optional else labels["yes"]
-            lines.append(
-                f"| `{name}` | `{attribute.type}` | {required} | {attribute.description[locale]} |"
-            )
+            description = re.sub(r"(?<!\\)\|", r"\\|", attribute.description[locale])
+            lines.append(f"| `{name}` | `{attribute.type}` | {required} | {description} |")
     lines.extend(["", definition.documentation[locale]])
     return "\n".join(lines).strip() + "\n"

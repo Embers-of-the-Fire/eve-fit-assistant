@@ -289,8 +289,13 @@ def _run_acl() -> None:
 def _run_errors() -> None:
     """Generate typed error bindings and validate the central registry."""
 
+    from bootstrap.error_registry.generate import OUTPUTS
     from bootstrap.error_registry.generate import generate_bindings
 
+    if _runtime().is_dry_run():
+        for path in OUTPUTS:
+            info(f"[Dry-Run] Would generate {path.relative_to(PROJECT_ROOT)}")
+        return
     for path in generate_bindings():
         click.echo(f"  Generated {path.relative_to(PROJECT_ROOT)}")
     click.echo(styled([Style.BRIGHT, Fore.GREEN], "Error registry generation completed."))

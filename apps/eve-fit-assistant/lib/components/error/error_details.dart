@@ -1,4 +1,5 @@
 import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/constant/colors.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 
@@ -7,6 +8,13 @@ IconData appErrorSeverityIcon(ErrorSeverity severity) => switch (severity) {
   ErrorSeverity.info => Icons.info_outline,
   ErrorSeverity.warning => Icons.warning_amber_outlined,
   ErrorSeverity.error => Icons.error_outline,
+};
+
+/// Semantic color paired with a registered error's severity.
+Color appErrorSeverityColor(ErrorSeverity severity, ColorScheme colorScheme) => switch (severity) {
+  ErrorSeverity.info => colorScheme.primary,
+  ErrorSeverity.warning => colorSkillAlphaLimited,
+  ErrorSeverity.error => colorScheme.error,
 };
 
 /// Expandable technical-details section for a registered error.

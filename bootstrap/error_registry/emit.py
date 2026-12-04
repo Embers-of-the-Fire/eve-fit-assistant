@@ -6,6 +6,8 @@ import json
 
 from typing import TYPE_CHECKING
 
+from bootstrap.error_registry.model import RUST_KEYWORDS
+
 
 if TYPE_CHECKING:
     from bootstrap.error_registry.model import ErrorAttribute
@@ -280,6 +282,8 @@ def _rust_factory(definition: ErrorDefinition) -> str:
     statements = []
     for name, attribute in definition.attributes.items():
         rust_name = _snake(name)
+        if rust_name in RUST_KEYWORDS:
+            rust_name = f"r#{rust_name}"
         if attribute.type == "string":
             parameter = f"{rust_name}: impl Into<String>"
             value = f"{rust_name}.into()"
@@ -299,19 +303,19 @@ def _rust_factory(definition: ErrorDefinition) -> str:
             optional_value = "value.into()" if attribute.type == "string" else "value"
             statements.append(
                 f"        if let Some(value) = {rust_name} {{\n"
-                f"            error.attributes.insert({_rust_string(name)}.to_owned(), Value::from({optional_value}));\n"
+                f"            _error_info.attributes.insert({_rust_string(name)}.to_owned(), Value::from({optional_value}));\n"
                 "        }"
             )
         else:
             statements.append(
-                f"        error.attributes.insert({_rust_string(name)}.to_owned(), {conversion});"
+                f"        _error_info.attributes.insert({_rust_string(name)}.to_owned(), {conversion});"
             )
     return f"    pub fn {_snake(definition.slug)}({', '.join(parameters)}) -> ErrorInfo {{\n" + (
         f"        ErrorInfo::new(ErrorId::{_pascal(definition.slug)})\n    }}"
         if not statements
-        else f"        let mut error = ErrorInfo::new(ErrorId::{_pascal(definition.slug)});\n"
+        else f"        let mut _error_info = ErrorInfo::new(ErrorId::{_pascal(definition.slug)});\n"
         + "\n".join(statements)
-        + "\n        error\n    }"
+        + "\n        _error_info\n    }"
     )
 
 

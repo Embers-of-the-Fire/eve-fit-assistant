@@ -273,6 +273,10 @@ def load_manual_tree() -> ManualFolderNode:
 
         error_folder = load_error_folder()
         if error_folder is not None:
+            generated_ids = {error_folder.id, *(doc.id for doc in error_folder.docs)}
+            duplicates = sorted(generated_ids & seen_ids)
+            if duplicates:
+                raise ValueError(f"Duplicate generated manual entry ids: {duplicates}")
             error_folder.order = (
                 max(
                     (child.order for child in [*reference.folders, *reference.docs]),
@@ -280,6 +284,7 @@ def load_manual_tree() -> ManualFolderNode:
                 )
                 + 1
             )
+            seen_ids.update(generated_ids)
             reference.folders.append(error_folder)
     return root
 

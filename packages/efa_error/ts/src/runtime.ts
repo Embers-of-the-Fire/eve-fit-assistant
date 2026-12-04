@@ -136,7 +136,9 @@ export function resolveErrorContent(
 function interpolate(template: string, attributes: Readonly<Record<string, JsonValue>>): string {
     return template.replace(/\{([a-z][a-z0-9]*(?:_[a-z0-9]+)*)\}/g, (_match, name: string) => {
         const value = attributes[name];
-        return value === undefined || value === null ? "?" : String(value);
+        return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+            ? String(value)
+            : "?";
     });
 }
 

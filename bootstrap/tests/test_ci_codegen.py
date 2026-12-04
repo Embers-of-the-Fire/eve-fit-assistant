@@ -2,12 +2,32 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 
+from bootstrap.ci import codegen
 from bootstrap.ci.codegen import STEPS
 from bootstrap.ci.codegen import all_step_names
 from bootstrap.ci.codegen import resolve_steps
 from bootstrap.ci.codegen import steps_for_packages
+
+
+def test_errors_dry_run_reports_outputs_without_generating() -> None:
+    from bootstrap.error_registry.generate import OUTPUTS
+
+    with (
+        patch.object(codegen, "_runtime") as runtime,
+        patch("bootstrap.error_registry.generate.generate_bindings") as generate,
+        patch.object(codegen, "info") as log,
+    ):
+        runtime.is_dry_run.return_value = True
+        codegen._run_errors()
+
+    generate.assert_not_called()
+    assert [call.args[0] for call in log.call_args_list] == [
+        f"[Dry-Run] Would generate {path.relative_to(codegen.PROJECT_ROOT)}" for path in OUTPUTS
+    ]
 
 
 def test_leaf_package_without_codegen_generates_nothing():

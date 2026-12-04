@@ -22,7 +22,68 @@ SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+$")
 ATTRIBUTE_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 PLACEHOLDER_PATTERN = re.compile(r"\{([a-z][a-z0-9]*(?:_[a-z0-9]+)*)\}")
-MARKDOWN_PATTERN = re.compile(r"(?:^|\n)\s{0,3}#{1,6}\s|[`\[\]<>]|\*\*|__|https?://")
+MARKDOWN_PATTERN = re.compile(
+    r"(?:^|\n)\s{0,3}#{1,6}\s|[`\[\]<>]|\*\*|__|https?://"
+    r"|(?<!\w)\*(?=\S)[^*\n]*?(?<=\S)\*(?!\w)"
+    r"|(?<!\w)_(?=\S)[^_\n]*?(?<=\S)_(?!\w)"
+)
+RUST_KEYWORDS = frozenset(
+    {
+        "abstract",
+        "as",
+        "async",
+        "await",
+        "become",
+        "box",
+        "break",
+        "const",
+        "continue",
+        "crate",
+        "do",
+        "dyn",
+        "else",
+        "enum",
+        "extern",
+        "false",
+        "final",
+        "fn",
+        "for",
+        "gen",
+        "if",
+        "impl",
+        "in",
+        "let",
+        "loop",
+        "macro",
+        "match",
+        "mod",
+        "move",
+        "mut",
+        "override",
+        "priv",
+        "pub",
+        "ref",
+        "return",
+        "self",
+        "Self",
+        "static",
+        "struct",
+        "super",
+        "trait",
+        "true",
+        "try",
+        "type",
+        "typeof",
+        "unsafe",
+        "unsized",
+        "use",
+        "virtual",
+        "where",
+        "while",
+        "yield",
+    }
+)
+RUST_NON_RAW_IDENTIFIERS = frozenset({"crate", "self", "super", "Self"})
 
 
 class StrictModel(BaseModel):
@@ -84,6 +145,8 @@ class ErrorDefinition(StrictModel):
         for name in value:
             if not ATTRIBUTE_PATTERN.fullmatch(name):
                 raise ValueError(f"invalid attribute name {name!r}")
+            if name in RUST_NON_RAW_IDENTIFIERS:
+                raise ValueError(f"attribute name {name!r} cannot be a Rust raw identifier")
         return value
 
     @field_validator("content")

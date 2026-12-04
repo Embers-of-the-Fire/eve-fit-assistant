@@ -20,39 +20,41 @@ class AppErrorView extends StatelessWidget {
     final content = resolveErrorContent(error, locale: context.locale.languageCode);
 
     return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Material(
-            color: colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(20),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    appErrorSeverityIcon(content.definition.severity),
-                    size: 40,
-                    color: colorScheme.error,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(content.title, style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  Text(content.short, textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  AppErrorDetails(error: error),
-                  if (actions.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: actions,
+      child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Material(
+              color: colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(20),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      appErrorSeverityIcon(content.definition.severity),
+                      size: 40,
+                      color: appErrorSeverityColor(content.definition.severity, colorScheme),
                     ),
+                    const SizedBox(height: 16),
+                    Text(content.title, style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 8),
+                    Text(content.short, textAlign: TextAlign.center),
+                    const SizedBox(height: 8),
+                    AppErrorDetails(error: error),
+                    if (actions.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: actions,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
