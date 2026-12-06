@@ -1,6 +1,7 @@
 {
   "name": "eve-fit-assistant",
   "private": true,
+  "packageManager": "pnpm@12.9.0",
   "scripts": {
     "dev:site": "pnpm --filter efa-tech dev",
     "build:site": "pnpm --filter efa-tech build",
