@@ -1,0 +1,9 @@
+id: version-1-0-0-beta-9
+publishedAt: '2026-12-06T08:55:09Z'
+tags:
+- release-note
+channels:
+- testing
+appVersion: 1.0.0-beta.9
+platforms: []
+fromRef: releases/v1.0.0-beta.8
