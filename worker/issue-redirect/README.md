@@ -160,12 +160,12 @@ footer is rendered with a `<small>` tag.
 1. Go to your user or organization **Settings > Developer settings > GitHub Apps > New GitHub App**.
 
 2. Fill in the form:
-   - **GitHub App name:** `issue-redirect` (or any name)
-   - **Homepage URL:** your project URL
-   - **Webhook:** uncheck "Active" (not needed)
+    - **GitHub App name:** `issue-redirect` (or any name)
+    - **Homepage URL:** your project URL
+    - **Webhook:** uncheck "Active" (not needed)
 
 3. Under **Repository permissions**, set:
-   - **Issues:** Read & Write
+    - **Issues:** Read & Write
 
 4. Under **Where can this GitHub App be installed?**, choose **Only on this account**.
 
@@ -180,7 +180,7 @@ footer is rendered with a `<small>` tag.
 9. After installation, you will be redirected to the installation page. The URL looks like:
    `https://github.com/settings/installations/12345678`
 
-   The number at the end is your `GITHUB_APP_INSTALLATION_ID`.
+    The number at the end is your `GITHUB_APP_INSTALLATION_ID`.
 
 ### 2. Configure Secrets
 
