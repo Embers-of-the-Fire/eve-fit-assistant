@@ -18,6 +18,7 @@
     "test:js": "pnpm --filter efa-platform-api --filter efa-platform-data-sync test"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.3"
+    "@biomejs/biome": "^2.6.3",
+    "wrangler": "4.171.0"
   }
 }

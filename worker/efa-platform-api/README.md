@@ -149,7 +149,7 @@ decodes.
 ## Local development
 
 ```sh
-./build.sh        # pnpm install + proto bindings + tsc check
+./build.sh        # pnpm install + required codegen + tsc check
 pnpm --filter efa-platform-api dev      # wrangler dev (miniflare D1)
 pnpm --filter efa-platform-api check    # tsc --noEmit
 pnpm --filter efa-platform-api lint     # biome check --write src/
