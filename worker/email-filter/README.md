@@ -41,9 +41,15 @@ pnpm dev:email-filter
 
 ## Deploy
 
+Generate the required bindings and check the Worker before deploying:
+
 ```bash
+./build.sh
 pnpm --filter email-filter deploy
 ```
+
+For Cloudflare Git integration, use `./build.sh` as the build command and
+`pnpm exec wrangler deploy` as the deploy command.
 
 Don't forget to set `FORWARD_TO` in production first:
 

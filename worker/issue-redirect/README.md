@@ -212,6 +212,12 @@ pnpm dev:redirect
 
 ### 4. Deploy
 
+Generate the required bindings and check the Worker before deploying:
+
 ```bash
+./build.sh
 pnpm --filter issue-redirect deploy
 ```
+
+For Cloudflare Git integration, use `./build.sh` as the build command and
+`pnpm exec wrangler deploy` as the deploy command.

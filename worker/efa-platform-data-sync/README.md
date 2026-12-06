@@ -191,11 +191,11 @@ status and additively carries the error-registry payload:
 
 ## Deployment
 
-Deployed via the Cloudflare Git integration; the build phase runs dependency
-install plus `pnpm check` (`tsc --noEmit`), the deploy command is
-`wrangler deploy`. Deploys also apply the Durable Object migration declared in
-`wrangler.toml` (`new_sqlite_classes`), which provisions the `SYNC_SESSION`
-class automatically.
+Deployed via the Cloudflare Git integration; the build phase runs `./build.sh`
+(dependency install, package-scoped codegen, and `tsc --noEmit`), and the deploy
+command is `pnpm exec wrangler deploy`. Deploys also apply the Durable Object
+migration declared in `wrangler.toml` (`new_sqlite_classes`), which provisions
+the `SYNC_SESSION` class automatically.
 
 One-time setup:
 
