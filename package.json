@@ -1,7 +1,7 @@
 {
   "name": "eve-fit-assistant",
   "private": true,
-  "packageManager": "pnpm@12.9.0",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev:site": "pnpm --filter efa-tech dev",
     "build:site": "pnpm --filter efa-tech build",
@@ -20,6 +20,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.3",
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   }
 }
