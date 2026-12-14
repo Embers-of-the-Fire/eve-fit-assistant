@@ -11,7 +11,7 @@ The fit screenshot page renders the current fit as a poster-style image you can 
 
 The body shows a live preview of the fit, laid out in a fixed three-column arrangement:
 
-- **Character column** — implants and boosters.
+- **Character column** — implants, boosters, and any active environment effects or non-zero security status.
 - **Equipment column** — tactical mode, high/medium/low slots, rigs, subsystems, service slots, drones, and fighters.
 - **Attribute column** — ship info, capacitor, weapons, resources, defense, misc, and cargo.
 
