@@ -21,6 +21,7 @@ import "package:efa_proto/utils.pb.dart" as pb_utils;
 import "package:eve_fit_assistant/native/api/output.dart" as native;
 import "package:eve_fit_assistant/native/api/storage.dart" as native_storage;
 import "package:eve_fit_assistant/native/api/validation.dart" as native_validation;
+import "package:eve_fit_assistant/pages/fit/components/system_effect/system_effect_catalog.dart";
 import "package:eve_fit_assistant/pages/fit/page.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/fit/service.dart";
@@ -29,6 +30,7 @@ import "package:eve_fit_assistant/storage/repo/localization_db.dart";
 import "package:eve_fit_assistant/storage/repo/models/checkout_ref.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
+import "package:fast_immutable_collections/fast_immutable_collections.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -91,17 +93,28 @@ native.Ship _emulatedShip({
   ],
 );
 
-FitStorage _fitStorage() => FitStorage.empty(
-  const FitMetadata(
-    fitId: _fitId,
-    shipTypeId: _shipTypeId,
-    name: "Over Capacity",
-    lastModified: 0,
-    description: "",
-    checkoutRef: CheckoutRef(checkoutId: "test-checkout", serverId: "test-server"),
-  ),
-  _shipProto(),
-);
+FitStorage _fitStorage({
+  List<FitSystemBuff> systemBuffs = const [],
+  double securityStatus = 0.0,
+}) {
+  final fit = FitStorage.empty(
+    const FitMetadata(
+      fitId: _fitId,
+      shipTypeId: _shipTypeId,
+      name: "Over Capacity",
+      lastModified: 0,
+      description: "",
+      checkoutRef: CheckoutRef(checkoutId: "test-checkout", serverId: "test-server"),
+    ),
+    _shipProto(),
+  );
+  return fit.copyWith(
+    body: fit.body.copyWith(
+      systemBuffs: systemBuffs.toIList(),
+      securityStatus: securityStatus,
+    ),
+  );
+}
 
 RepoCollectionService _collection() {
   final collection = Collection();
@@ -117,15 +130,19 @@ Future<void> _pumpScreenshotPage(
   WidgetTester tester, {
   required bool overCapacity,
   Map<int, double> hullAttributes = const {},
+  List<FitSystemBuff> systemBuffs = const [],
+  double securityStatus = 0.0,
+  Locale locale = Locale.en,
   void Function(WidgetRef ref)? onRef,
 }) async {
+  final fit = _fitStorage(systemBuffs: systemBuffs, securityStatus: securityStatus);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         appVersionProvider.overrideWith((_) async => "1.0.0"),
         appSettingServiceProvider.overrideWithValue(
-          const AppSetting(
-            locale: Locale.en,
+          AppSetting(
+            locale: locale,
             enableDebugLog: false,
             shipSelectListDisplayVariant: TypeListDisplayVariant.marketGroup,
             showCheckoutImpactWarnings: true,
@@ -140,7 +157,7 @@ Future<void> _pumpScreenshotPage(
         fitProvider(_fitId).overrideWithBuild(
           (ref, notifier) => FitServiceState.loaded(
             status: FitServiceStatus.loaded(lastSync: DateTime.fromMillisecondsSinceEpoch(0)),
-            fit: _fitStorage(),
+            fit: fit,
           ),
         ),
         fitEmulatorServiceProvider(_fitId).overrideWithBuild(
@@ -201,6 +218,62 @@ void main() {
     final l10n = lookupAppLocalizations(const ui.Locale("zh"));
     expect(find.text(l10n.fitAttributeTabEnergyWarfareNeutralizer(rate: "0.0")), findsNothing);
     expect(find.text(l10n.fitAttributeTabEnergyWarfareNosferatu(rate: "0.0")), findsNothing);
+    expect(find.text(l10n.fitEnvironmentPresets), findsNothing);
+    expect(find.text(l10n.fitEnvironmentSecurityStatus), findsNothing);
+  });
+
+  testWidgets("screenshot output includes detailed environment effects", (tester) async {
+    const presetId = "wormhole.pulsar.6";
+    await _pumpScreenshotPage(
+      tester,
+      overCapacity: false,
+      systemBuffs: const [
+        FitSystemBuff(buffId: -2001, value: 1.75, presetId: presetId),
+        FitSystemBuff(buffId: -2003, value: 50.0, presetId: presetId),
+        FitSystemBuff(buffId: -2006, value: -12.5),
+      ],
+      securityStatus: 3.5,
+    );
+
+    final l10n = lookupAppLocalizations(const ui.Locale("zh"));
+    final preset = systemEffectPresetById[presetId]!;
+    expect(find.text(l10n.fitEnvironmentPresets), findsOneWidget);
+    expect(find.text(preset.en), findsOneWidget);
+    expect(find.text(systemBuffLibraryById[-2001]!.en), findsOneWidget);
+    expect(find.text(systemBuffLibraryById[-2003]!.en), findsOneWidget);
+    expect(find.text("1.75"), findsOneWidget);
+    expect(find.text(l10n.fitEnvironmentCustomBuffs), findsOneWidget);
+    expect(find.text(systemBuffLibraryById[-2006]!.en), findsOneWidget);
+    expect(find.text("${l10n.fitEnvironmentBuffValue} -12.5"), findsOneWidget);
+    expect(find.text(l10n.fitEnvironmentSecurityStatus), findsOneWidget);
+    expect(find.text("3.5"), findsOneWidget);
+  });
+
+  testWidgets("screenshot output localizes environment effects", (tester) async {
+    const presetId = "wormhole.pulsar.6";
+    await _pumpScreenshotPage(
+      tester,
+      overCapacity: false,
+      systemBuffs: const [FitSystemBuff(buffId: -2001, value: 1.75, presetId: presetId)],
+      locale: Locale.zh,
+    );
+
+    expect(find.text(systemEffectPresetById[presetId]!.zh), findsOneWidget);
+    expect(find.text(systemBuffLibraryById[-2001]!.zh), findsOneWidget);
+  });
+
+  testWidgets("screenshot output labels unknown environment effects", (tester) async {
+    const presetId = "unknown.test";
+    const buffId = 999999;
+    await _pumpScreenshotPage(
+      tester,
+      overCapacity: false,
+      systemBuffs: const [FitSystemBuff(buffId: buffId, value: 1.0, presetId: presetId)],
+    );
+
+    final l10n = lookupAppLocalizations(const ui.Locale("zh"));
+    expect(find.text(l10n.fitEnvironmentUnknownPreset(presetId: presetId)), findsOneWidget);
+    expect(find.text(l10n.fitEnvironmentUnknownBuff(buffId: buffId)), findsOneWidget);
   });
 
   testWidgets("screenshot output includes separate energy warfare rates", (tester) async {

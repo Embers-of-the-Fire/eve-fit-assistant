@@ -375,6 +375,63 @@ class _ScreenshotCharacterColumn extends ConsumerWidget {
             slotId: booster.index,
             interactionOptions: FitInteractionOptions.screenshot,
           ),
+        _ScreenshotEnvironmentSection(fitContext: fitContext),
+      ],
+    );
+  }
+}
+
+class _ScreenshotEnvironmentSection extends StatelessWidget {
+  const _ScreenshotEnvironmentSection({required this.fitContext});
+
+  final FitContext fitContext;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = fitContext.fit.body;
+    final buffs = body.systemBuffs;
+    if (buffs.isEmpty && body.securityStatus == 0.0) {
+      return const SizedBox.shrink();
+    }
+
+    final presetIds = <String>[];
+    for (final buff in buffs) {
+      final presetId = buff.presetId;
+      if (presetId != null && !presetIds.contains(presetId)) {
+        presetIds.add(presetId);
+      }
+    }
+    final customBuffs = buffs.where((buff) => buff.presetId == null).toList();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _EquipmentHeader(title: context.l10n.fitEnvironmentPresets),
+        if (body.securityStatus != 0.0)
+          _SecurityStatusRow(
+            fitContext: fitContext,
+            interactionOptions: FitInteractionOptions.screenshot,
+          ),
+        for (final presetId in presetIds)
+          _EnvironmentPresetRow(
+            fitContext: fitContext,
+            presetId: presetId,
+            interactionOptions: FitInteractionOptions.screenshot,
+          ),
+        if (customBuffs.isNotEmpty)
+          ListTile(
+            dense: true,
+            title: Text(
+              context.l10n.fitEnvironmentCustomBuffs,
+              style: context.theme.textTheme.titleSmall,
+            ),
+          ),
+        for (final buff in customBuffs)
+          _CustomSystemBuffRow(
+            fitContext: fitContext,
+            buff: buff,
+            interactionOptions: FitInteractionOptions.screenshot,
+          ),
       ],
     );
   }
