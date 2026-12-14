@@ -47,6 +47,28 @@ void main() {
     expect(setting.workspaceColumnMode, WorkspaceColumnMode.automatic);
   });
 
+  test("presentation defaults to multipurpose for existing settings", () {
+    final json =
+        (jsonDecode(jsonEncode(testAppSetting(Locale.en).toJson())) as Map<String, dynamic>)
+          ..remove("presentation");
+
+    expect(AppSetting.fromJson(json).presentation, AppPresentation.multipurpose);
+  });
+
+  test("presentation choice roundtrips and unknown values use multipurpose", () {
+    final original = testAppSetting(Locale.en).copyWith(presentation: AppPresentation.legacy);
+    final roundtripped = AppSetting.fromJson(
+      jsonDecode(jsonEncode(original.toJson())) as Map<String, dynamic>,
+    );
+    final unknownJson =
+        jsonDecode(jsonEncode(original.toJson())) as Map<String, dynamic>
+          ..["presentation"] = "future";
+    final unknown = AppSetting.fromJson(unknownJson);
+
+    expect(roundtripped.presentation, AppPresentation.legacy);
+    expect(unknown.presentation, AppPresentation.multipurpose);
+  });
+
   test("workspace layout settings roundtrip", () {
     final original = testAppSetting(Locale.en).copyWith(
       workspaceTileStyle: WorkspaceTileStyle.compact,
