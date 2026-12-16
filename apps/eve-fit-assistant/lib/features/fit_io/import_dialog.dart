@@ -48,23 +48,25 @@ class _FitImportDialogState extends ConsumerState<FitImportDialog> {
       title: context.l10n.fitImportDialogTitle,
       content: SizedBox(
         width: 480,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(context.l10n.fitImportDialogDescription),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _controller,
-              maxLines: 10,
-              minLines: 8,
-              decoration: InputDecoration(
-                labelText: context.l10n.fitImportInputLabel,
-                errorText: _error,
-                alignLabelWithHint: true,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(context.l10n.fitImportDialogDescription),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _controller,
+                maxLines: 10,
+                minLines: 8,
+                decoration: InputDecoration(
+                  labelText: context.l10n.fitImportInputLabel,
+                  errorText: _error,
+                  alignLabelWithHint: true,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [
