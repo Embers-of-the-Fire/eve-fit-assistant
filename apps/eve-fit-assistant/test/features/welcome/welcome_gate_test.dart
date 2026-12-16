@@ -67,13 +67,13 @@ void main() {
     );
     await pumpGate(tester, service);
 
-    expect(find.widgetWithText(TextButton, "Keep legacy UI"), findsOneWidget);
+    expect(find.text("Legacy UI"), findsOneWidget);
     expect(find.byType(PresentationStepPage), findsOneWidget);
     expect(find.byType(WelcomePage), findsNothing);
     expect(find.byType(LanguageStepPage), findsNothing);
     expect(find.text("application"), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilledButton, "Try new UI"));
+    await tester.tap(find.widgetWithText(FilledButton, "Continue"));
     await finishTransition(tester);
 
     expect(service.state.presentation, AppPresentation.multipurpose);
@@ -87,7 +87,9 @@ void main() {
     );
     await pumpGate(tester, service);
 
-    await tester.tap(find.widgetWithText(TextButton, "Keep legacy UI"));
+    await tester.tap(find.text("Legacy UI"));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, "Continue"));
     await finishTransition(tester);
 
     expect(service.state.presentation, AppPresentation.legacy);
@@ -150,7 +152,10 @@ void main() {
     await tester.pump();
     expect(find.byType(PresentationStepPage), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(TextButton, "Use legacy UI"));
+    await tester.tap(find.text("Legacy UI"));
+    await tester.pump();
+    expect(service.state.presentation, AppPresentation.multipurpose);
+    await tester.tap(find.widgetWithText(FilledButton, "Continue"));
     await tester.pump();
 
     expect(service.state.presentation, AppPresentation.legacy);

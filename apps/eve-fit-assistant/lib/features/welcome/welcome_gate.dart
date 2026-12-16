@@ -178,7 +178,6 @@ class _WelcomeFlowHostState extends ConsumerState<_WelcomeFlowHost> {
               appSettingServiceProvider.select((setting) => setting.presentation),
             ),
             onSelect: (presentation) => _nextStep(presentation: presentation),
-            onKeepCurrent: _nextStep,
             onSkip: _skip,
             onBack: widget.mode == SetupFlowMode.freshInstall ? _previousStep : null,
           ),

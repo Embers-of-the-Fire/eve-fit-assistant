@@ -15,9 +15,7 @@ Widget _host(PresentationStepPage child) => MaterialApp(
 );
 
 void main() {
-  testWidgets("fresh setup promotes the new UI and offers legacy as a text action", (
-    tester,
-  ) async {
+  testWidgets("fresh setup keeps the recommendation visible when selecting legacy", (tester) async {
     final selections = <AppPresentation>[];
     var back = false;
     var skipped = false;
@@ -28,27 +26,31 @@ void main() {
           mode: SetupFlowMode.freshInstall,
           currentPresentation: AppPresentation.multipurpose,
           onSelect: selections.add,
-          onKeepCurrent: () {},
           onSkip: () => skipped = true,
           onBack: () => back = true,
         ),
       ),
     );
 
-    expect(find.text("Select UI style"), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, "Use new UI"));
-    await tester.tap(find.widgetWithText(TextButton, "Use legacy UI"));
+    expect(find.text("Choose your interface"), findsOneWidget);
+    final newUI = find.widgetWithText(WizardOptionTile, "New UI");
+    expect(tester.widget<WizardOptionTile>(newUI).selected, isTrue);
+    await tester.tap(find.text("Legacy UI"));
+    await tester.pump();
+    expect(tester.widget<WizardOptionTile>(newUI).selected, isFalse);
+    expect(find.descendant(of: newUI, matching: find.text("Recommended")), findsOneWidget);
+    expect(selections, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, "Continue"));
     await tester.tap(find.widgetWithText(TextButton, "Back"));
     await tester.tap(find.widgetWithText(TextButton, "Skip"));
 
-    expect(selections, [AppPresentation.multipurpose, AppPresentation.legacy]);
+    expect(selections, [AppPresentation.legacy]);
     expect(back, isTrue);
     expect(skipped, isTrue);
   });
 
-  testWidgets("upgrade setup can try the new UI, keep legacy, or dismiss once", (tester) async {
+  testWidgets("upgrade can switch back to the recommendation before confirming", (tester) async {
     final selections = <AppPresentation>[];
-    var keptCurrent = false;
     var dismissed = false;
 
     await tester.pumpWidget(
@@ -57,41 +59,39 @@ void main() {
           mode: SetupFlowMode.upgrade,
           currentPresentation: AppPresentation.legacy,
           onSelect: selections.add,
-          onKeepCurrent: () => keptCurrent = true,
           onSkip: () => dismissed = true,
         ),
       ),
     );
 
-    expect(find.text("Try new UI"), findsWidgets);
+    expect(find.text("Meet the new interface"), findsOneWidget);
     expect(find.text("Not now"), findsOneWidget);
     expect(find.text("Back"), findsNothing);
-    await tester.tap(find.widgetWithText(FilledButton, "Try new UI"));
-    await tester.tap(find.widgetWithText(TextButton, "Keep legacy UI"));
+    await tester.tap(find.text("Legacy UI"));
+    await tester.pump();
+    await tester.tap(find.text("New UI"));
+    await tester.pump();
+    expect(selections, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, "Continue"));
     await tester.tap(find.widgetWithText(TextButton, "Not now"));
 
     expect(selections, [AppPresentation.multipurpose]);
-    expect(keptCurrent, isTrue);
     expect(dismissed, isTrue);
   });
 
-  testWidgets("an existing multipurpose user is offered keep-current wording", (tester) async {
-    var keptCurrent = false;
-
+  testWidgets("returning to setup restores the confirmed choice", (tester) async {
     await tester.pumpWidget(
       _host(
         PresentationStepPage(
-          mode: SetupFlowMode.upgrade,
-          currentPresentation: AppPresentation.multipurpose,
+          mode: SetupFlowMode.freshInstall,
+          currentPresentation: AppPresentation.legacy,
           onSelect: (_) {},
-          onKeepCurrent: () => keptCurrent = true,
           onSkip: () {},
         ),
       ),
     );
 
-    expect(find.text("Keep legacy UI"), findsNothing);
-    await tester.tap(find.widgetWithText(TextButton, "Keep current UI"));
-    expect(keptCurrent, isTrue);
+    final legacy = find.widgetWithText(WizardOptionTile, "Legacy UI");
+    expect(tester.widget<WizardOptionTile>(legacy).selected, isTrue);
   });
 }
