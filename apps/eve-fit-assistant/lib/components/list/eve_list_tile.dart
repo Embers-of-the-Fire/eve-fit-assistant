@@ -177,6 +177,7 @@ class MarketGroupNameText extends ConsumerWidget {
 class TypeListTile extends ConsumerWidget {
   const TypeListTile({
     required this.typeId,
+    this.subtitle,
     super.key,
     this.trailing,
     this.leading,
@@ -186,6 +187,7 @@ class TypeListTile extends ConsumerWidget {
   });
 
   final int typeId;
+  final Widget? subtitle;
   final Widget? trailing;
   final Widget? leading;
   final Widget? fallbackLeading;
@@ -209,6 +211,7 @@ class TypeListTile extends ConsumerWidget {
             EveIcon(icon: typeInfo.icon, overlayIcon: metaGroupIcon, fallbackIcon: fallbackLeading),
       ),
       title: LocalizedText(localizationKey: typeInfo.typeName),
+      subtitle: subtitle,
       trailing: trailing,
       onTap: onTap,
       onLongPress: onLongPress,

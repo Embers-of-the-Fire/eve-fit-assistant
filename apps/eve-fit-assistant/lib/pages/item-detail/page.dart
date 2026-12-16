@@ -14,6 +14,10 @@ import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
 import "package:eve_fit_assistant/components/localized_text.dart";
 import "package:eve_fit_assistant/constant/colors.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
+import "package:eve_fit_assistant/features/market_price/state/market_order_service.dart";
+import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
+import "package:eve_fit_assistant/features/market_price/ui/market_order_page.dart";
+import "package:eve_fit_assistant/features/market_price/ui/market_quote.dart";
 import "package:eve_fit_assistant/native/api/output.dart" as native;
 import "package:eve_fit_assistant/native/api/storage.dart" as native_storage;
 import "package:eve_fit_assistant/pages/item-detail/dogma_unit_display.dart";
@@ -348,6 +352,20 @@ class _ItemTabContent extends ConsumerWidget {
       _ModelEntryBar(typeId: typeId),
       const SizedBox(height: 12),
       _ClassificationCard(type: type),
+      if (isMarketable(ref.watch(repoCollectionProvider), typeId) &&
+          ref.watch(marketPriceServerProvider).asData?.value != null) ...[
+        const SizedBox(height: 12),
+        _SectionCard(
+          title: context.l10n.marketCenter,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(context.l10n.marketViewOrders),
+            subtitle: MarketQuoteText(typeId: typeId),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showMarketOrders(context, typeId),
+          ),
+        ),
+      ],
       if (description?.trim().isNotEmpty ?? false) ...[
         const SizedBox(height: 12),
         _SectionCard(

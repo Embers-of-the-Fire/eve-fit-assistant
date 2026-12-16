@@ -67,6 +67,13 @@ Future<PriceWorkerPool<TypePriceEstimate>?> marketPriceBreakdownPool(Ref ref) as
   return PriceWorkerPool<TypePriceEstimate>(fetcher: client.fetchPriceBreakdown);
 }
 
+@riverpod
+Future<TypePriceEstimate?> marketQuote(Ref ref, int typeId) async {
+  final pool = await ref.watch(marketPriceBreakdownPoolProvider.future);
+  if (!ref.mounted || pool == null) return null;
+  return pool.request(typeId: typeId);
+}
+
 /// Enumerates the distinct typeIDs of a fit with their total quantities.
 ///
 /// Includes the hull, all fitted modules and charges, drones, fighters,

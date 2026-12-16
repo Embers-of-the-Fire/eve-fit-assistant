@@ -7,6 +7,7 @@ import "package:eve_fit_assistant/components/card/homepage_link_grid.dart";
 import "package:eve_fit_assistant/config/engine_availability.dart";
 import "package:eve_fit_assistant/constant/links.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
+import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -31,6 +32,12 @@ class MultipurposeWorkspacePage extends ConsumerWidget {
         icon: Icons.inventory_2_outlined,
         onTap: () => context.router.push(const TypeDatabaseRoute()),
       ),
+      if (!kIsWeb && ref.watch(marketPriceServerProvider).asData?.value != null)
+        _WorkspaceEntry(
+          title: context.l10n.marketCenter,
+          icon: Icons.storefront_outlined,
+          onTap: () => context.router.push(const MarketCenterRoute()),
+        ),
       if (NativeEngineAvailability.available)
         _WorkspaceEntry(
           title: context.l10n.workspaceTabAiChatTitle,

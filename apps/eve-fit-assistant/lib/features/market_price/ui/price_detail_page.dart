@@ -3,7 +3,9 @@ import "package:efa_proto/types.pb.dart" as pb_types;
 import "package:eve_fit_assistant/components/icon/eve_icon.dart";
 import "package:eve_fit_assistant/components/localized_text.dart";
 import "package:eve_fit_assistant/features/market_price/models/models.dart";
+import "package:eve_fit_assistant/features/market_price/state/market_order_service.dart";
 import "package:eve_fit_assistant/features/market_price/state/state.dart";
+import "package:eve_fit_assistant/features/market_price/ui/market_order_page.dart";
 import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/storage/fit/service.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
@@ -355,6 +357,9 @@ class _SideItemTile extends ConsumerWidget {
             ),
         ],
       ),
+      onTap: isMarketable(ref.read(repoCollectionProvider), item.typeId)
+          ? () => showMarketOrders(context, item.typeId)
+          : null,
       onLongPress: () => showItemDetailPage(context, typeId: item.typeId),
     );
   }
@@ -421,36 +426,43 @@ class _PriceItemTable extends ConsumerWidget {
     final buyColor = Colors.green.shade700;
     final icon = type != null ? EveIcon(icon: type.icon, size: 32) : const SizedBox.shrink();
 
+    final marketable = isMarketable(ref.read(repoCollectionProvider), item.typeId);
     return TableRow(
-      children: [
-        icon,
-        InkWell(
-          onLongPress: () => showItemDetailPage(context, typeId: item.typeId),
-          child: Padding(
-            padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
-            child: Row(
-              children: [
-                Flexible(
-                  child: type != null
-                      ? LocalizedTypeName(typeId: item.typeId)
-                      : Text("Type ${item.typeId}"),
-                ),
-                if (item.quantity > 1)
-                  Text(
-                    " x${item.quantity}",
-                    style: context.theme.textTheme.bodySmall?.copyWith(
-                      color: context.theme.colorScheme.onSurfaceVariant,
-                    ),
+      children:
+          [
+                icon,
+                Padding(
+                  padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: type != null
+                            ? LocalizedTypeName(typeId: item.typeId)
+                            : Text("Type ${item.typeId}"),
+                      ),
+                      if (item.quantity > 1)
+                        Text(
+                          " x${item.quantity}",
+                          style: context.theme.textTheme.bodySmall?.copyWith(
+                            color: context.theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ),
-        ),
-        _priceCell(context, item.unitSell, color: sellColor, emphasized: false),
-        _priceCell(context, item.totalSell, color: sellColor, emphasized: true),
-        _priceCell(context, item.unitBuy, color: buyColor, emphasized: false),
-        _priceCell(context, item.totalBuy, color: buyColor, emphasized: true),
-      ],
+                ),
+                _priceCell(context, item.unitSell, color: sellColor, emphasized: false),
+                _priceCell(context, item.totalSell, color: sellColor, emphasized: true),
+                _priceCell(context, item.unitBuy, color: buyColor, emphasized: false),
+                _priceCell(context, item.totalBuy, color: buyColor, emphasized: true),
+              ]
+              .map(
+                (cell) => TableRowInkWell(
+                  onTap: marketable ? () => showMarketOrders(context, item.typeId) : null,
+                  onLongPress: () => showItemDetailPage(context, typeId: item.typeId),
+                  child: cell,
+                ),
+              )
+              .toList(),
     );
   }
 

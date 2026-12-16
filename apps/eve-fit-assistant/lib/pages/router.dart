@@ -12,6 +12,7 @@ import "package:eve_fit_assistant/pages/fit/page.dart";
 import "package:eve_fit_assistant/pages/manual/browser_page.dart";
 import "package:eve_fit_assistant/pages/manual/feedback_page.dart";
 import "package:eve_fit_assistant/pages/manual/node_page.dart";
+import "package:eve_fit_assistant/pages/market/page.dart";
 import "package:eve_fit_assistant/pages/platform/feed_page.dart";
 import "package:eve_fit_assistant/pages/platform/post_page.dart";
 import "package:eve_fit_assistant/pages/platform/ship_page.dart";
@@ -59,6 +60,7 @@ class AppRouter extends RootStackRouter {
         ),
       },
     ),
+    AutoRoute(path: "/workspace/market", page: MarketCenterRoute.page),
     AutoRoute(
       path: "/workspace/fitting",
       page: FittingWorkspaceRoute.page,
