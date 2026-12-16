@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/features/deeplink/deeplink_meta.dart";
 import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
@@ -62,7 +64,11 @@ class AppRouter extends RootStackRouter {
       page: FittingWorkspaceRoute.page,
       guards: [
         AutoRouteGuard.simple((resolver, router) {
-          resolver.next(AppSettingService.appSetting.presentation == AppPresentation.multipurpose);
+          final allowed = AppSettingService.appSetting.presentation == AppPresentation.multipurpose;
+          if (!allowed) {
+            unawaited(router.navigate(const FrontRoute()));
+          }
+          resolver.next(allowed);
         }),
       ],
     ),

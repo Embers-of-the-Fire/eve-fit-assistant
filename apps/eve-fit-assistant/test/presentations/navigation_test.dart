@@ -54,11 +54,14 @@ void main() {
         .read(appSettingServiceProvider.notifier)
         .update((setting) => setting.copyWith(presentation: presentation));
     select(AppPresentation.legacy);
+    router.routeInfoProvider(
+      initialRouteInformation: RouteInformation(uri: Uri.parse("/workspace/fitting")),
+    );
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp.router(
-          routerConfig: router.config(),
+          routerConfig: router.config(includePrefixMatches: false),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale("en"),
@@ -66,6 +69,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(router.stack.single.name, FrontRoute.name);
     AppBottomNavigationBar bar() => tester.widget(find.byType(AppBottomNavigationBar));
     final loc = AppLocalizations.of(tester.element(find.byType(Scaffold)));
     expect(bar().items.map((item) => item.label), [
@@ -87,7 +91,7 @@ void main() {
 
     unawaited(router.push(const FittingWorkspaceRoute()));
     await tester.pumpAndSettle();
-    expect(router.current.name, FrontRoute.name);
+    expect(router.stack.single.name, FrontRoute.name);
 
     await tester.tap(find.byIcon(Icons.list_alt_rounded));
     await tester.pumpAndSettle();
