@@ -12,6 +12,7 @@ import "package:eve_fit_assistant/features/fit_io/import_dialog.dart";
 import "package:eve_fit_assistant/pages/character/page.dart";
 import "package:eve_fit_assistant/pages/fit-list/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
+import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/foundation.dart" show kIsWeb;
 import "package:flutter/material.dart";
@@ -67,7 +68,7 @@ class MultipurposeWorkspacePage extends ConsumerWidget {
         onTap: () => context.router.push(ReportFeedbackRoute()),
       ),
     ];
-    return HomepageLinkGrid(
+    final grid = HomepageLinkGrid(
       itemCount: items.length,
       itemBuilder: (context, index, {compact = false}) {
         final item = items[index];
@@ -82,6 +83,12 @@ class MultipurposeWorkspacePage extends ConsumerWidget {
         }
         return card;
       },
+    );
+    return Column(
+      children: [
+        const DataUpdateBanner(),
+        Expanded(child: grid),
+      ],
     );
   }
 }

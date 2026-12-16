@@ -3,6 +3,7 @@ import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/config/workspace_layout.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
+import "package:eve_fit_assistant/pages/workspace/multipurpose_page.dart";
 import "package:eve_fit_assistant/pages/workspace/page.dart";
 import "package:eve_fit_assistant/storage/repo/batch_data_update_status.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
@@ -29,6 +30,8 @@ AppSetting _appSetting({
 
 Widget _buildWorkspace({
   required double width,
+  Widget page = const WorkspacePage(),
+  BatchDataUpdateStatus updateStatus = const BatchDataUpdateStatus.unknown(),
   WorkspaceTileStyle tileStyle = WorkspaceTileStyle.automatic,
   WorkspaceColumnMode columnMode = WorkspaceColumnMode.automatic,
 }) => ProviderScope(
@@ -36,20 +39,39 @@ Widget _buildWorkspace({
     appSettingServiceProvider.overrideWithValue(
       _appSetting(tileStyle: tileStyle, columnMode: columnMode),
     ),
-    batchDataUpdateControllerProvider.overrideWithValue(const BatchDataUpdateStatus.unknown()),
+    batchDataUpdateControllerProvider.overrideWithValue(updateStatus),
     unreadAnnouncementCountProvider.overrideWithValue(0),
     pendingVersionBumpProvider.overrideWithValue(false),
   ],
   child: testApp(
     Scaffold(
       body: Center(
-        child: SizedBox(width: width, height: 600, child: const WorkspacePage()),
+        child: SizedBox(width: width, height: 600, child: page),
       ),
     ),
   ),
 );
 
 void main() {
+  testWidgets("multipurpose workspace shows a dismissible update above the grid", (tester) async {
+    await tester.pumpWidget(
+      _buildWorkspace(
+        width: 700,
+        page: const MultipurposeWorkspacePage(),
+        updateStatus: const BatchDataUpdateStatus.available({"checkout-1": "new"}),
+      ),
+    );
+
+    final notice = find.text("有新的游戏数据可用");
+    final grid = find.byType(GridView);
+    expect(tester.getBottomLeft(notice).dy, lessThan(tester.getTopLeft(grid).dy));
+    final height = tester.getSize(grid).height;
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    expect(notice, findsNothing);
+    expect(tester.getSize(grid).height, greaterThan(height));
+  });
+
   testWidgets("one-column width renders compact list cards", (tester) async {
     await tester.pumpWidget(_buildWorkspace(width: 320));
 
