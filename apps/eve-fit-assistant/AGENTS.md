@@ -14,6 +14,21 @@ Scope: the Flutter application, its Rust FRB bridge (`rust/`), the `efa-chat` Ru
   generator; localization changes require `./x generate l10n`.
 - Mixed Dart+Rust changes must also pass the repository-wide `./x lint`.
 
+## UI Presentation Ownership
+
+- Build new UI features in `lib/presentations/multipurpose/` by default. Keep
+  `lib/presentations/legacy/` stable for existing users and compatibility fixes.
+- Share a page only while both layouts need the same behavior. **At the first
+  divergence**, move the existing implementation into `legacy/` and implement the
+  new workflow in `multipurpose/`. Wire each shell or route to its own page in
+  the same change. For example, a multipurpose-only fit list action is the point
+  to split `FitListPage`, not to add a layout flag to it.
+- Keep business logic, storage, and reusable widgets shared. Neither presentation
+  may import the other. Keep presentation selection in `lib/pages/view.dart` and
+  `lib/pages/router.dart`, out of feature pages and shared components.
+- Add regression coverage for both layouts and run `flutter test test/presentations/`
+  from the app directory to check navigation and dependency boundaries.
+
 ## Error Output
 
 - Follow [Error Registry](../../docs/dev/error-registry.md) and
