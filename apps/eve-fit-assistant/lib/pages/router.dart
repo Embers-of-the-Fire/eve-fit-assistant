@@ -34,6 +34,8 @@ import "package:eve_fit_assistant/pages/setting/version/page.dart";
 import "package:eve_fit_assistant/pages/type-list/page.dart";
 import "package:eve_fit_assistant/pages/view.dart";
 import "package:eve_fit_assistant/pages/workspace/create-fit/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/fitting/page.dart";
+import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 
 part "router.gr.dart";
@@ -54,6 +56,15 @@ class AppRouter extends RootStackRouter {
           usage: "the main workspace listing the user's fits",
         ),
       },
+    ),
+    AutoRoute(
+      path: "/workspace/fitting",
+      page: FittingWorkspaceRoute.page,
+      guards: [
+        AutoRouteGuard.simple((resolver, router) {
+          resolver.next(AppSettingService.appSetting.presentation == AppPresentation.multipurpose);
+        }),
+      ],
     ),
     AutoRoute(
       path: "/workspace/create-fit",
