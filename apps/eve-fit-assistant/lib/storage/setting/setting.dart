@@ -183,6 +183,8 @@ class _AiChatModelsConverter implements JsonConverter<List<AiChatModel>, List<dy
   List<dynamic> toJson(List<AiChatModel> models) => _aiChatModelsToJson(models);
 }
 
+enum AppPresentation { legacy, multipurpose }
+
 @freezed
 abstract class AppSetting with _$AppSetting {
   const factory AppSetting({
@@ -204,6 +206,9 @@ abstract class AppSetting with _$AppSetting {
     @Default(false) bool ignoreBugfixUpdates,
     @Default(false) bool silentUpdate,
     @Default(false) bool welcomeCompleted,
+    @JsonKey(unknownEnumValue: AppPresentation.multipurpose)
+    @Default(AppPresentation.multipurpose)
+    AppPresentation presentation,
     @Default(false) bool aiAssistantEnabled,
     @Default(false) bool aiAssistantDisclaimerAcked,
     @Default(RemoteContentSetting()) RemoteContentSetting remoteContent,

@@ -1,5 +1,29 @@
 part of "page.dart";
 
+class PresentationTile extends ConsumerWidget {
+  const PresentationTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => DropdownListTile<AppPresentation>(
+    icon: Icons.dashboard_customize_outlined,
+    title: Text(context.l10n.appSettingsPagePresentationTitle),
+    initialValue: ref.watch(appSettingServiceProvider.select((s) => s.presentation)),
+    onValueChange: (value) => ref
+        .read(appSettingServiceProvider.notifier)
+        .update((old) => old.copyWith(presentation: value)),
+    items: [
+      DropdownMenuItem(
+        value: AppPresentation.multipurpose,
+        child: Text(context.l10n.appSettingsPagePresentationMultipurpose),
+      ),
+      DropdownMenuItem(
+        value: AppPresentation.legacy,
+        child: Text(context.l10n.appSettingsPagePresentationLegacy),
+      ),
+    ],
+  );
+}
+
 class WorkspaceTileStyleTile extends ConsumerWidget {
   const WorkspaceTileStyleTile({super.key});
 

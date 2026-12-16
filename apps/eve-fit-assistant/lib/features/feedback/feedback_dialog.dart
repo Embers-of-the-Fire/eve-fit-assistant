@@ -19,10 +19,13 @@ Future<FeedbackDialogResult> showFeedbackDialog(
   BuildContext context, {
   GlobalKey<NavigatorState>? navigatorKey,
 }) => showDialog<FeedbackDialogResult>(
-  context: navigatorKey?.currentContext ?? context,
+  context: _dialogContext(context, navigatorKey),
   barrierDismissible: false,
   builder: (context) => const _FeedbackDialog(),
 ).then((r) => r ?? const FeedbackDialogResult(choice: null, dontShowAgain: false));
+
+BuildContext _dialogContext(BuildContext context, GlobalKey<NavigatorState>? navigatorKey) =>
+    navigatorKey?.currentState?.overlay?.context ?? context;
 
 class _FeedbackDialog extends StatefulWidget {
   const _FeedbackDialog();
@@ -133,7 +136,7 @@ Future<void> showPositiveFollowUpDialog(
   required StackRouter router,
   GlobalKey<NavigatorState>? navigatorKey,
 }) => showDialog<void>(
-  context: navigatorKey?.currentContext ?? context,
+  context: _dialogContext(context, navigatorKey),
   builder: (ctx) => AppDialog(
     title: "Any feedback?",
     content: Text(
@@ -159,7 +162,7 @@ Future<void> showNegativeFollowUpDialog(
   required StackRouter router,
   GlobalKey<NavigatorState>? navigatorKey,
 }) => showDialog<void>(
-  context: navigatorKey?.currentContext ?? context,
+  context: _dialogContext(context, navigatorKey),
   builder: (ctx) => AppDialog(
     title: "Experienced a bug or missing a feature?",
     content: Text(

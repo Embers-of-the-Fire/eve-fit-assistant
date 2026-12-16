@@ -54,6 +54,7 @@ class AppSettingsPage extends ConsumerWidget {
       children: [
         ConfigListTile.title(context.l10n.appSettingsPageSectionGeneral),
         const ConfigListTile.custom(LocaleTile()),
+        const ConfigListTile.custom(PresentationTile()),
         const ConfigListTile.custom(FontScaleTile()),
         const ConfigListTile.custom(ListTileAntiScrollTile()),
         ConfigListTile.title(context.l10n.appSettingsPageSectionWorkspace),
