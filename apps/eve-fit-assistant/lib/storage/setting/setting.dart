@@ -206,6 +206,10 @@ abstract class AppSetting with _$AppSetting {
     @Default(false) bool ignoreBugfixUpdates,
     @Default(false) bool silentUpdate,
     @Default(false) bool welcomeCompleted,
+
+    /// Latest setup-step revision completed, skipped, or dismissed by the user.
+    /// Keys are stable IDs from the welcome step registry.
+    @Default({}) Map<String, int> setupStepAcknowledgements,
     @JsonKey(unknownEnumValue: AppPresentation.multipurpose)
     @Default(AppPresentation.multipurpose)
     AppPresentation presentation,
@@ -319,6 +323,12 @@ class AppSettingService extends _$AppSettingService {
       json = ensure(jsonDecode(content), {});
     } else {
       json = {};
+    }
+    // Existing installs did not get an explicit presentation choice. Keep
+    // them on legacy until the upgrade wizard offers the multipurpose UI;
+    // fresh installs retain AppSetting's multipurpose default.
+    if (json["welcomeCompleted"] == true && json["presentation"] == null) {
+      json["presentation"] = AppPresentation.legacy.name;
     }
     final setting = AppSetting.fromJson({
       "locale": _defaultLocale().name,

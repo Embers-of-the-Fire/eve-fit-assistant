@@ -47,7 +47,7 @@ void main() {
     expect(setting.workspaceColumnMode, WorkspaceColumnMode.automatic);
   });
 
-  test("presentation defaults to multipurpose for existing settings", () {
+  test("presentation defaults to multipurpose when JSON omits it", () {
     final json =
         (jsonDecode(jsonEncode(testAppSetting(Locale.en).toJson())) as Map<String, dynamic>)
           ..remove("presentation");
@@ -67,6 +67,23 @@ void main() {
 
     expect(roundtripped.presentation, AppPresentation.legacy);
     expect(unknown.presentation, AppPresentation.multipurpose);
+  });
+
+  test("setup step acknowledgements default and roundtrip", () {
+    final missingJson =
+        (jsonDecode(jsonEncode(testAppSetting(Locale.en).toJson())) as Map<String, dynamic>)
+          ..remove("setupStepAcknowledgements");
+    final original = testAppSetting(
+      Locale.en,
+    ).copyWith(setupStepAcknowledgements: {"presentation": 1, "future-feature": 3});
+
+    expect(AppSetting.fromJson(missingJson).setupStepAcknowledgements, isEmpty);
+    expect(
+      AppSetting.fromJson(
+        jsonDecode(jsonEncode(original.toJson())) as Map<String, dynamic>,
+      ).setupStepAcknowledgements,
+      original.setupStepAcknowledgements,
+    );
   });
 
   test("workspace layout settings roundtrip", () {

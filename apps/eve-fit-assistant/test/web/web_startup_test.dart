@@ -1,6 +1,8 @@
 @TestOn("browser")
 library;
 
+import "dart:convert";
+
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/storage/fs/doc_store.dart";
 import "package:eve_fit_assistant/storage/fs/user_store.dart";
@@ -61,8 +63,24 @@ void main() {
       await AppSettingService.init();
 
       expect(AppSettingService.appSetting.welcomeCompleted, isFalse);
+      expect(AppSettingService.appSetting.presentation, AppPresentation.multipurpose);
+      expect(AppSettingService.appSetting.setupStepAcknowledgements, isEmpty);
       expect(AppSettingService.appSetting.developerMode, isFalse);
       expect(AppSettingService.appSetting.fontScale, 1.0);
+    });
+
+    test("existing settings without a presentation default to legacy", () async {
+      final store = createUserDocStore(UserDataDomain.settings);
+      await store.init();
+      await store.write("settings.json", jsonEncode({"welcomeCompleted": true}));
+
+      await AppSettingService.init();
+
+      expect(AppSettingService.appSetting.presentation, AppPresentation.legacy);
+      expect(AppSettingService.appSetting.setupStepAcknowledgements, isEmpty);
+      final persisted =
+          jsonDecode(await store.read("settings.json") ?? "{}") as Map<String, dynamic>;
+      expect(persisted["presentation"], "legacy");
     });
 
     test("updates apply in memory and persist to the settings store", () async {
