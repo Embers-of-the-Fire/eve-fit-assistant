@@ -9,7 +9,9 @@ import "package:flutter/material.dart";
 /// Renders one [TypeListTile] per id with the standard long-press item
 /// detail; [onSelect] receives the tapped type id.
 class TypeSearchResults extends StatelessWidget {
-  const TypeSearchResults({required this.typeIds, super.key, this.onSelect});
+  const TypeSearchResults({required this.typeIds, super.key, this.onSelect, this.typeSubtitle});
+
+  final Widget Function(int typeId)? typeSubtitle;
 
   final List<int> typeIds;
   final void Function(int typeId)? onSelect;
@@ -37,6 +39,7 @@ class TypeSearchResults extends StatelessWidget {
         final typeId = typeIds[index];
         return TypeListTile(
           typeId: typeId,
+          subtitle: typeSubtitle?.call(typeId),
           fallbackLeading: const Image(image: ImageAssets.unknownIcon, height: 32),
           onTap: onSelect == null ? null : () => onSelect!(typeId),
           onLongPress: () => showItemDetailPage(context, typeId: typeId),

@@ -10,6 +10,7 @@ import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
 import "package:eve_fit_assistant/storage/repo/data_readiness.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
+import "package:eve_fit_assistant/utils/context.dart";
 import "package:eve_fit_assistant/utils/type_sort.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -24,6 +25,10 @@ abstract class EveSelectListRoot with _$EveSelectListRoot {
   const factory EveSelectListRoot.marketGroup({required int marketGroupId}) =
       EveSelectListRootMarketGroup;
   const factory EveSelectListRoot.type({required int typeId}) = EveSelectListRootType;
+
+  // Actual market group IDs are positive. The virtual root joins the
+  // independent top-level groups in a snapshot.
+  static const market = EveSelectListRoot.marketGroup(marketGroupId: 0);
 }
 
 bool _defaultToTrue(EveSelectListRoot _) => true;
@@ -37,6 +42,7 @@ class EveSelectList extends ConsumerStatefulWidget {
     this.shallPopToSelect = _defaultToFalse,
     this.enableMetaFilter = false,
     this.enableSearch = false,
+    this.typeSubtitle,
     this.onSelect,
   });
 
@@ -49,6 +55,7 @@ class EveSelectList extends ConsumerStatefulWidget {
   /// replaced by a flat result list restricted to [root], [validator], and
   /// the active meta filter.
   final bool enableSearch;
+  final Widget Function(int typeId)? typeSubtitle;
   final void Function(EveSelectListRoot)? onSelect;
 
   @override
@@ -61,10 +68,12 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
   /// Active search hits; `null` while the search field is empty (browse mode).
   List<int>? _searchHits;
 
-  static Widget _displayNode(EveSelectListRoot node) => node.when(
+  Widget _displayNode(EveSelectListRoot node) => node.when(
     category: (categoryId) => CategoryNameText(categoryId: categoryId),
     group: (groupId) => GroupNameText(groupId: groupId),
-    marketGroup: (marketGroupId) => MarketGroupNameText(marketGroupId: marketGroupId),
+    marketGroup: (marketGroupId) => node == EveSelectListRoot.market
+        ? Text(context.l10n.marketCenter)
+        : MarketGroupNameText(marketGroupId: marketGroupId),
     type: (typeId) => TypeNameText(typeId: typeId),
   );
 
@@ -107,6 +116,16 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
         },
         marketGroup: (marketGroupId) {
           final c = ref.read(repoCollectionProvider);
+          if (root == EveSelectListRoot.market && c != null) {
+            final roots =
+                c
+                    .getAllMarketGroups()
+                    .where((group) => !group.hasParentGroupId() || group.parentGroupId == 0)
+                    .map((group) => group.marketGroupId)
+                    .toList()
+                  ..sort();
+            return [for (final id in roots) EveSelectListRoot.marketGroup(marketGroupId: id)];
+          }
           final marketGroupInfo = c?.getMarketGroup(marketGroupId);
           if (c == null || marketGroupInfo == null) return [];
           final groups = marketGroupInfo.groups
@@ -176,6 +195,7 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
                     ),
                     type: (typeId) => TypeListTile(
                       typeId: typeId,
+                      subtitle: widget.typeSubtitle?.call(typeId),
                       fallbackLeading: const Image(image: ImageAssets.unknownIcon, height: 32),
                       onTap: onTap,
                       onLongPress: () => showItemDetailPage(context, typeId: typeId),
@@ -198,6 +218,7 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
       group: (groupId) => type.groupId == groupId,
       marketGroup: (marketGroupId) {
         if (!type.hasMarketGroupId()) return false;
+        if (widget.root == EveSelectListRoot.market) return true;
         int? current = type.marketGroupId;
         while (current != null && current != marketGroupId) {
           final group = collection!.getMarketGroup(current);
@@ -226,6 +247,7 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
 
     return TypeSearchResults(
       typeIds: typeIds,
+      typeSubtitle: widget.typeSubtitle,
       onSelect: widget.onSelect == null
           ? null
           : (typeId) => widget.onSelect!(EveSelectListRoot.type(typeId: typeId)),

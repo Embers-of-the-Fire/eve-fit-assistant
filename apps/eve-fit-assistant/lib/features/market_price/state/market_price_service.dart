@@ -67,6 +67,13 @@ Future<PriceWorkerPool<TypePriceEstimate>?> marketPriceBreakdownPool(Ref ref) as
   return PriceWorkerPool<TypePriceEstimate>(fetcher: client.fetchPriceBreakdown);
 }
 
+@riverpod
+Future<TypePriceEstimate?> marketQuote(Ref ref, int typeId) async {
+  final pool = await ref.watch(marketPriceBreakdownPoolProvider.future);
+  if (!ref.mounted || pool == null) return null;
+  return pool.request(typeId: typeId, onDispose: ref.onDispose);
+}
+
 /// Enumerates the distinct typeIDs of a fit with their total quantities.
 ///
 /// Includes the hull, all fitted modules and charges, drones, fighters,
@@ -164,7 +171,7 @@ Future<FitPriceSummary?> fitEstimatedPrice(Ref ref, String fitId) async {
 @riverpod
 Future<FitPriceBreakdown?> fitPriceBreakdown(Ref ref, String fitId) async {
   final pool = await ref.watch(marketPriceBreakdownPoolProvider.future);
-  if (pool == null) return null;
+  if (!ref.mounted || pool == null) return null;
 
   final fitState = ref.watch(fitProvider(fitId));
   if (!fitState.isInitialized) return null;
@@ -173,7 +180,9 @@ Future<FitPriceBreakdown?> fitPriceBreakdown(Ref ref, String fitId) async {
   if (quantities.isEmpty) return null;
 
   final entries = quantities.entries.toList();
-  final estimates = await Future.wait(entries.map((entry) => pool.request(typeId: entry.key)));
+  final estimates = await Future.wait(
+    entries.map((entry) => pool.request(typeId: entry.key, onDispose: ref.onDispose)),
+  );
 
   final items = <FitPriceLineItem>[];
   double? totalSell;

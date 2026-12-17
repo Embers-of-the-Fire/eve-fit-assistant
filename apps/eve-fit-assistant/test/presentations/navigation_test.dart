@@ -4,19 +4,32 @@ library;
 import "dart:async";
 import "dart:io";
 
+import "package:efa_proto/collections.pb.dart";
+import "package:efa_proto/market_groups.pb.dart";
+import "package:efa_proto/types.pb.dart" as pb;
+import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
 import "package:eve_fit_assistant/components/navigation/app_bottom_navigation_bar.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
 import "package:eve_fit_assistant/features/fit_io/import_dialog.dart";
+import "package:eve_fit_assistant/features/market_price/models/fit_price.dart";
+import "package:eve_fit_assistant/features/market_price/models/market_order.dart";
+import "package:eve_fit_assistant/features/market_price/models/market_server.dart";
+import "package:eve_fit_assistant/features/market_price/state/market_order_service.dart";
+import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
+import "package:eve_fit_assistant/features/market_price/ui/market_order_page.dart";
 import "package:eve_fit_assistant/pages/fit-list/page.dart";
+import "package:eve_fit_assistant/pages/market/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/fit/service.dart";
 import "package:eve_fit_assistant/storage/repo/batch_data_update_status.dart";
+import "package:eve_fit_assistant/storage/repo/collection.dart";
 import "package:eve_fit_assistant/storage/repo/data_readiness.dart";
+import "package:eve_fit_assistant/storage/repo/localization_db.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
@@ -34,6 +47,87 @@ void main() {
   });
   tearDown(() => temp.deleteSync(recursive: true));
 
+  testWidgets("market tree and long-press detail open orders only on request", (tester) async {
+    final data = Collection()
+      ..marketGroups[5] = MarketGroup(marketGroupId: 5, groups: [6])
+      ..marketGroups[6] = MarketGroup(marketGroupId: 6, parentGroupId: 5, types: [587])
+      ..types[587] = pb.Type(typeId: 587, marketGroupId: 6, published: true);
+    final collection = RepoCollectionService.decodeFromBytes(collectionBytes: data.writeToBuffer());
+    var orderLoads = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          repoCollectionProvider.overrideWithValue(collection),
+          localizationDbServiceProvider.overrideWith((_) async => null),
+          dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
+          marketPriceServerProvider.overrideWith((_) async => MarketServer.serenity),
+          marketQuoteProvider(587).overrideWith((_) async => const TypePriceEstimate(sell: 12.34)),
+          marketOrdersProvider(587).overrideWith((_) async {
+            orderLoads++;
+            if (orderLoads == 1) return MarketBook([], stale: false);
+            return MarketBook([
+              MarketOrder.fromJson({
+                "order_id": 1,
+                "type_id": 587,
+                "price": 1012.25,
+                "volume_remain": 5,
+                "min_volume": 1,
+                "issued": DateTime.now().toUtc().toIso8601String(),
+                "duration": 30,
+                "location_id": 60003760,
+                "system_id": 30000142,
+                "range": "station",
+                "is_buy_order": false,
+              }),
+            ], stale: true);
+          }),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale("en"),
+          home: MarketCenterPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MarketGroupListTile));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("12.34 ISK"), findsOneWidget);
+    expect(find.textContaining("Highest buy  —"), findsOneWidget);
+    await tester.longPress(find.byType(TypeListTile));
+    await tester.pumpAndSettle();
+    expect(orderLoads, 0);
+    final entry = find.text("View market orders");
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byType(MarketOrderPage), findsOneWidget);
+    expect(find.text("Market Orders"), findsOneWidget);
+    expect(find.byType(TypeListTile), findsOneWidget);
+    expect(find.text("Lowest sell"), findsOneWidget);
+    expect(find.text("Highest buy"), findsOneWidget);
+    final caption = find.text("Serenity · The Forge · ESI");
+    expect(
+      tester.getTopLeft(caption).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.byType(TypeListTile)).dy),
+    );
+    expect(orderLoads, 1);
+    expect(find.text("No orders"), findsWidgets);
+    await tester.tap(find.byTooltip("Refresh orders"));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("30000142"), findsNothing);
+    expect(find.textContaining("60003760"), findsNothing);
+    expect(find.text("1,012.25 ISK"), findsNWidgets(2));
+    expect(find.textContaining("Cached orders"), findsOneWidget);
+    await tester.longPress(find.byType(TypeListTile));
+    await tester.pumpAndSettle();
+    expect(find.text("View market orders"), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(MarketOrderPage), findsOneWidget);
+  });
+
   testWidgets("switching layouts resets navigation and isolates fitting access", (tester) async {
     final router = AppRouter();
     addTearDown(router.dispose);
@@ -42,6 +136,8 @@ void main() {
         availableAppReleaseProvider.overrideWith((_) async => const None()),
         batchDataUpdateControllerProvider.overrideWithValue(const BatchDataUpdateStatus.unknown()),
         unreadAnnouncementCountProvider.overrideWithValue(0),
+        marketPriceServerProvider.overrideWith((_) async => MarketServer.serenity),
+        repoCollectionProvider.overrideWithValue(null),
         pendingVersionBumpProvider.overrideWithValue(false),
         dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
         nativeFitEngineServiceProvider.overrideWithValue(
@@ -81,6 +177,11 @@ void main() {
     expect(find.byType(DataUpdateBanner), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
     expect(find.byIcon(Icons.precision_manufacturing_outlined), findsNothing);
+    await tester.tap(find.byIcon(Icons.storefront_outlined));
+    await tester.pumpAndSettle();
+    expect(router.current.name, MarketCenterRoute.name);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byType(FloatingActionButton));
@@ -104,6 +205,11 @@ void main() {
       loc.frontPageTitleSetting,
     ]);
     expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.tap(find.byIcon(Icons.storefront_outlined));
+    await tester.pumpAndSettle();
+    expect(router.current.name, MarketCenterRoute.name);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.precision_manufacturing_outlined));
     await tester.pumpAndSettle();
     expect(router.current.name, FittingWorkspaceRoute.name);
