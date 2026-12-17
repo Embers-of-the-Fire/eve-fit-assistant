@@ -42,18 +42,50 @@ class _Adapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _TestStore extends MemCacheStore {
+  bool failWrites = false;
+  int writes = 0;
+
+  @override
+  Future<void> set(CacheResponse response) async {
+    writes++;
+    if (failWrites) throw StateError("Cache full");
+    await super.set(response);
+  }
+}
+
 void main() {
   late _Adapter adapter;
   late EsiClient client;
+  late _TestStore store;
   setUp(() {
     adapter = _Adapter();
+    store = _TestStore();
     client = EsiClient(
       EsiServer.tranquility,
       adapter: adapter,
-      cache: CacheOptions(store: MemCacheStore()),
+      cache: CacheOptions(store: store),
     );
   });
   tearDown(() => client.dispose());
+
+  test("returns live pages through repeated write failures and caches after recovery", () async {
+    for (var id = 1; id <= 3; id++) {
+      store.failWrites = id <= 2;
+      adapter.enqueue(
+        200,
+        body: "[$id]",
+        headers: {"cache-control": "max-age=300", "x-pages": "2"},
+      );
+      final page = await client.get<List<dynamic>>("items");
+      expect(page.data, [id]);
+      expect(page.pages, 2);
+      expect(page.stale, isFalse);
+    }
+    expect(store.writes, 3);
+    expect((await client.get<List<dynamic>>("items")).data, [3]);
+    expect(adapter.requests, hasLength(3));
+  });
 
   test("honors the absolute Expires deadline without a local TTL", () async {
     final now = DateTime.now().toUtc();

@@ -1,10 +1,70 @@
 import "dart:async";
 
+import "package:eve_fit_assistant/features/market_price/models/models.dart";
 import "package:eve_fit_assistant/features/market_price/state/state.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
   group("PriceWorkerPool", () {
+    test("disposing rows skips abandoned work but preserves shared breakdown requests", () async {
+      final gate = Completer<void>();
+      final started = <int>[];
+      final pool = PriceWorkerPool<TypePriceEstimate>(
+        fetcher: (id) async {
+          started.add(id);
+          await gate.future;
+          return TypePriceEstimate(sell: id.toDouble());
+        },
+      );
+      final container = ProviderContainer.test(
+        overrides: [marketPriceBreakdownPoolProvider.overrideWith((ref) async => pool)],
+      );
+      final rows = [
+        for (var id = 0; id < 40; id++) container.listen(marketQuoteProvider(id), (_, _) {}),
+      ];
+      await Future<void>.delayed(Duration.zero);
+      expect(started, [0, 1, 2, 3]);
+      final shared = pool.request(typeId: 20);
+      for (final row in rows) {
+        row.close();
+      }
+      await container.pump();
+      final active = pool.request(typeId: 1);
+      final next = pool.request(typeId: 40);
+      gate.complete();
+      expect((await shared)?.sell, 20);
+      expect((await active)?.sell, 1);
+      expect((await next)?.sell, 40);
+      expect(started, [0, 1, 2, 3, 20, 40]);
+    });
+
+    test("only the last release cancels queued work and permits a fresh request", () async {
+      final gate = Completer<void>();
+      final started = <int>[];
+      final pool = PriceWorkerPool<int>(
+        workerCount: 1,
+        fetcher: (id) async {
+          started.add(id);
+          await gate.future;
+          return id;
+        },
+      );
+      final active = pool.request(typeId: 1);
+      final releases = <void Function()>[];
+      final first = pool.request(typeId: 2, onDispose: releases.add);
+      final second = pool.request(typeId: 2, onDispose: releases.add);
+      releases.first();
+      releases.first();
+      expect(pool.request(typeId: 2, onDispose: releases.add), same(second));
+      releases[1]();
+      releases.last();
+      final fresh = pool.request(typeId: 2);
+      gate.complete();
+      expect(await Future.wait([active, first, second, fresh]), [1, null, null, 2]);
+      expect(started, [1, 2]);
+    });
+
     test("deduplicates concurrent requests for the same typeId", () async {
       var fetchCount = 0;
       final pool = PriceWorkerPool(

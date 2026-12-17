@@ -1,11 +1,12 @@
 import "package:dio/dio.dart";
 import "package:dio_cache_interceptor/dio_cache_interceptor.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/esi/rate_limit.dart";
 import "package:eve_fit_assistant/features/esi/server.dart";
 import "package:eve_fit_assistant/features/remote_content/cache_manager.dart";
 import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
 import "package:eve_fit_assistant/utils/riverpod.dart";
-import "package:flutter/foundation.dart" show kIsWeb;
+import "package:flutter/foundation.dart" show debugPrint, kIsWeb;
 import "package:riverpod_annotation/riverpod_annotation.dart";
 
 part "client.g.dart";
@@ -32,6 +33,7 @@ class EsiClient {
       _dio.options.headers["User-Agent"] =
           "$agent (+https://github.com/Embers-of-the-Fire/eve-fit-assistant)";
     }
+    final options = cache ?? RemoteCache.options;
     _dio.interceptors.addAll([
       // Observe real responses before a 304 or network error is replaced
       // with a cached response. Never replay old rate headers on cache hits.
@@ -51,7 +53,8 @@ class EsiClient {
         },
       ),
       DioCacheInterceptor(
-        options: (cache ?? RemoteCache.options).copyWith(
+        options: options.copyWith(
+          store: _BestEffortCacheStore(options.store!),
           policy: CachePolicy.request,
           hitCacheOnNetworkFailure: true,
         ),
@@ -103,4 +106,55 @@ class EsiClient {
   }
 
   void dispose() => _dio.close();
+}
+
+/// DioCacheInterceptor rejects the live response if the store throws during set.
+class _BestEffortCacheStore extends CacheStore {
+  _BestEffortCacheStore(this._store);
+
+  final CacheStore _store;
+
+  @override
+  Future<void> set(CacheResponse response) async {
+    try {
+      await _store.set(response);
+    } catch (error, stackTrace) {
+      final message = "ESI cache write failed: $error";
+      try {
+        warning(message, stackTrace: stackTrace);
+      } catch (_) {
+        // The file logger may itself be unavailable.
+        debugPrint(message);
+      }
+    }
+  }
+
+  @override
+  Future<bool> exists(String key) => _store.exists(key);
+
+  @override
+  Future<CacheResponse?> get(String key) => _store.get(key);
+
+  @override
+  Future<List<CacheResponse>> getFromPath(
+    RegExp pathPattern, {
+    Map<String, String?>? queryParams,
+  }) => _store.getFromPath(pathPattern, queryParams: queryParams);
+
+  @override
+  Future<void> delete(String key, {bool staleOnly = false}) =>
+      _store.delete(key, staleOnly: staleOnly);
+
+  @override
+  Future<void> deleteFromPath(RegExp pathPattern, {Map<String, String?>? queryParams}) =>
+      _store.deleteFromPath(pathPattern, queryParams: queryParams);
+
+  @override
+  Future<void> clean({
+    CachePriority priorityOrBelow = CachePriority.high,
+    bool staleOnly = false,
+  }) => _store.clean(priorityOrBelow: priorityOrBelow, staleOnly: staleOnly);
+
+  @override
+  Future<void> close() => _store.close();
 }

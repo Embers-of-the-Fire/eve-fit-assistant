@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:collection";
 
 /// Fetches a value for a typeID; `null` when unavailable.
 typedef PriceFetcher<T> = Future<T?> Function(int typeId);
@@ -9,6 +8,7 @@ class _PriceRequest<T> {
 
   final int typeId;
   final Completer<T?> completer = Completer<T?>();
+  int consumers = 0;
 }
 
 /// Fixed pool of workers draining a queue of price requests.
@@ -29,25 +29,39 @@ class PriceWorkerPool<T> {
 
   final PriceFetcher<T> _fetcher;
   final int _workerCount;
-  final Queue<_PriceRequest<T>> _queue = Queue<_PriceRequest<T>>();
+  // Insertion order preserves FIFO while allowing removal of abandoned work.
+  final Set<_PriceRequest<T>> _queue = {};
   final Map<int, _PriceRequest<T>> _pending = {};
   var _activeWorkers = 0;
 
-  /// Requests the value for [typeId].
-  Future<T?> request({required int typeId}) {
-    final existing = _pending[typeId];
-    if (existing != null) return existing.completer.future;
+  /// [onDispose] registers this consumer's release callback. Without it, the
+  /// consumer keeps the request alive until completion.
+  Future<T?> request({required int typeId, void Function(void Function())? onDispose}) {
+    final request = _pending.putIfAbsent(typeId, () {
+      final entry = _PriceRequest<T>(typeId: typeId);
+      _queue.add(entry);
+      return entry;
+    });
 
-    final request = _PriceRequest<T>(typeId: typeId);
-    _pending[typeId] = request;
-    _queue.add(request);
+    request.consumers++;
+    var released = false;
+    onDispose?.call(() {
+      if (released) return;
+      released = true;
+      request.consumers--;
+      if (request.consumers == 0 && _queue.remove(request)) {
+        _pending.remove(typeId);
+        request.completer.complete(null);
+      }
+    });
     _pump();
     return request.completer.future;
   }
 
   void _pump() {
     while (_activeWorkers < _workerCount && _queue.isNotEmpty) {
-      final request = _queue.removeFirst();
+      final request = _queue.first;
+      _queue.remove(request);
       _activeWorkers++;
       unawaited(_work(request));
     }
