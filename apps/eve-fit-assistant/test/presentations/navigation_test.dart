@@ -151,10 +151,18 @@ void main() {
                   constellationId: 20000020,
                   nameId: 3,
                   security: .945,
+                  gates: [Gate(destination: 30000144)],
+                ),
+                StarSystem(
+                  id: 30000144,
+                  regionId: 10000002,
+                  constellationId: 20000020,
+                  nameId: 4,
+                  y: 9460000000000000,
                 ),
               ],
             ),
-            const {1: "The Forge", 2: "Kimotoro", 3: "Jita"},
+            const {1: "The Forge", 2: "Kimotoro", 3: "Jita", 4: "Perimeter"},
             const {},
           ),
         ),
@@ -245,10 +253,29 @@ void main() {
     await tester.tap(find.text("Jita"));
     await tester.pumpAndSettle();
     expect(find.textContaining("30000142"), findsOneWidget);
+    await tester.tap(find.text(loc.starMapSetOrigin));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -250));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Perimeter"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.starMapSetDestination));
+    await tester.pumpAndSettle();
+    expect(find.text("Jita → Perimeter"), findsOneWidget);
+    expect(find.text("1.000 LY"), findsOneWidget);
+    expect(find.text("Gate jumps: 1"), findsOneWidget);
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), "0.9");
+    await tester.pumpAndSettle();
+    expect(find.text(loc.starMapOutOfRange), findsOneWidget);
+    await tester.enterText(find.byType(TextField), "1");
+    await tester.pumpAndSettle();
+    expect(find.text(loc.starMapInRange), findsOneWidget);
     await tester.tap(find.text(loc.starMapPhysical));
     await tester.pumpAndSettle();
     expect(container.read(appSettingServiceProvider).starMapSchematic, isFalse);
-    expect(find.text("Jita"), findsOneWidget);
+    expect(find.text("Perimeter"), findsOneWidget);
+    expect(find.text("1.000 LY"), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.storefront_outlined));

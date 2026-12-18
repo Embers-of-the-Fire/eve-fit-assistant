@@ -54,4 +54,30 @@ void main() {
     expect(atlas.search("2").first, 2);
     expect(atlas.names[2], "Krai");
   });
+
+  test("exact English aliases precede earlier prefix matches", () {
+    final index = StarAtlas(Universe(systems: [b, a]), {100: "吉他"}, {100: "Jita", 101: "Jita IV"});
+    expect(index.search("JITA"), [1, 2]);
+  });
+
+  test("distance uses all three physical axes even with schematic overrides", () {
+    final other = StarSystem(
+      x: a.x + 2e15,
+      y: 3e15,
+      z: a.z - 6e15,
+      schematicX: a.schematicX,
+      schematicZ: a.schematicZ,
+    );
+    expect(distanceLightYears(a, other), closeTo(7 / 9.46, 1e-12));
+    expect(distanceLightYears(a, a), 0);
+  });
+
+  test("gate distances follow outgoing gates and terminate on cycles", () {
+    final start = StarSystem(id: 4, gates: [Gate(destination: 1)]);
+    final index = StarAtlas(Universe(systems: [start, a, b, c]), {}, {});
+    expect(index.gateJumps(4, 2), 2);
+    expect(index.gateJumps(2, 4), isNull);
+    expect(index.gateJumps(1, 3), isNull);
+    expect(index.gateJumps(1, 1), 0);
+  });
 }

@@ -6,6 +6,15 @@ export "package:efa_proto/universe.pb.dart";
 
 enum MapLevel { region, constellation, system }
 
+/// Straight-line distance in EVE light-years, independent of map projection.
+double distanceLightYears(StarSystem from, StarSystem to) {
+  const metersPerLightYear = 9.46e15;
+  final dx = to.x - from.x;
+  final dy = to.y - from.y;
+  final dz = to.z - from.z;
+  return math.sqrt(dx * dx + dy * dy + dz * dz) / metersPerLightYear;
+}
+
 /// Family IDs follow the universe region ranges. Individual special regions
 /// use their own ID so new families do not silently join known space.
 abstract final class MapSpace {
@@ -30,6 +39,7 @@ class StarAtlas {
   StarAtlas(Universe data, Map<int, String> localized, Map<int, String> english) {
     void register(int id, int message) {
       names[id] = localized[message] ?? english[message] ?? "$id";
+      _english[id] = english[message]?.toLowerCase() ?? "";
       aliases[id] = "${names[id]} ${english[message] ?? ""} $id".toLowerCase();
     }
 
@@ -49,6 +59,7 @@ class StarAtlas {
   }
 
   final Map<int, String> names = {};
+  final Map<int, String> _english = {};
   final Map<int, String> aliases = {};
   final Map<int, StarSystem> systems = {};
   final Map<int, List<StarSystem>> regions = {};
@@ -56,6 +67,24 @@ class StarAtlas {
   final Map<int, List<StarSystem>> spaces = {};
 
   List<StarSystem> members(int id) => regions[id] ?? constellations[id] ?? [systems[id]!];
+
+  /// Minimum directed gate hops, or null if there is no route.
+  int? gateJumps(int from, int to) {
+    if (!systems.containsKey(from) || !systems.containsKey(to)) return null;
+    final seen = {from};
+    var frontier = [from];
+    for (var hops = 0; frontier.isNotEmpty; hops++) {
+      final next = <int>[];
+      for (final id in frontier) {
+        if (id == to) return hops;
+        for (final gate in systems[id]!.gates) {
+          if (seen.add(gate.destination)) next.add(gate.destination);
+        }
+      }
+      frontier = next;
+    }
+    return null;
+  }
 
   List<int> search(String text) {
     final query = text.trim().toLowerCase();
@@ -68,7 +97,7 @@ class StarAtlas {
       if (!systems.containsKey(id) && !regions.containsKey(id) && !constellations.containsKey(id)) {
         continue;
       }
-      if (names[id]!.toLowerCase() == query || "$id" == query) {
+      if (names[id]!.toLowerCase() == query || _english[id] == query || "$id" == query) {
         prefix.insert(0, id);
       } else if (entry.value.startsWith(query) || entry.value.contains(" $query")) {
         prefix.add(id);

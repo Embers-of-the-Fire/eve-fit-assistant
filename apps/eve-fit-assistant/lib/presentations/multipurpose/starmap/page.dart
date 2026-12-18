@@ -49,11 +49,16 @@ class _MapViewState extends ConsumerState<_MapView> {
       ? MapSpace.known
       : atlas.spaces.keys.first;
   int? selected;
+  StarSystem? origin;
+  StarSystem? destination;
+  int? gateJumps;
+  final jumpRange = TextEditingController();
   int focusRevision = 0;
   final camera = MapCamera();
 
   @override
   void dispose() {
+    jumpRange.dispose();
     camera.dispose();
     super.dispose();
   }
@@ -334,6 +339,65 @@ class _MapViewState extends ConsumerState<_MapView> {
     );
   }
 
+  void setEndpoints(StarSystem? from, StarSystem? to) {
+    setState(() {
+      origin = from;
+      destination = to;
+      gateJumps = from == null || to == null ? null : atlas.gateJumps(from.id, to.id);
+    });
+  }
+
+  Widget _planner(StarSystem star) {
+    final l = context.l10n;
+    final from = origin;
+    final to = destination;
+    final distance = from == null || to == null ? null : distanceLightYears(from, to);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          children: [
+            TextButton(onPressed: () => setEndpoints(star, to), child: Text(l.starMapSetOrigin)),
+            TextButton(
+              onPressed: () => setEndpoints(from, star),
+              child: Text(l.starMapSetDestination),
+            ),
+          ],
+        ),
+        if (from != null || to != null)
+          Row(
+            children: [
+              Expanded(
+                child: Text("${atlas.names[from?.id] ?? "…"} → ${atlas.names[to?.id] ?? "…"}"),
+              ),
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                onPressed: () => setEndpoints(null, null),
+                icon: const Icon(Icons.clear),
+              ),
+            ],
+          ),
+        if (distance != null) ...[
+          Text("${distance.toStringAsFixed(3)} ${l.starMapLightYears}"),
+          Text(gateJumps == null ? l.starMapNoRoute : "${l.starMapGateJumps}: $gateJumps"),
+          TextField(
+            controller: jumpRange,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: l.starMapJumpRange),
+          ),
+          ValueListenableBuilder(
+            valueListenable: jumpRange,
+            builder: (context, value, _) {
+              final range = double.tryParse(value.text.replaceAll(",", "."));
+              if (range == null || !range.isFinite || range <= 0) return const SizedBox.shrink();
+              return Text(distance <= range ? l.starMapInRange : l.starMapOutOfRange);
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _inspector(int id) {
     final l = context.l10n;
     final star = atlas.systems[id];
@@ -378,6 +442,7 @@ class _MapViewState extends ConsumerState<_MapView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (star != null) _planner(star),
                         Wrap(
                           children: [
                             for (final parent in [
