@@ -889,7 +889,7 @@ class TestReleaseVerifyPreflightFlags:
         ver = self._write_testing_project(tmp_project)
         _make_release_note(tmp_project, ver, Channel.TESTING)
 
-        for path in ("packages/eve-fit-os", "tools/eve-fsd-dumper"):
+        for path in ("packages/eve-fit-os", "tools/eve-fsd-dumper", "tools/eve-schema-loader"):
             (tmp_project / path).mkdir(parents=True, exist_ok=True)
             (tmp_project / path / ".git").mkdir()
 
