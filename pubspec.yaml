@@ -16,6 +16,7 @@ workspace:
   - packages/efa_fit_snapshot
   - packages/efa_platform_client
   - packages/efa_proto
+  - packages/efa_universe
 
 dev_dependencies:
   melos: ^8.3.0
@@ -74,6 +75,7 @@ melos:
           - efa_fit
           - efa_fit_snapshot
           - efa_platform_client
+          - efa_universe
     app:fix:
       description: Apply automated Dart fixes to the app.
       exec: dart fix --apply
@@ -89,6 +91,7 @@ melos:
           - efa_fit
           - efa_fit_snapshot
           - efa_platform_client
+          - efa_universe
     app:format:
       description: Format the app's Dart sources.
       exec: dart format lib
@@ -104,6 +107,7 @@ melos:
           - efa_fit
           - efa_fit_snapshot
           - efa_platform_client
+          - efa_universe
     app:format:check:
       description: Verify the app's Dart sources are formatted.
       exec: dart format --set-exit-if-changed lib
@@ -119,6 +123,7 @@ melos:
           - efa_fit
           - efa_fit_snapshot
           - efa_platform_client
+          - efa_universe
     app:gen:
       description: Run the app's build_runner code generation.
       exec: flutter pub run build_runner build --delete-conflicting-outputs
@@ -145,6 +150,7 @@ melos:
           - efa_error
           - efa_fit_snapshot
           - efa_platform_client
+          - efa_universe
     pkg:l10n:
       description: Generate the snapshot package's localization files.
       exec: flutter gen-l10n

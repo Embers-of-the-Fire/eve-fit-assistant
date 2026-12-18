@@ -10,6 +10,7 @@ exclude = [
     "apps/eve-fit-assistant/rust/lib/",
     "packages/eve-fit-os/",
     "tools/eve-fsd-dumper/",
+    "tools/eve-schema-loader/",
 ]
 
 [format]

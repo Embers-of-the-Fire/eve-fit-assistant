@@ -1,0 +1,36 @@
+syntax = "proto2";
+package universe;
+
+message Universe {
+  repeated Area regions = 1;
+  repeated Area constellations = 2;
+  repeated StarSystem systems = 3;
+}
+
+message Area {
+  required uint32 id = 1;
+  required uint32 name_id = 2;
+}
+
+message StarSystem {
+  required uint32 id = 1;
+  required uint32 name_id = 2;
+  required uint32 region_id = 3;
+  required uint32 constellation_id = 4;
+  required double security = 5;
+  required double x = 6;
+  required double y = 7;
+  required double z = 8;
+  optional double schematic_x = 9;
+  optional double schematic_z = 10;
+  optional uint32 faction_id = 11;
+  optional uint32 wormhole_class = 12;
+  repeated Gate gates = 13;
+}
+
+message Gate {
+  required uint32 destination = 1;
+  required uint32 gate_id = 2;
+  // 0: local, 1: constellation boundary, 2: region boundary.
+  required uint32 kind = 3;
+}

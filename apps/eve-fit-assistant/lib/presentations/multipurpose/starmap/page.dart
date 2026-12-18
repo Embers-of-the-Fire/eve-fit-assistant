@@ -1,0 +1,479 @@
+import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
+import "package:efa_universe/efa_universe.dart";
+import "package:eve_fit_assistant/components/error/app_error_view.dart";
+import "package:eve_fit_assistant/features/starmap/data.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/starmap/chart.dart";
+import "package:eve_fit_assistant/storage/setting/setting.dart";
+import "package:eve_fit_assistant/utils/context.dart";
+import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
+
+@RoutePage()
+class StarMapPage extends ConsumerWidget {
+  const StarMapPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final atlas = ref.watch(starAtlasProvider);
+    final data = atlas.asData?.value;
+    if (data != null) return _MapView(data, key: ObjectKey(data));
+    return Scaffold(
+      appBar: AppBar(title: Text(context.l10n.starMap)),
+      body: atlas.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : AppErrorView(
+              error: Errors.starMapLoadFailed(),
+              actions: [
+                FilledButton(
+                  onPressed: () => ref.invalidate(starAtlasProvider),
+                  child: Text(context.l10n.fitPageRetryAction),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _MapView extends ConsumerStatefulWidget {
+  const _MapView(this.atlas, {super.key});
+  final StarAtlas atlas;
+
+  @override
+  ConsumerState<_MapView> createState() => _MapViewState();
+}
+
+class _MapViewState extends ConsumerState<_MapView> {
+  StarAtlas get atlas => widget.atlas;
+  late int space = atlas.spaces.containsKey(MapSpace.known)
+      ? MapSpace.known
+      : atlas.spaces.keys.first;
+  int? selected;
+  StarSystem? origin;
+  StarSystem? destination;
+  int? gateJumps;
+  final jumpRange = TextEditingController();
+  int focusRevision = 0;
+  final camera = MapCamera();
+
+  @override
+  void dispose() {
+    jumpRange.dispose();
+    camera.dispose();
+    super.dispose();
+  }
+
+  String spaceName(int id) => switch (id) {
+    MapSpace.known => context.l10n.starMapKnown,
+    MapSpace.wormhole => context.l10n.starMapWormhole,
+    MapSpace.abyss => context.l10n.starMapAbyss,
+    MapSpace.voidSpace => context.l10n.starMapVoid,
+    _ => atlas.names[id] ?? "$id",
+  };
+
+  void select(int? id, {bool focus = false}) {
+    setState(() {
+      selected = id;
+      if (id == null) return;
+      final region = atlas.members(id).first.regionId;
+      if (space != MapSpace.pochven || region != MapSpace.pochven) {
+        space = MapSpace.primary(region);
+      }
+      if (focus) focusRevision++;
+    });
+  }
+
+  Future<void> search() async {
+    var query = "";
+    final result = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final ids = query.trim().isEmpty
+              ? atlas.spaces[space]!.map((s) => s.regionId).toSet().toList()
+              : atlas.search(query);
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+            child: FractionallySizedBox(
+              heightFactor: .8,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: TextField(
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        hintText: context.l10n.starMapSearch,
+                      ),
+                      onChanged: (s) => update(() => query = s),
+                      onSubmitted: (_) {
+                        if (ids.isNotEmpty) Navigator.pop(context, ids.first);
+                      },
+                    ),
+                  ),
+                  if (ids.isEmpty) Text(context.l10n.starMapEmpty),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: ids.length,
+                      itemBuilder: (context, i) {
+                        final id = ids[i];
+                        final star = atlas.members(id).first;
+                        return ListTile(
+                          title: Text(atlas.names[id]!),
+                          subtitle: Text(
+                            [
+                              if (atlas.regions.containsKey(id))
+                                context.l10n.starMapRegion
+                              else if (atlas.constellations.containsKey(id))
+                                context.l10n.starMapConstellation
+                              else
+                                atlas.names[star.constellationId]!,
+                              if (id != star.regionId) atlas.names[star.regionId]!,
+                              "$id",
+                            ].join(" · "),
+                          ),
+                          onTap: () => Navigator.pop(context, id),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted && result != null) select(result, focus: true);
+  }
+
+  Future<void> displaySettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (context) => Consumer(
+        builder: (context, ref, _) {
+          final settings = ref.watch(appSettingServiceProvider);
+          final update = ref.read(appSettingServiceProvider.notifier).update;
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(title: Text(context.l10n.starMapColor)),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final color in MapColor.values)
+                      ChoiceChip(
+                        label: Text(color.label(context)),
+                        selected: settings.starMapColor == color.name,
+                        onSelected: (_) => update((s) => s.copyWith(starMapColor: color.name)),
+                      ),
+                  ],
+                ),
+                SwitchListTile(
+                  title: Text(context.l10n.starMapGates),
+                  value: settings.starMapLines,
+                  onChanged: (v) => update((s) => s.copyWith(starMapLines: v)),
+                ),
+                SwitchListTile(
+                  title: Text(context.l10n.starMapLabels),
+                  value: settings.starMapLabels,
+                  onChanged: (v) => update((s) => s.copyWith(starMapLabels: v)),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _spaceSelector() => Material(
+    borderRadius: BorderRadius.circular(24),
+    child: SizedBox(
+      width: 200,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 10),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<int>(
+            isExpanded: true,
+            value: space,
+            items: [
+              for (final id in atlas.spaces.keys)
+                DropdownMenuItem(
+                  value: id,
+                  child: Text(spaceName(id), overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (id) {
+              if (id != null && id != space) {
+                setState(() {
+                  space = id;
+                  selected = null;
+                });
+              }
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final settings = ref.watch(appSettingServiceProvider);
+    final schematic = settings.starMapSchematic;
+    return Scaffold(
+      appBar: AppBar(title: Text(l.starMap)),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final wide = bounds.maxWidth >= 840;
+            final chart = Stack(
+              fit: StackFit.expand,
+              children: [
+                StarChart(
+                  atlas: atlas,
+                  space: space,
+                  schematic: schematic,
+                  selected: selected,
+                  camera: camera,
+                  focusRevision: focusRevision,
+                  showLines: settings.starMapLines,
+                  showLabels: settings.starMapLabels,
+                  color: MapColor.values.asNameMap()[settings.starMapColor] ?? MapColor.security,
+                  onSelect: (id) => select(id, focus: id != null && !atlas.systems.containsKey(id)),
+                ),
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: Material(
+                    borderRadius: BorderRadius.circular(24),
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(value: true, label: Text(l.starMapSchematic)),
+                        ButtonSegment(value: false, label: Text(l.starMapPhysical)),
+                      ],
+                      selected: {schematic},
+                      onSelectionChanged: (v) => ref
+                          .read(appSettingServiceProvider.notifier)
+                          .update((s) => s.copyWith(starMapSchematic: v.single)),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  bottom: 10,
+                  right: 70,
+                  child: Align(alignment: Alignment.bottomLeft, child: _spaceSelector()),
+                ),
+                Positioned(
+                  right: 10,
+                  top: 10,
+                  bottom: 10,
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: Material(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Wrap(
+                        direction: Axis.vertical,
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          IconButton(
+                            tooltip: l.starMapSearch,
+                            icon: const Icon(Icons.search),
+                            onPressed: search,
+                          ),
+                          IconButton(
+                            tooltip: l.starMapSettings,
+                            icon: const Icon(Icons.tune),
+                            onPressed: displaySettings,
+                          ),
+                          IconButton(
+                            tooltip: l.starMapZoomIn,
+                            icon: const Icon(Icons.add),
+                            onPressed: () => camera.zoom(1.6),
+                          ),
+                          IconButton(
+                            tooltip: l.starMapZoomOut,
+                            icon: const Icon(Icons.remove),
+                            onPressed: () => camera.zoom(1 / 1.6),
+                          ),
+                          IconButton(
+                            tooltip: l.starMapFit,
+                            icon: const Icon(Icons.fit_screen),
+                            onPressed: () {
+                              select(null);
+                              camera.reset();
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+            final id = selected;
+            return Flex(
+              direction: wide ? Axis.horizontal : Axis.vertical,
+              children: [
+                Expanded(child: chart),
+                if (id != null)
+                  SizedBox(
+                    width: wide ? 300 : null,
+                    height: wide ? null : bounds.maxHeight * .32,
+                    child: _inspector(id),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void setEndpoints(StarSystem? from, StarSystem? to) {
+    setState(() {
+      origin = from;
+      destination = to;
+      gateJumps = from == null || to == null ? null : atlas.gateJumps(from.id, to.id);
+    });
+  }
+
+  Widget _planner(StarSystem star) {
+    final l = context.l10n;
+    final from = origin;
+    final to = destination;
+    final distance = from == null || to == null ? null : distanceLightYears(from, to);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          children: [
+            TextButton(onPressed: () => setEndpoints(star, to), child: Text(l.starMapSetOrigin)),
+            TextButton(
+              onPressed: () => setEndpoints(from, star),
+              child: Text(l.starMapSetDestination),
+            ),
+          ],
+        ),
+        if (from != null || to != null)
+          Row(
+            children: [
+              Expanded(
+                child: Text("${atlas.names[from?.id] ?? "…"} → ${atlas.names[to?.id] ?? "…"}"),
+              ),
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                onPressed: () => setEndpoints(null, null),
+                icon: const Icon(Icons.clear),
+              ),
+            ],
+          ),
+        if (distance != null) ...[
+          Text("${distance.toStringAsFixed(3)} ${l.starMapLightYears}"),
+          Text(gateJumps == null ? l.starMapNoRoute : "${l.starMapGateJumps}: $gateJumps"),
+          TextField(
+            controller: jumpRange,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: l.starMapJumpRange),
+          ),
+          ValueListenableBuilder(
+            valueListenable: jumpRange,
+            builder: (context, value, _) {
+              final range = double.tryParse(value.text.replaceAll(",", "."));
+              if (range == null || !range.isFinite || range <= 0) return const SizedBox.shrink();
+              return Text(distance <= range ? l.starMapInRange : l.starMapOutOfRange);
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _inspector(int id) {
+    final l = context.l10n;
+    final star = atlas.systems[id];
+    final members = atlas.members(id);
+    final first = members.first;
+    final destinations = star == null
+        ? members.map((s) => s.id).toList()
+        : star.gates.map((g) => g.destination).toSet().toList();
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: Column(
+        children: [
+          ListTile(
+            title: Text(atlas.names[id]!),
+            subtitle: Text(
+              "$id${star == null ? "" : " · ${l.starMapSecurity} ${star.security.toStringAsFixed(3)}"}",
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: l.starMapFocus,
+                  onPressed: () => select(id, focus: true),
+                  icon: const Icon(Icons.my_location),
+                ),
+                IconButton(
+                  tooltip: l.close,
+                  onPressed: () => select(null),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              key: ValueKey(id),
+              itemCount: destinations.length + 1,
+              itemBuilder: (context, i) {
+                if (i == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (star != null) _planner(star),
+                        Wrap(
+                          children: [
+                            for (final parent in [
+                              if (star != null) first.constellationId,
+                              if (id != first.regionId) first.regionId,
+                            ])
+                              TextButton(
+                                onPressed: () => select(parent, focus: true),
+                                child: Text(atlas.names[parent]!),
+                              ),
+                          ],
+                        ),
+                        Text(
+                          "${star == null ? l.starMapSystems : l.starMapNeighbors} · ${destinations.length}",
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                final target = destinations[i - 1];
+                return ListTile(
+                  dense: true,
+                  title: Text(atlas.names[target]!),
+                  trailing: Text(atlas.systems[target]!.security.toStringAsFixed(2)),
+                  onTap: () => select(target, focus: true),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

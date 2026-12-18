@@ -17,6 +17,16 @@ Common commands:
 Generated data depends on external EVE FSD/resource files described by
 `data/resources/*/descriptor.toml`; missing local resources can block data builds.
 
+The `static` step also writes `static/universe.pb2` using
+[universe.proto](../../data/schema/universe.proto). Initialize the decoder with
+`git submodule update --init tools/eve-schema-loader`. The generator reads the
+`regions`, `constellations` and `systems` `.schema` / `.static` pairs from the
+workspace resource index, including each system's directed gate records. The
+application index supplies optional `app:/bin64/packages/evemap/overriddenCoordinates.json`
+positions. Systems without an override use grouped schematic tiles; the classic
+view always uses the physical X/Z plane. The multipurpose workspace shows the
+map only when the active checkout includes this resource.
+
 ## Generator Steps
 
 `./x build data` runs the generators in `bootstrap/data/workspace/generate/` in order:

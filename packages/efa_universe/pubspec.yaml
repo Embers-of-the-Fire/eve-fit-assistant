@@ -1,0 +1,17 @@
+name: efa_universe
+description: Offline universe topology, map spaces and layouts.
+publish_to: none
+resolution: workspace
+version: 0.1.0
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  efa_proto:
+    path: ../efa_proto
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

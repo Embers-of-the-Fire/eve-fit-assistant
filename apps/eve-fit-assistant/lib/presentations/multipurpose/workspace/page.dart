@@ -8,6 +8,7 @@ import "package:eve_fit_assistant/config/engine_availability.dart";
 import "package:eve_fit_assistant/constant/links.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
 import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
+import "package:eve_fit_assistant/features/starmap/data.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -32,6 +33,12 @@ class MultipurposeWorkspacePage extends ConsumerWidget {
         icon: Icons.inventory_2_outlined,
         onTap: () => context.router.push(const TypeDatabaseRoute()),
       ),
+      if (ref.watch(hasStarMapProvider))
+        _WorkspaceEntry(
+          title: context.l10n.starMap,
+          icon: Icons.hub_outlined,
+          onTap: () => context.router.push(const StarMapRoute()),
+        ),
       if (!kIsWeb && ref.watch(marketPriceServerProvider).asData?.value != null)
         _WorkspaceEntry(
           title: context.l10n.marketCenter,

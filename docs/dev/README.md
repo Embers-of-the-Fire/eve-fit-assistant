@@ -10,7 +10,7 @@ the nearest scoped `AGENTS.md`.
 | Area | Count / location | Notes |
 | ---- | ---------------- | ----- |
 | Flutter app | 1 (`apps/eve-fit-assistant/`) | Main application, including the FRB bridge and AI chat crate. |
-| Published/local packages | 14 (`packages/`) | Includes the `eve-fit-os` fitting-engine Git submodule. |
+| Published/local packages | 15 (`packages/`) | Includes the `eve-fit-os` fitting-engine Git submodule. |
 | Rust crates | 4 | FRB bridge, fitting engine, `efa-chat`, and the shared error runtime. |
 | Site apps | 3 (`site/home`, `site/manual`, `site/platform`) | Homepage, Astro manual, and Astro/Svelte platform. |
 | Cloudflare workers | 6 (`worker/`) | Platform API/storage/sync, release, email filter, and issue redirect. |

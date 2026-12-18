@@ -1,0 +1,10 @@
+id: 24128
+tag: app.star-map.load-failed
+severity: error
+content:
+  en:
+    title: Star map unavailable
+    short: The star map could not be loaded. Retry or update the active data bundle.
+  zh:
+    title: 星图不可用
+    short: 无法加载星图。请重试或更新当前数据包。
