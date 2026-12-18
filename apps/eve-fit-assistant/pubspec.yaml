@@ -51,6 +51,8 @@ dependencies:
     path: ../../packages/efa_platform_client
   efa_proto:
     path: ../../packages/efa_proto
+  efa_universe:
+    path: ../../packages/efa_universe
 
   animated_text_kit: ^4.3.0
   animated_tree_view: ^2.3.0

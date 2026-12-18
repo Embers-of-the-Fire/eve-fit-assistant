@@ -40,6 +40,7 @@ the app's `pubspec.yaml`; it is not the main Rust source tree.
 | `packages/efa_constant/` | Dependency-free EVE constants exposed as `package:efa_constant/eve.dart`; `eve_dogma_unit_generated.dart` is tracked and `eve_attr_generated.dart` is generated/gitignored. |
 | `packages/efa_error/` | Cross-runtime ErrorID registry: pure-Dart, TypeScript, and Rust runtimes plus tracked generated bindings from `docs/errors/`. |
 | `packages/efa_fit/` | Pure-Dart fit formats: EFA(n) payload codecs, EFT import/export, and fit-link URI construction/parsing. |
+| `packages/efa_universe/` | Offline star map: location search, space membership, gate topology and schematic/physical layouts. |
 | `packages/efa_platform_client/` | Pure-Dart platform API facade: `PlatformSession` owns the account auth flows, the token lifecycle, and the public platform reads. |
 | `packages/efa_compat/` | Shared compatibility helpers, including the web cross-origin-isolation probe. |
 | `packages/efa_component/` | Shared Dart components. |

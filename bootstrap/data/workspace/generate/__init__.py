@@ -16,6 +16,7 @@ from . import native
 from . import schema as schema_generator
 from . import skyboxes
 from . import static
+from . import universe
 from .data import GeneratorDatasource
 
 
@@ -44,6 +45,7 @@ async def run_generator(
         collection_cache: collections_pb2.Collection | None = None
         if "static" not in skip:
             collection_cache = await static.generate(datasource)
+            await universe.generate(datasource)
 
         if "native" not in skip:
             await native.generate(datasource)

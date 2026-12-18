@@ -7,3 +7,6 @@
 [submodule "tools/carbon-gr2-to-glb"]
 	path = tools/carbon-gr2-to-glb
 	url = https://github.com/Embers-of-the-Fire/carbon-gr2-to-glb
+[submodule "tools/eve-schema-loader"]
+	path = tools/eve-schema-loader
+	url = https://github.com/Embers-of-the-Fire/eve-schema-loader

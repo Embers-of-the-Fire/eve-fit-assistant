@@ -202,6 +202,10 @@ abstract class AppSetting with _$AppSetting {
     )
     required TypeListReturnBehavior typeListReturnBehavior,
     @JsonKey(defaultValue: false) required bool developerMode,
+    @Default(true) bool starMapSchematic,
+    @Default(true) bool starMapLines,
+    @Default(true) bool starMapLabels,
+    @Default("security") String starMapColor,
     @Default(false) bool attributeDebugView,
     @Default(false) bool ignoreBugfixUpdates,
     @Default(false) bool silentUpdate,

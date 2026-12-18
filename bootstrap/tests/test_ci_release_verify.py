@@ -745,7 +745,7 @@ class TestCheckSubmodules:
         return _fake_run
 
     def test_clean(self, tmp_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        for path in ("packages/eve-fit-os", "tools/eve-fsd-dumper"):
+        for path in ("packages/eve-fit-os", "tools/eve-fsd-dumper", "tools/eve-schema-loader"):
             (tmp_project / path).mkdir(parents=True, exist_ok=True)
             (tmp_project / path / ".git").mkdir()
         monkeypatch.setattr("bootstrap.ci.release.subprocess.run", self._mock_subprocess_run())

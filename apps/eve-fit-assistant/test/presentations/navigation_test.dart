@@ -7,6 +7,7 @@ import "dart:io";
 import "package:efa_proto/collections.pb.dart";
 import "package:efa_proto/market_groups.pb.dart";
 import "package:efa_proto/types.pb.dart" as pb;
+import "package:efa_universe/efa_universe.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
 import "package:eve_fit_assistant/components/navigation/app_bottom_navigation_bar.dart";
 import "package:eve_fit_assistant/config/paths.dart";
@@ -19,6 +20,7 @@ import "package:eve_fit_assistant/features/market_price/models/market_server.dar
 import "package:eve_fit_assistant/features/market_price/state/market_order_service.dart";
 import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
 import "package:eve_fit_assistant/features/market_price/ui/market_order_page.dart";
+import "package:eve_fit_assistant/features/starmap/data.dart";
 import "package:eve_fit_assistant/pages/fit-list/page.dart";
 import "package:eve_fit_assistant/pages/market/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
@@ -136,6 +138,26 @@ void main() {
         availableAppReleaseProvider.overrideWith((_) async => const None()),
         batchDataUpdateControllerProvider.overrideWithValue(const BatchDataUpdateStatus.unknown()),
         unreadAnnouncementCountProvider.overrideWithValue(0),
+        hasStarMapProvider.overrideWithValue(true),
+        starAtlasProvider.overrideWith(
+          (_) async => StarAtlas(
+            Universe(
+              regions: [Area(id: 10000002, nameId: 1)],
+              constellations: [Area(id: 20000020, nameId: 2)],
+              systems: [
+                StarSystem(
+                  id: 30000142,
+                  regionId: 10000002,
+                  constellationId: 20000020,
+                  nameId: 3,
+                  security: .945,
+                ),
+              ],
+            ),
+            const {1: "The Forge", 2: "Kimotoro", 3: "Jita"},
+            const {},
+          ),
+        ),
         marketPriceServerProvider.overrideWith((_) async => MarketServer.serenity),
         repoCollectionProvider.overrideWithValue(null),
         pendingVersionBumpProvider.overrideWithValue(false),
@@ -177,6 +199,7 @@ void main() {
     expect(find.byType(DataUpdateBanner), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
     expect(find.byIcon(Icons.precision_manufacturing_outlined), findsNothing);
+    expect(find.byIcon(Icons.hub_outlined), findsNothing);
     await tester.tap(find.byIcon(Icons.storefront_outlined));
     await tester.pumpAndSettle();
     expect(router.current.name, MarketCenterRoute.name);
@@ -205,6 +228,29 @@ void main() {
       loc.frontPageTitleSetting,
     ]);
     expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.tap(find.byIcon(Icons.hub_outlined));
+    await tester.pumpAndSettle();
+    expect(router.current.name, StarMapRoute.name);
+    expect(find.widgetWithText(AppBar, loc.starMap), findsOneWidget);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).actions, anyOf(isNull, isEmpty));
+    final selector = tester.getCenter(find.byType(DropdownButton<int>));
+    final search = tester.getCenter(find.byTooltip(loc.starMapSearch));
+    expect(selector.dx, lessThan(search.dx));
+    expect(selector.dy, greaterThan(search.dy));
+    expect(search.dx, tester.getCenter(find.byTooltip(loc.starMapZoomIn)).dx);
+    await tester.tap(find.byTooltip(loc.starMapSearch));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), "jita");
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Jita"));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("30000142"), findsOneWidget);
+    await tester.tap(find.text(loc.starMapPhysical));
+    await tester.pumpAndSettle();
+    expect(container.read(appSettingServiceProvider).starMapSchematic, isFalse);
+    expect(find.text("Jita"), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.storefront_outlined));
     await tester.pumpAndSettle();
     expect(router.current.name, MarketCenterRoute.name);

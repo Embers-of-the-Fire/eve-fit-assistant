@@ -75,6 +75,7 @@ PACKAGES: tuple[Package, ...] = (
             "efa_fit_snapshot",
             "efa_platform_client",
             "efa_proto",
+            "efa_universe",
             "rust_lib_eve_fit_assistant",
         ),
         tests=True,
@@ -123,6 +124,13 @@ PACKAGES: tuple[Package, ...] = (
     Package(
         id="efa_fit",
         path="packages/efa_fit",
+        ecosystem="dart",
+        depends_on=("efa_proto",),
+        tests=True,
+    ),
+    Package(
+        id="efa_universe",
+        path="packages/efa_universe",
         ecosystem="dart",
         depends_on=("efa_proto",),
         tests=True,

@@ -9,6 +9,7 @@ and is stored in `<documents>/settings/settings.json`.
 
 - [General](#general)
   - [Locale](#locale)
+  - [Star map](#star-map)
 - [Develop](#develop)
   - [Enable Debug Log](#enable-debug-log)
 
@@ -23,6 +24,18 @@ The language of the app. This will also affect the locale used for formatting da
 - Key: `locale`
 - Type: `String (enum Locale)`, generated at `lib/config/locale.dart` by codegen
 - Possible Values: See [`efa.config.toml > localizations.supported`](../../efa.config.example.toml).
+
+### Star map
+
+Display preferences apply across data bundles. The selected location, map space and
+camera position belong to the open map session.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `starMapSchematic` | `true` | Use the schematic layout. Set to `false` for the classic X/Z projection. |
+| `starMapLines` | `true` | Draw jump lines. |
+| `starMapLabels` | `true` | Show location names in addition to the active selection. |
+| `starMapColor` | `security` | Color by `security`, `region`, `constellation` or `faction`. |
 
 ## Develop
 
