@@ -19,16 +19,21 @@ enum MapColor {
     faction => context.l10n.starMapFaction,
   };
 
-  Color forGroup(List<StarSystem> stars) {
+  Color forGroup(List<StarSystem> stars, ColorScheme scheme) {
+    // Retain the data hues, but darken bright markers on light canvases.
+    final light = scheme.brightness == Brightness.light;
+    Color marker(Color color) => light ? Color.lerp(color, scheme.onSurface, .42)! : color;
     if (this == security) {
       final rating = stars.fold<double>(0, (sum, s) => sum + s.security) / stars.length;
-      if (rating <= 0) return const Color(0xffff606b);
-      if (rating < .45) return const Color(0xffffab52);
-      return Color.lerp(
-        const Color(0xffe6ed78),
-        const Color(0xff42deff),
-        (rating - .45).clamp(0, .55) / .55,
-      )!;
+      if (rating <= 0) return marker(const Color(0xffff606b));
+      if (rating < .45) return marker(const Color(0xffffab52));
+      return marker(
+        Color.lerp(
+          const Color(0xffe6ed78),
+          const Color(0xff42deff),
+          (rating - .45).clamp(0, .55) / .55,
+        )!,
+      );
     }
     final star = stars.first;
     final id = switch (this) {
@@ -36,8 +41,8 @@ enum MapColor {
       constellation => star.constellationId,
       _ => star.factionId,
     };
-    if (id == 0) return const Color(0xff9baabd);
-    return HSLColor.fromAHSL(1, (id * 137.508) % 360, .72, .68).toColor();
+    if (id == 0) return scheme.onSurfaceVariant;
+    return HSLColor.fromAHSL(1, (id * 137.508) % 360, .72, light ? .35 : .68).toColor();
   }
 }
 
@@ -117,6 +122,7 @@ class StarChart extends StatefulWidget {
 
 class _StarChartState extends State<StarChart> {
   late StarLayout layout;
+  ColorScheme? scheme;
   late Map<int, Color> colors;
   final labels = _LabelCache();
   bool reset = true;
@@ -134,15 +140,24 @@ class _StarChartState extends State<StarChart> {
     layout = StarLayout(widget.atlas.spaces[widget.space]!, schematic: widget.schematic);
     camera.universe = _bounds(layout.points.values);
     camera.hovered = null;
-    _colors();
     reset = true;
     focus = widget.selected != null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Theme.of(context).colorScheme;
+    if (scheme == next) return;
+    scheme = next;
+    labels.clear();
+    _colors();
   }
 
   void _colors() {
     colors = {
       for (final layer in layout.layers.values)
-        for (final e in layer.members.entries) e.key: widget.color.forGroup(e.value),
+        for (final e in layer.members.entries) e.key: widget.color.forGroup(e.value, scheme!),
     };
   }
 
@@ -153,6 +168,7 @@ class _StarChartState extends State<StarChart> {
         widget.schematic != oldWidget.schematic ||
         widget.atlas != oldWidget.atlas) {
       _layout();
+      _colors();
     } else if (widget.color != oldWidget.color) {
       _colors();
     }
@@ -213,6 +229,7 @@ class _StarChartState extends State<StarChart> {
       final painter = _ChartPainter(
         widget,
         layout,
+        scheme!,
         colors,
         labels,
         MediaQuery.textScalerOf(context),
@@ -253,7 +270,7 @@ class _StarChartState extends State<StarChart> {
 class _LabelCache {
   final items = <(String, double), TextPainter>{};
 
-  TextPainter get(String name, double size) {
+  TextPainter get(String name, double size, Color color) {
     final key = (name, size);
     final existing = items.remove(key);
     if (existing != null) return items[key] = existing;
@@ -261,7 +278,7 @@ class _LabelCache {
     return items[key] = TextPainter(
       text: TextSpan(
         text: name,
-        style: TextStyle(color: Colors.white, fontSize: size, fontWeight: FontWeight.w500),
+        style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w500),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
@@ -278,10 +295,11 @@ class _LabelCache {
 }
 
 class _ChartPainter extends CustomPainter {
-  _ChartPainter(this.chart, this.layout, this.colors, this.labels, this.scaler)
+  _ChartPainter(this.chart, this.layout, this.scheme, this.colors, this.labels, this.scaler)
     : super(repaint: chart.camera);
   final StarChart chart;
   final StarLayout layout;
+  final ColorScheme scheme;
   final Map<int, Color> colors;
   final _LabelCache labels;
   final TextScaler scaler;
@@ -323,7 +341,7 @@ class _ChartPainter extends CustomPainter {
     canvas
       ..save()
       ..clipRect(viewport)
-      ..drawColor(const Color(0xff080f1b), BlendMode.src);
+      ..drawColor(scheme.surface, BlendMode.src);
     final detail = level;
     final layer = layout.layers[detail]!;
     final projected = layer.positions.map((id, p) => MapEntry(id, camera.project(p)));
@@ -351,7 +369,12 @@ class _ChartPainter extends CustomPainter {
         ..add(a)
         ..add(b);
     }
-    const lineColors = [Color(0x66546e91), Color(0x997a83bb), Color(0xaaa26957), Color(0xffffd38a)];
+    final lineColors = [
+      scheme.onSurfaceVariant.withValues(alpha: .25),
+      scheme.secondary.withValues(alpha: .5),
+      scheme.tertiary.withValues(alpha: .65),
+      scheme.primary,
+    ];
     for (final (i, batch) in batches.indexed) {
       if (batch.isEmpty) continue;
       paint
@@ -373,8 +396,8 @@ class _ChartPainter extends CustomPainter {
       final color = colors[id]!;
       if (highlighted.contains(id)) {
         canvas
-          ..drawCircle(point, radius + 4, paint..color = Colors.white)
-          ..drawCircle(point, radius + 2, paint..color = const Color(0xff080f1b));
+          ..drawCircle(point, radius + 4, paint..color = scheme.primary)
+          ..drawCircle(point, radius + 2, paint..color = scheme.surface);
       }
       canvas.drawCircle(
         point,
@@ -409,6 +432,7 @@ class _ChartPainter extends CustomPainter {
         final label = labels.get(
           (boxes || active) && star != null ? "$name  ${star.security.toStringAsFixed(2)}" : name,
           scaler.scale(groups ? 13 : 12),
+          scheme.onSurface,
         );
         var rect = Rect.fromCenter(
           center: boxes ? point : point + Offset(0, -radius - label.height / 2 - 4),
@@ -426,12 +450,12 @@ class _ChartPainter extends CustomPainter {
         if (occupied.any((other) => other.overlaps(rect))) continue;
         occupied.add(rect.inflate(2));
         final shape = RRect.fromRectAndRadius(rect, const Radius.circular(5));
-        canvas.drawRRect(shape, paint..color = const Color(0xee101d30));
+        canvas.drawRRect(shape, paint..color = scheme.surfaceContainer);
         if (boxes || active) {
           paint
             ..style = PaintingStyle.stroke
             ..strokeWidth = active ? 2 : 1
-            ..color = active ? Colors.white : colors[id]!;
+            ..color = active ? scheme.primary : colors[id]!;
           canvas.drawRRect(shape, paint);
           paint.style = PaintingStyle.fill;
         }

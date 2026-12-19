@@ -27,6 +27,7 @@ import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
 import "package:eve_fit_assistant/presentations/legacy/market/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/starmap/chart.dart";
 import "package:eve_fit_assistant/storage/character/manager.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
@@ -268,6 +269,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(router.current.name, StarMapRoute.name);
     expect(find.widgetWithText(AppBar, loc.starMap), findsOneWidget);
+    final chart = find.byType(StarChart);
+    final scheme = Theme.of(tester.element(chart)).colorScheme;
+    final barColor = tester.widget<AppBar>(find.byType(AppBar)).backgroundColor;
+    expect(WidgetStateProperty.resolveAs<Color?>(barColor, {}), scheme.surfaceContainerLow);
+    for (final control in [find.byTooltip(loc.starMapSearch), find.byType(DropdownButton<int>)]) {
+      expect(
+        find.ancestor(
+          of: control,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Material && widget.color == scheme.surfaceContainer,
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: chart, matching: find.byType(CustomPaint)),
+      paints..rrect(color: scheme.surfaceContainer),
+    );
     expect(tester.widget<AppBar>(find.byType(AppBar)).actions, anyOf(isNull, isEmpty));
     final selector = tester.getCenter(find.byType(DropdownButton<int>));
     final search = tester.getCenter(find.byTooltip(loc.starMapSearch));
