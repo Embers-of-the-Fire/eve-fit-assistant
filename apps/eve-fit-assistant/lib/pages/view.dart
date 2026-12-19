@@ -1,12 +1,18 @@
 import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/components/dialog/announcement_dialog.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_gate.dart";
+import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
+import "package:eve_fit_assistant/pages/manual/feedback_page.dart";
 import "package:eve_fit_assistant/presentations/legacy/announcements/feed_page.dart";
+import "package:eve_fit_assistant/presentations/legacy/manual/browser_page.dart";
+import "package:eve_fit_assistant/presentations/legacy/manual/feedback.dart";
+import "package:eve_fit_assistant/presentations/legacy/manual/node_page.dart";
 import "package:eve_fit_assistant/presentations/legacy/market/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/shell.dart";
 import "package:eve_fit_assistant/presentations/legacy/type_database/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/dialog.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/feed_page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/manual/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/shell.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/page.dart";
@@ -71,6 +77,53 @@ class AnnouncementFeedPage extends ConsumerWidget {
           initialRecordId: initialRecordId,
         ),
       };
+}
+
+@RoutePage()
+class ManualBrowserPage extends ConsumerWidget {
+  const ManualBrowserPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+        AppPresentation.legacy => const LegacyManualBrowserPage(),
+        AppPresentation.multipurpose => const MultipurposeManualPage(),
+      };
+}
+
+@RoutePage()
+class ManualNodePage extends ConsumerWidget {
+  const ManualNodePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The wildcard route includes the root marker and the manual prefix.
+    final path = context.routeData.route.segments.where((s) => s != "/").skip(1).join("/");
+    return switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+      AppPresentation.legacy => LegacyManualNodePage(path: path),
+      AppPresentation.multipurpose => MultipurposeManualPage(path: path),
+    };
+  }
+}
+
+@RoutePage()
+class ManualFeedbackPage extends ConsumerWidget {
+  const ManualFeedbackPage({required this.kind, super.key, this.docId, this.docTitle});
+
+  final ManualFeedbackKind kind;
+  final String? docId;
+  final String? docTitle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ManualFeedbackForm(
+    kind: kind,
+    docId: docId,
+    docTitle: docTitle,
+    builder: switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+      AppPresentation.legacy => buildLegacyManualFeedback,
+      AppPresentation.multipurpose => buildMultipurposeManualFeedback,
+    },
+  );
 }
 
 Future<void> showStartupAnnouncement(

@@ -6,6 +6,7 @@ class Layout extends StatelessWidget {
     required this.child,
     super.key,
     this.leading,
+    this.titleWidget,
     this.bottom,
     this.bottomNavigationBar,
     this.notificationPredicate = defaultScrollNotificationPredicate,
@@ -19,6 +20,7 @@ class Layout extends StatelessWidget {
   final Widget child;
   final String title;
   final Widget? leading;
+  final Widget? titleWidget;
   final PreferredSizeWidget? bottom;
   final Widget? bottomNavigationBar;
   final ScrollNotificationPredicate notificationPredicate;
@@ -41,7 +43,7 @@ class Layout extends StatelessWidget {
       appBar: AppBar(
         key: ValueKey(title),
         leading: leading,
-        title: Text(title),
+        title: titleWidget ?? Text(title),
         bottom: bottom,
         actions: actions,
         notificationPredicate: notificationPredicate,

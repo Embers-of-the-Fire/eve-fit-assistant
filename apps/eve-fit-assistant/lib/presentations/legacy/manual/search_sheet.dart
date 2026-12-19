@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/features/manual/manual.dart";
+import "package:eve_fit_assistant/pages/manual/highlight.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -213,7 +214,7 @@ class _SearchResultTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text.rich(
-                _highlighted(result.title, result.titleRanges, highlightStyle),
+                highlightedManualText(result.title, result.titleRanges, highlightStyle),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: context.theme.textTheme.titleMedium,
@@ -232,7 +233,11 @@ class _SearchResultTile extends StatelessWidget {
               if (result.snippet.text.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text.rich(
-                  _highlighted(result.snippet.text, result.snippet.ranges, snippetHighlightStyle),
+                  highlightedManualText(
+                    result.snippet.text,
+                    result.snippet.ranges,
+                    snippetHighlightStyle,
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: context.theme.textTheme.bodyMedium?.copyWith(
@@ -246,21 +251,4 @@ class _SearchResultTile extends StatelessWidget {
       ),
     );
   }
-}
-
-TextSpan _highlighted(String text, List<MatchRange> ranges, TextStyle? highlightStyle) {
-  if (ranges.isEmpty) return TextSpan(text: text);
-  final spans = <TextSpan>[];
-  var cursor = 0;
-  for (final range in ranges) {
-    if (range.start > cursor) {
-      spans.add(TextSpan(text: text.substring(cursor, range.start)));
-    }
-    spans.add(TextSpan(text: text.substring(range.start, range.end), style: highlightStyle));
-    cursor = range.end;
-  }
-  if (cursor < text.length) {
-    spans.add(TextSpan(text: text.substring(cursor)));
-  }
-  return TextSpan(children: spans);
 }

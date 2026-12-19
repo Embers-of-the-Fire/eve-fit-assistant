@@ -60,9 +60,10 @@ class ConfigListView extends StatelessWidget {
   }
 }
 
-class ConfigListPanel extends StatelessWidget {
-  const ConfigListPanel(this.tiles, {super.key});
-  final List<ConfigListTile> tiles;
+/// Console surface without list-specific typography or dividers.
+class ConsolePanel extends StatelessWidget {
+  const ConsolePanel({required this.child, super.key});
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +76,19 @@ class ConfigListPanel extends StatelessWidget {
         side: BorderSide(color: t.border),
         borderRadius: BorderRadius.circular(EfaTokens.panelRadius),
       ),
+      child: child,
+    );
+  }
+}
+
+class ConfigListPanel extends StatelessWidget {
+  const ConfigListPanel(this.tiles, {super.key});
+  final List<ConfigListTile> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = EfaTokens.of(context);
+    return ConsolePanel(
       child: ListTileTheme.merge(
         contentPadding: EdgeInsets.symmetric(horizontal: t.panelPadding.horizontal / 2),
         titleTextStyle: t.rowTitle,
@@ -106,6 +120,7 @@ sealed class ConfigListTile extends StatelessWidget {
     Widget? icon,
     int count,
     String? subtitle,
+    bool fillCell,
     void Function()? onTap,
   }) = _ConfigListTileItem;
 
@@ -155,19 +170,21 @@ class _ConfigListTileItem extends ConfigListTile {
     this.icon,
     this.count = 0,
     this.subtitle,
+    this.fillCell = false,
     this.onTap,
   }) : super._();
   final Widget? icon;
   final int count;
   final String title;
   final String? subtitle;
+  final bool fillCell;
 
   final void Function()? onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = EfaTokens.of(context);
-    return ListTile(
+    final tile = ListTile(
       leading: !t.wide || icon == null
           ? icon
           : Ink(
@@ -189,7 +206,14 @@ class _ConfigListTileItem extends ConfigListTile {
           : !t.wide || onTap == null
           ? null
           : const Icon(Icons.chevron_right),
+      onTap: fillCell ? null : onTap,
+    );
+    if (!fillCell) return tile;
+    // The cell owns the hit area; center the whole tile at its natural height.
+    return InkWell(
       onTap: onTap,
+      hoverColor: t.hover,
+      child: Center(child: tile),
     );
   }
 }
