@@ -410,6 +410,13 @@
   "documentMarkAllRead": "全部标为已读",
   "documentMarkAllUnread": "全部标为未读",
   "announcementFeedTitle": "公告",
+  "announcementInbox": "收件箱",
+  "announcementUnread": "{count} 条未读",
+  "@announcementUnread": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "announcementNoEntries": "暂无公告",
   "announcementBodyLoadError": "内容加载失败",
   "announcementBodyLoadRetry": "重试",

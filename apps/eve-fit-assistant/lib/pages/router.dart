@@ -5,7 +5,6 @@ import "package:eve_fit_assistant/features/deeplink/deeplink_meta.dart";
 import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
 import "package:eve_fit_assistant/pages/ai/page.dart";
 import "package:eve_fit_assistant/pages/ai/settings_page.dart";
-import "package:eve_fit_assistant/pages/announcements/feed_page.dart";
 import "package:eve_fit_assistant/pages/chat/chat_history_page.dart";
 import "package:eve_fit_assistant/pages/chat/chat_page.dart";
 import "package:eve_fit_assistant/pages/fit/page.dart";

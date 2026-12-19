@@ -272,6 +272,8 @@
   "documentMarkAllRead": "Mark all read",
   "documentMarkAllUnread": "Mark all unread",
   "announcementFeedTitle": "Announcements",
+  "announcementInbox": "Inbox",
+  "announcementUnread": "{count} unread",
   "announcementNoEntries": "No announcements",
   "announcementBodyLoadError": "Failed to load content",
   "announcementBodyLoadRetry": "Retry",

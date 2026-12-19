@@ -1,14 +1,12 @@
 import "dart:async";
 
-import "package:auto_route/annotations.dart";
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/error/app_error_view.dart";
-import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/announcements/models/models.dart";
-import "package:eve_fit_assistant/features/announcements/remote/remote.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
 import "package:eve_fit_assistant/features/announcements/state/state.dart";
-import "package:eve_fit_assistant/pages/announcements/detail_page.dart";
+import "package:eve_fit_assistant/pages/announcements/refresh.dart";
+import "package:eve_fit_assistant/presentations/legacy/announcements/detail_page.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:eve_fit_assistant/utils/fp.dart";
 import "package:eve_fit_assistant/utils/screen.dart";
@@ -17,27 +15,16 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:intl/intl.dart";
 
-@RoutePage()
-class AnnouncementFeedPage extends StatelessWidget {
-  const AnnouncementFeedPage({super.key, this.initialRecordId});
-
-  /// Optional record ID to pre-select when the page first loads.
-  final String? initialRecordId;
-
-  @override
-  Widget build(BuildContext context) => _AnnouncementHubPage(initialRecordId: initialRecordId);
-}
-
-class _AnnouncementHubPage extends ConsumerStatefulWidget {
-  const _AnnouncementHubPage({this.initialRecordId});
+class LegacyAnnouncementFeedPage extends ConsumerStatefulWidget {
+  const LegacyAnnouncementFeedPage({super.key, this.initialRecordId});
 
   final String? initialRecordId;
 
   @override
-  ConsumerState<_AnnouncementHubPage> createState() => _AnnouncementHubPageState();
+  ConsumerState<LegacyAnnouncementFeedPage> createState() => _FeedState();
 }
 
-class _AnnouncementHubPageState extends ConsumerState<_AnnouncementHubPage> {
+class _FeedState extends ConsumerState<LegacyAnnouncementFeedPage> {
   late String? _selectedRecordId = widget.initialRecordId;
   final _refreshIndicatorKey = GlobalKey<RefreshIndicatorState>();
   bool _initialLoadTriggered = false;
@@ -169,43 +156,7 @@ class _AnnouncementHubPageState extends ConsumerState<_AnnouncementHubPage> {
     );
   }
 
-  Future<void> _refreshFeed() async {
-    // If the initial load is already in progress (the provider was watched in
-    // build and a fetch is in-flight), don't invalidate it. Invalidating here
-    // would cancel or supersede the existing request and trigger a duplicate
-    // network call. Instead, just await the existing future.
-    final current = ref.read(announcementFeedProvider);
-    if (current.isLoading && !current.hasValue) {
-      await ref.read(announcementFeedProvider.future).then((_) => null).catchError((Object _) {});
-      return;
-    }
-
-    // Clear the remote service's in-memory cache so the next fetch hits the
-    // network, then invalidate the raw feed provider. The derived feed
-    // provider re-runs as a consequence.
-    try {
-      await ref.read(announcementRemoteServiceProvider).invalidateCache();
-    } on Object catch (error, stackTrace) {
-      warning("Announcement cache refresh failed: $error", stackTrace: stackTrace);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              formatInlineError(
-                error is ErrorInfo ? error : Errors.unexpected(),
-                locale: context.locale.languageCode,
-              ),
-            ),
-          ),
-        );
-      }
-    }
-    ref.invalidate(announcementRawFeedProvider);
-    // Wait for the next feed resolution so the indicator dismisses once data
-    // is available again. Errors are intentionally swallowed — the provider
-    // will surface them via its AsyncValue.
-    await ref.read(announcementFeedProvider.future).then((_) => null).catchError((Object _) {});
-  }
+  Future<void> _refreshFeed() => refreshAnnouncements(context, ref);
 
   String _appBarTitle(BuildContext context, List<AnnouncementRecord>? records, bool splitLayout) {
     if (splitLayout || _selectedRecordId == null || records == null) {

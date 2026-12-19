@@ -2,10 +2,9 @@ import "dart:async";
 
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/error/app_error_view.dart";
-import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/constant/colors.dart";
 import "package:eve_fit_assistant/features/announcements/models/models.dart";
-import "package:eve_fit_assistant/features/announcements/remote/remote.dart";
+import "package:eve_fit_assistant/features/announcements/repository/body_provider.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
 import "package:eve_fit_assistant/features/deeplink/app_link_handler.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -14,28 +13,6 @@ import "package:flutter/material.dart";
 import "package:flutter_markdown_plus/flutter_markdown_plus.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:intl/intl.dart";
-
-final announcementBodyProvider = FutureProvider.family<String?, String>((
-  Ref ref,
-  String bodyHash,
-) async {
-  if (bodyHash.isEmpty) return null;
-  try {
-    final cached = await AnnouncementBodyCache.get(bodyHash);
-    if (cached != null) return cached;
-
-    final repo = ref.read(announcementRepositoryProvider);
-    final body = await repo.fetchAnnouncementBody(bodyHash);
-    if (body != null) {
-      await AnnouncementBodyCache.put(bodyHash, body);
-    }
-    return body;
-  } on Object catch (error, stackTrace) {
-    warning("Announcement body loading failed: $error", stackTrace: stackTrace);
-    if (error is ErrorInfo) rethrow;
-    throw Errors.unexpected();
-  }
-});
 
 /// Full-page detail view (standalone, with Scaffold + AppBar).
 class AnnouncementDetailPage extends ConsumerWidget {

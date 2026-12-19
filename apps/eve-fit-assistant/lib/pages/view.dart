@@ -1,8 +1,12 @@
 import "package:auto_route/auto_route.dart";
+import "package:eve_fit_assistant/components/dialog/announcement_dialog.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_gate.dart";
+import "package:eve_fit_assistant/presentations/legacy/announcements/feed_page.dart";
 import "package:eve_fit_assistant/presentations/legacy/market/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/shell.dart";
 import "package:eve_fit_assistant/presentations/legacy/type_database/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/announcements/dialog.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/announcements/feed_page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/shell.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/page.dart";
@@ -50,4 +54,49 @@ class TypeDatabasePage extends ConsumerWidget {
         AppPresentation.legacy => const LegacyTypeDatabasePage(),
         AppPresentation.multipurpose => const MultipurposeTypeDatabasePage(),
       };
+}
+
+@RoutePage()
+class AnnouncementFeedPage extends ConsumerWidget {
+  const AnnouncementFeedPage({super.key, this.initialRecordId});
+
+  /// Optional record ID to pre-select when the page first loads.
+  final String? initialRecordId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+        AppPresentation.legacy => LegacyAnnouncementFeedPage(initialRecordId: initialRecordId),
+        AppPresentation.multipurpose => MultipurposeAnnouncementFeedPage(
+          initialRecordId: initialRecordId,
+        ),
+      };
+}
+
+Future<void> showStartupAnnouncement(
+  BuildContext context,
+  WidgetRef ref, {
+  required String title,
+  required String? informationText,
+  required String? bodyMarkdown,
+  required AnnouncementDialogDetailCallback onShowDetail,
+  required AnnouncementDialogPersistenceCallback onPersistPreference,
+}) async {
+  if (ref.read(appSettingServiceProvider).presentation == AppPresentation.legacy) {
+    return showAnnouncementDialog(
+      context,
+      title: title,
+      informationText: informationText,
+      bodyMarkdown: bodyMarkdown,
+      onShowDetail: onShowDetail,
+      onPersistPreference: onPersistPreference,
+    );
+  }
+  final result = await showDialog<AnnouncementChoice>(
+    context: context,
+    builder: (_) => StartupNotice(title: title, body: bodyMarkdown ?? informationText ?? ""),
+  );
+  if (result == null || !ref.context.mounted) return;
+  await onPersistPreference(dontShowAgain: result.dismiss);
+  if (result.details && ref.context.mounted) await onShowDetail();
 }
