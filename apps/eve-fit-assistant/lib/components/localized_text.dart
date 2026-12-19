@@ -25,11 +25,15 @@ class LocalizedText extends ConsumerWidget {
     super.key,
     this.formatter = _doNothingFormatter,
     this.textAlign,
+    this.overflow,
+    this.maxLines,
   });
 
   final LocalizationID localizationKey;
   final String Function(String) formatter;
   final TextAlign? textAlign;
+  final TextOverflow? overflow;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,6 +46,8 @@ class LocalizedText extends ConsumerWidget {
           ? ""
           : ((loc != null && loc.isNotEmpty) ? formatter(loc) : "LOC[${localizationKey.id}]"),
       textAlign: textAlign,
+      overflow: overflow,
+      maxLines: maxLines,
     );
   }
 }

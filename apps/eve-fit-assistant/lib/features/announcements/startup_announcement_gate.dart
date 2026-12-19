@@ -1,12 +1,12 @@
 import "dart:async";
 
-import "package:eve_fit_assistant/components/dialog/announcement_dialog.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/announcements/models/models.dart";
+import "package:eve_fit_assistant/features/announcements/repository/body_provider.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
 import "package:eve_fit_assistant/features/announcements/state/state.dart";
-import "package:eve_fit_assistant/pages/announcements/detail_page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
+import "package:eve_fit_assistant/pages/view.dart";
 import "package:flutter/foundation.dart" show kIsWeb;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -58,9 +58,9 @@ class _StartupAnnouncementGateState extends ConsumerState<StartupAnnouncementGat
     final body = await _loadBody(record);
     if (!mounted) return;
 
-    await showAnnouncementDialog(
-      context,
-      navigatorKey: widget.appRouter.navigatorKey,
+    await showStartupAnnouncement(
+      widget.appRouter.navigatorKey.currentContext ?? context,
+      ref,
       title: record.title,
       bodyMarkdown: body,
       informationText: body == null ? record.summary : null,

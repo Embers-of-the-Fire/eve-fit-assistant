@@ -1,15 +1,13 @@
-import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/features/manual/manual.dart";
 import "package:eve_fit_assistant/pages/manual/feedback_page.dart";
-import "package:eve_fit_assistant/pages/manual/folder_view.dart";
-import "package:eve_fit_assistant/pages/manual/search_sheet.dart";
+import "package:eve_fit_assistant/presentations/legacy/manual/folder_view.dart";
+import "package:eve_fit_assistant/presentations/legacy/manual/search_sheet.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-@RoutePage()
-class ManualBrowserPage extends ConsumerWidget {
-  const ManualBrowserPage({super.key});
+class LegacyManualBrowserPage extends ConsumerWidget {
+  const LegacyManualBrowserPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

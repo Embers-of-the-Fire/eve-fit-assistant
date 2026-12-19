@@ -14,9 +14,22 @@ const Duration _debounceDelay = Duration(milliseconds: 300);
 /// and the matching type ids once a query settles. Rendering and selecting
 /// results is left to the caller, so any item picker can embed this field.
 class EveTypeSearchField extends StatefulWidget {
-  const EveTypeSearchField({required this.searcher, required this.onResults, super.key});
+  const EveTypeSearchField({
+    required this.searcher,
+    required this.onResults,
+    super.key,
+    this.decoration,
+    this.style,
+    this.controller,
+  });
 
   final EveTypeSearcher searcher;
+  final InputDecoration? decoration;
+  final TextStyle? style;
+
+  /// Optional externally owned controller, used to preserve the visible query
+  /// when adaptive layouts move the search field in the widget tree.
+  final TextEditingController? controller;
 
   /// Called with matching type ids, or `null` when the search is inactive.
   final void Function(List<int>? typeIds) onResults;
@@ -26,14 +39,28 @@ class EveTypeSearchField extends StatefulWidget {
 }
 
 class _EveTypeSearchFieldState extends State<EveTypeSearchField> {
-  final TextEditingController _controller = TextEditingController();
+  late TextEditingController _controller;
   Timer? _debounce;
   int _generation = 0;
 
   @override
+  void initState() {
+    super.initState();
+    _controller = widget.controller ?? TextEditingController();
+  }
+
+  @override
+  void didUpdateWidget(covariant EveTypeSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    if (oldWidget.controller == null) _controller.dispose();
+    _controller = widget.controller ?? TextEditingController();
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
-    _controller.dispose();
+    if (widget.controller == null) _controller.dispose();
     super.dispose();
   }
 
@@ -58,27 +85,34 @@ class _EveTypeSearchFieldState extends State<EveTypeSearchField> {
   }
 
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: _controller,
-    onChanged: _onQueryChanged,
-    decoration: InputDecoration(
-      isDense: true,
-      hintText: context.l10n.typeSearchHint,
-      prefixIcon: const Icon(Icons.search),
-      suffixIcon: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) => _controller.text.isEmpty
-            ? const SizedBox.shrink()
-            : IconButton(
-                tooltip: context.l10n.typeSearchClear,
-                icon: const Icon(Icons.clear),
-                onPressed: () {
-                  _controller.clear();
-                  _onQueryChanged("");
-                },
-              ),
+  Widget build(BuildContext context) {
+    final decoration =
+        widget.decoration ??
+        InputDecoration(
+          isDense: true,
+          hintText: context.l10n.typeSearchHint,
+          prefixIcon: const Icon(Icons.search),
+          border: const OutlineInputBorder(),
+        );
+    return TextField(
+      controller: _controller,
+      onChanged: _onQueryChanged,
+      style: widget.style,
+      decoration: decoration.copyWith(
+        suffixIcon: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) => _controller.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: context.l10n.typeSearchClear,
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _controller.clear();
+                    _onQueryChanged("");
+                  },
+                ),
+        ),
       ),
-      border: const OutlineInputBorder(),
-    ),
-  );
+    );
+  }
 }

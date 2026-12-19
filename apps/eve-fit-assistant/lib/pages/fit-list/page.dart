@@ -23,7 +23,9 @@ import "package:flutter_slidable/flutter_slidable.dart";
 /// The fit list is embedded in the front page, so this widget only owns the
 /// list content and leaves top-level navigation chrome to its parent.
 class FitListPage extends ConsumerWidget {
-  const FitListPage({super.key});
+  const FitListPage({this.bottomPadding = 20, super.key});
+
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,7 +39,7 @@ class FitListPage extends ConsumerWidget {
 
     return fits.isEmpty
         ? Center(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -49,13 +51,13 @@ class FitListPage extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    context.l10n.workspaceTabActionCreateFitName,
+                    context.l10n.fitListEmptyTitle,
                     style: context.theme.textTheme.titleMedium,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    context.l10n.frontPageTitleFitList,
+                    context.l10n.fitListEmptyHint,
                     style: context.theme.textTheme.bodyMedium?.copyWith(
                       color: context.theme.colorScheme.onSurfaceVariant,
                     ),
@@ -69,7 +71,7 @@ class FitListPage extends ConsumerWidget {
             onRefresh: () async => ref.invalidate(fitRegistryManagerProvider),
             child: ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(top: 8, bottom: 20),
+              padding: EdgeInsets.only(top: 8, bottom: bottomPadding),
               itemCount: fits.length,
               separatorBuilder: (context, index) => const Divider(height: 1),
               itemBuilder: (context, index) => _FitListTile(metadata: fits[index]),

@@ -98,9 +98,10 @@ class CategoryListTile extends ConsumerWidget {
 }
 
 class CategoryNameText extends ConsumerWidget {
-  const CategoryNameText({required this.categoryId, super.key});
+  const CategoryNameText({required this.categoryId, super.key, this.overflow});
 
   final int categoryId;
+  final TextOverflow? overflow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -110,7 +111,11 @@ class CategoryNameText extends ConsumerWidget {
     if (categoryNameId == null) {
       return Text(context.l10n.fallbackCategoryUnavailable(categoryId: categoryId));
     }
-    return LocalizedText(localizationKey: categoryNameId);
+    return LocalizedText(
+      localizationKey: categoryNameId,
+      overflow: overflow,
+      maxLines: overflow == null ? null : 1,
+    );
   }
 }
 

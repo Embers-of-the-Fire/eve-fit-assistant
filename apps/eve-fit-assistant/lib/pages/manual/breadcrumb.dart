@@ -11,7 +11,13 @@ import "package:flutter_breadcrumb/flutter_breadcrumb.dart";
 /// folders link to their own pages, and the current node is the terminal
 /// item.
 class ManualBreadcrumb extends StatelessWidget {
-  const ManualBreadcrumb({required this.ancestors, this.currentLabel, super.key});
+  const ManualBreadcrumb({
+    required this.ancestors,
+    this.currentLabel,
+    this.inToolbar = false,
+    super.key,
+  });
+  final bool inToolbar;
 
   /// Folder chain above the current node, from the top level down.
   final List<ManualFolderEntry> ancestors;
@@ -42,17 +48,21 @@ class ManualBreadcrumb extends StatelessWidget {
       ],
     ];
 
+    final crumbs = BreadCrumb(
+      items: items,
+      divider: const Icon(Icons.chevron_right, size: 18),
+      overflow: ScrollableOverflow(keepLastDivider: true),
+    );
+    if (inToolbar) {
+      return DefaultTextStyle(style: context.theme.textTheme.bodyMedium!, child: crumbs);
+    }
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: context.theme.dividerColor)),
       ),
-      child: BreadCrumb(
-        items: items,
-        divider: const Icon(Icons.chevron_right, size: 18),
-        overflow: ScrollableOverflow(keepLastDivider: true),
-      ),
+      child: crumbs,
     );
   }
 }

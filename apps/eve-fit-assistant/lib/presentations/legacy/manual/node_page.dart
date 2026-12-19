@@ -1,37 +1,22 @@
-import "dart:async";
-
-import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/features/manual/manual.dart";
-import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
-import "package:eve_fit_assistant/pages/manual/doc_view.dart";
+import "package:eve_fit_assistant/pages/manual/doc_actions.dart";
 import "package:eve_fit_assistant/pages/manual/feedback_page.dart";
-import "package:eve_fit_assistant/pages/manual/folder_view.dart";
-import "package:eve_fit_assistant/pages/router.dart";
+import "package:eve_fit_assistant/presentations/legacy/manual/doc_view.dart";
+import "package:eve_fit_assistant/presentations/legacy/manual/folder_view.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:url_launcher/url_launcher.dart";
 
-const String _githubSourceBaseUrl =
-    "https://github.com/Embers-of-the-Fire/eve-fit-assistant/blob/dev/docs/manual";
-
-@RoutePage()
-class ManualNodePage extends ConsumerWidget {
-  const ManualNodePage({super.key});
+class LegacyManualNodePage extends ConsumerWidget {
+  const LegacyManualNodePage({required this.path, super.key});
+  final String path;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final treeAsync = ref.watch(manualTreeProvider);
     final localeCode = context.locale.toString();
 
-    // The route is registered as `/manual/*`; the matched segments look like
-    // ["/", "manual", ...path], so drop the root marker and the "manual"
-    // segment to obtain the path-joined id of the node to display.
-    final nodePath = context.routeData.route.segments
-        .where((segment) => segment != "/")
-        .skip(1)
-        .join("/");
-    final resolution = treeAsync.whenData((root) => resolveManualPath(root, nodePath)).value;
+    final resolution = treeAsync.whenData((root) => resolveManualPath(root, path)).value;
 
     final title = switch (resolution) {
       ManualFolderResolution(folder: final folder) when folder.id.isNotEmpty =>
@@ -43,7 +28,7 @@ class ManualNodePage extends ConsumerWidget {
 
     final actions = <Widget>[
       ...?switch (resolution) {
-        ManualDocResolution(doc: final doc) => _buildDocActions(context, doc, localeCode),
+        ManualDocResolution(doc: final doc) => manualDocActions(context, doc),
         _ => null,
       },
       const ManualQuestionAction(),
@@ -95,50 +80,5 @@ class ManualNodePage extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  List<Widget> _buildDocActions(BuildContext context, ManualDocEntry doc, String localeCode) {
-    final localization = doc.resolveLocalization(localeCode);
-    final sourceUrl = Uri.parse(
-      "$_githubSourceBaseUrl/${doc.id}/${localization?.localeCode ?? "en"}.md",
-    );
-
-    return [
-      IconButton(
-        icon: const Icon(Icons.flag_outlined),
-        tooltip: context.l10n.manualActionReportTooltip,
-        onPressed: () => unawaited(
-          context.router.push(
-            ManualFeedbackRoute(
-              kind: ManualFeedbackKind.report,
-              docId: doc.id,
-              docTitle: doc.resolveLocalization(localeCode)?.data.title,
-            ),
-          ),
-        ),
-      ),
-      IconButton(
-        icon: const Icon(Icons.code),
-        tooltip: context.l10n.manualActionViewSourceTooltip,
-        onPressed: () => unawaited(_openUrl(context, sourceUrl)),
-      ),
-    ];
-  }
-
-  Future<void> _openUrl(BuildContext context, Uri uri) async {
-    try {
-      final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!didLaunch && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
-      }
-    } on Object {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.reportOpenError)));
-      }
-    }
   }
 }

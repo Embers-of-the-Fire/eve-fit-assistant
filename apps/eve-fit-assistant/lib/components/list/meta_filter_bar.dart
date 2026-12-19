@@ -4,10 +4,18 @@ import "package:eve_fit_assistant/utils/type_sort.dart";
 import "package:flutter/material.dart";
 
 class MetaFilterBar extends StatelessWidget {
-  const MetaFilterBar({required this.filter, required this.onChanged, super.key});
+  const MetaFilterBar({
+    required this.filter,
+    required this.onChanged,
+    this.preferChips = false,
+    super.key,
+  });
 
   final MetaFilter filter;
   final void Function(MetaFilter) onChanged;
+
+  /// Uses the horizontally scrolling chip layout even at one-column sizes.
+  final bool preferChips;
 
   String _bucketLabel(BuildContext context, MetaFilterBucket bucket) => switch (bucket) {
     MetaFilterBucket.techTree => context.l10n.itemMetaFilterTechTree,
@@ -106,7 +114,8 @@ class MetaFilterBar extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => screenColumnTarget(context) == ScreenColumnTarget.one
-      ? _buildDropdown(context)
-      : _buildChips(context);
+  Widget build(BuildContext context) =>
+      preferChips || screenColumnTarget(context) != ScreenColumnTarget.one
+      ? _buildChips(context)
+      : _buildDropdown(context);
 }

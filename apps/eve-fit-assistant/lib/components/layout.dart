@@ -5,7 +5,11 @@ class Layout extends StatelessWidget {
     required this.title,
     required this.child,
     super.key,
+    this.leading,
+    this.titleWidget,
     this.bottom,
+    this.bottomNavigationBar,
+    this.notificationPredicate = defaultScrollNotificationPredicate,
     this.actions,
     this.floatingActionButton,
     this.floatingActionButtonLocation,
@@ -15,7 +19,11 @@ class Layout extends StatelessWidget {
   });
   final Widget child;
   final String title;
+  final Widget? leading;
+  final Widget? titleWidget;
   final PreferredSizeWidget? bottom;
+  final Widget? bottomNavigationBar;
+  final ScrollNotificationPredicate notificationPredicate;
   final List<Widget>? actions;
   final Widget? floatingActionButton;
   final FloatingActionButtonLocation? floatingActionButtonLocation;
@@ -23,14 +31,34 @@ class Layout extends StatelessWidget {
   final Widget? endDrawer;
   final ValueChanged<bool>? onEndDrawerChanged;
 
+  // A vertical list inside a horizontal PageView is one viewport below the scaffold.
+  static bool pageScroll(ScrollNotification notification) =>
+      notification.depth == 1 && notification.metrics.axis == Axis.vertical;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    key: scaffoldKey,
-    appBar: AppBar(title: Text(title), bottom: bottom, actions: actions),
-    endDrawer: endDrawer,
-    onEndDrawerChanged: onEndDrawerChanged,
-    body: SafeArea(child: child),
-    floatingActionButton: floatingActionButton,
-    floatingActionButtonLocation: floatingActionButtonLocation,
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      key: scaffoldKey,
+      appBar: AppBar(
+        key: ValueKey(title),
+        leading: leading,
+        title: titleWidget ?? Text(title),
+        bottom: bottom,
+        actions: actions,
+        notificationPredicate: notificationPredicate,
+        backgroundColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.scrolledUnder)
+              ? colors.surfaceContainer
+              : colors.surfaceContainerLow,
+        ),
+      ),
+      endDrawer: endDrawer,
+      onEndDrawerChanged: onEndDrawerChanged,
+      body: SafeArea(bottom: bottomNavigationBar == null, child: child),
+      bottomNavigationBar: bottomNavigationBar,
+      floatingActionButton: floatingActionButton,
+      floatingActionButtonLocation: floatingActionButtonLocation,
+    );
+  }
 }

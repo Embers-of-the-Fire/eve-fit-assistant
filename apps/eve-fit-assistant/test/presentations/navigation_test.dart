@@ -21,10 +21,14 @@ import "package:eve_fit_assistant/features/market_price/state/market_order_servi
 import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
 import "package:eve_fit_assistant/features/market_price/ui/market_order_page.dart";
 import "package:eve_fit_assistant/features/starmap/data.dart";
+import "package:eve_fit_assistant/pages/character/page.dart";
 import "package:eve_fit_assistant/pages/fit-list/page.dart";
-import "package:eve_fit_assistant/pages/market/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
+import "package:eve_fit_assistant/presentations/legacy/market/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/starmap/chart.dart";
+import "package:eve_fit_assistant/storage/character/manager.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/fit/service.dart";
@@ -88,7 +92,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: Locale("en"),
-          home: MarketCenterPage(),
+          home: LegacyMarketCenterPage(),
         ),
       ),
     );
@@ -137,7 +141,7 @@ void main() {
       overrides: [
         availableAppReleaseProvider.overrideWith((_) async => const None()),
         batchDataUpdateControllerProvider.overrideWithValue(const BatchDataUpdateStatus.unknown()),
-        unreadAnnouncementCountProvider.overrideWithValue(0),
+        unreadAnnouncementCountProvider.overrideWithValue(3),
         hasStarMapProvider.overrideWithValue(true),
         starAtlasProvider.overrideWith(
           (_) async => StarAtlas(
@@ -174,6 +178,9 @@ void main() {
           const NativeFitEngineState.notInitialized(),
         ),
         fitRegistryManagerProvider.overrideWithValue(FitRegistry(fits: IMap())),
+        characterRegistryManagerProvider.overrideWithValue(
+          const CharacterRegistry(characters: IMap.empty()),
+        ),
       ],
     );
     void select(AppPresentation presentation) => container
@@ -228,18 +235,59 @@ void main() {
     await tester.tap(find.byIcon(Icons.list_alt_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(FitListPage), findsOneWidget);
+    expect(find.text(loc.fitListEmptyTitle), findsOneWidget);
     select(AppPresentation.multipurpose);
     await tester.pumpAndSettle();
-    expect(bar().selectedIndex, 0);
-    expect(bar().items.map((item) => item.label), [
-      loc.frontPageTitleWorkspace,
+    final navigation = tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar));
+    expect(navigation.currentIndex, 0);
+    expect(navigation.showUnselectedLabels, isFalse);
+    expect(tester.widget<BottomAppBar>(find.byType(BottomAppBar)).shape, isNull);
+    expect(find.byType(SearchBar), findsOneWidget);
+    expect(find.widgetWithText(AppBar, loc.workspaceBrand), findsOneWidget);
+    expect(find.text(loc.workspaceShips), findsOneWidget);
+    expect(find.widgetWithText(ListTile, loc.frontPageTitleFitting), findsOneWidget);
+    expect(navigation.items.map((item) => item.label), [
+      loc.workspaceHome,
+      loc.workspaceCommunity,
       loc.frontPageTitleSetting,
     ]);
+    expect(find.text(loc.workspaceDiscussion), findsNothing);
+    expect(find.text(loc.workspaceTabManualTitle), findsNothing);
     expect(find.byType(FloatingActionButton), findsNothing);
+    final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(pages.page, allOf(greaterThan(0), lessThan(2)));
+    await tester.pumpAndSettle();
+    expect(pages.page, 2);
+    await tester.tap(find.byIcon(Icons.dashboard_rounded));
+    await tester.pumpAndSettle();
+    expect(pages.page, 0);
+    await tester.ensureVisible(find.byIcon(Icons.hub_outlined));
     await tester.tap(find.byIcon(Icons.hub_outlined));
     await tester.pumpAndSettle();
     expect(router.current.name, StarMapRoute.name);
     expect(find.widgetWithText(AppBar, loc.starMap), findsOneWidget);
+    final chart = find.byType(StarChart);
+    final scheme = Theme.of(tester.element(chart)).colorScheme;
+    final barColor = tester.widget<AppBar>(find.byType(AppBar)).backgroundColor;
+    expect(WidgetStateProperty.resolveAs<Color?>(barColor, {}), scheme.surfaceContainerLow);
+    for (final control in [find.byTooltip(loc.starMapSearch), find.byType(DropdownButton<int>)]) {
+      expect(
+        find.ancestor(
+          of: control,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Material && widget.color == scheme.surfaceContainer,
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: chart, matching: find.byType(CustomPaint)),
+      paints..rrect(color: scheme.surfaceContainer),
+    );
     expect(tester.widget<AppBar>(find.byType(AppBar)).actions, anyOf(isNull, isEmpty));
     final selector = tester.getCenter(find.byType(DropdownButton<int>));
     final search = tester.getCenter(find.byTooltip(loc.starMapSearch));
@@ -278,22 +326,120 @@ void main() {
     expect(find.text("1.000 LY"), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.text(loc.workspaceRecent), findsOneWidget);
+    await tester.ensureVisible(find.byIcon(Icons.storefront_outlined));
     await tester.tap(find.byIcon(Icons.storefront_outlined));
+    await tester.pumpAndSettle();
+    expect(router.current.name, MarketCenterRoute.name);
+    expect(find.byType(MultipurposeMarketCenterPage), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 720);
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    final appBarSurface = find
+        .descendant(of: find.byType(AppBar), matching: find.byType(Material))
+        .first;
+    final colors = Theme.of(tester.element(find.byType(AppBar))).colorScheme;
+    final list = find.byType(SingleChildScrollView).first;
+    await tester.drag(list, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Material>(appBarSurface).color, colors.surfaceContainerLow);
+    await tester.drag(list, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Material>(appBarSurface).color, colors.surfaceContainer);
+    await tester.ensureVisible(find.byIcon(Icons.precision_manufacturing_outlined));
+    await tester.tap(find.byIcon(Icons.precision_manufacturing_outlined));
+    await tester.pumpAndSettle();
+    expect(router.current.name, FittingWorkspaceRoute.name);
+    final fittingBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect((fittingBar.title! as Text).data, loc.frontPageTitleFitList);
+    expect(find.byType(BottomAppBar), findsOneWidget);
+    expect(
+      tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).showUnselectedLabels,
+      isFalse,
+    );
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).floatingActionButtonLocation,
+      FloatingActionButtonLocation.centerDocked,
+    );
+    expect(find.byType(FitListPage), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.byIcon(Icons.file_download_outlined), findsOneWidget);
+    await tester.tap(find.byTooltip(loc.fitImportDialogTitle));
+    await tester.pumpAndSettle();
+    expect(find.byType(FitImportDialog), findsOneWidget);
+    Navigator.of(tester.element(find.byType(FitImportDialog))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.account_circle_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(CharacterPage), findsOneWidget);
+    expect(find.widgetWithText(AppBar, loc.frontPageTitleCharacter), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.widgetWithText(AppBar, loc.frontPageTitleFitList), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(router.current.name, FrontRoute.name);
+    await tester.tap(find.byIcon(Icons.groups_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.workspaceCommunityTitle), findsOneWidget);
+    expect(find.text(loc.workspaceDiscussion), findsOneWidget);
+    expect(find.text(loc.workspaceTabAnnouncementTitle), findsOneWidget);
+    expect(find.widgetWithText(Badge, "3"), findsOneWidget);
+    expect(find.text(loc.workspaceTabManualTitle), findsOneWidget);
+    expect(find.text(loc.workspaceTabReportTitle), findsOneWidget);
+    expect(find.byIcon(Icons.precision_manufacturing_outlined).hitTestable(), findsNothing);
+    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, loc.frontPageTitleSetting), findsOneWidget);
+    expect(find.text(loc.appSettingsPageSectionGeneral), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.groups_rounded));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomNavigationBar), findsNothing);
+    expect(find.text(loc.workspaceCommunityTitle), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.storefront_outlined).hitTestable());
     await tester.pumpAndSettle();
     expect(router.current.name, MarketCenterRoute.name);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.precision_manufacturing_outlined));
+    await tester.tap(find.byIcon(Icons.dashboard_rounded).hitTestable());
     await tester.pumpAndSettle();
-    expect(router.current.name, FittingWorkspaceRoute.name);
+    expect(find.byIcon(Icons.history), findsNWidgets(3));
+    expect(
+      tester.getTopLeft(find.text(loc.workspaceMarketHint)).dx,
+      greaterThan(tester.getTopLeft(find.text(loc.workspaceFittingHint)).dx),
+    );
+    await tester.tap(find.text(loc.workspaceFittingHint));
+    await tester.pumpAndSettle();
     expect(find.byType(FitListPage), findsOneWidget);
-    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.text(loc.characterBuiltInProfiles), findsOneWidget);
+    expect(find.text(loc.fitListEmptyTitle), findsOneWidget);
+    expect(find.text(loc.workspaceTabActionCreateFitName), findsOneWidget);
+    expect(find.byIcon(Icons.file_download_outlined), findsOneWidget);
+    final fitPanel = tester.getRect(find.byType(FitListPage));
+    final characterPanel = tester.getRect(find.byType(CharacterPage));
+    expect(fitPanel.left, closeTo(1280 - characterPanel.right, 1));
+    expect(fitPanel.width, greaterThan(characterPanel.width));
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(router.current.name, FrontRoute.name);
     await tester.tap(find.byIcon(Icons.settings_rounded));
     await tester.pumpAndSettle();
     expect(find.text(loc.settingTileAppSettingsTitle), findsOneWidget);
+    final general = tester.getTopLeft(find.text(loc.appSettingsPageSectionGeneral.toUpperCase()));
+    final about = tester.getTopLeft(find.text(loc.settingsAboutGroup.toUpperCase()));
+    expect(general.dy, about.dy);
+    expect(general.dx, lessThan(about.dx));
+    await tester.tap(find.text(loc.settingTileAppSettingsTitle));
+    await tester.pumpAndSettle();
+    expect(router.current.name, AppSettingsRoute.name);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     select(AppPresentation.legacy);
     await tester.pumpAndSettle();
     expect(bar().selectedIndex, 0);
