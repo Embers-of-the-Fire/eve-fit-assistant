@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/components/data_status_indicator.dart";
+import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/navigation/app_bottom_navigation_bar.dart";
 import "package:eve_fit_assistant/features/fit_io/import_dialog.dart";
 import "package:eve_fit_assistant/pages/character/page.dart";
@@ -41,23 +42,16 @@ class _LegacyShellState extends State<LegacyShell> {
     ];
     const pages = <Widget>[WorkspacePage(), FitListPage(), CharacterPage(), SettingPage()];
     final navigationItems = [
-      AppNavigationItem(label: pageTitles[0], icon: Icons.dashboard_rounded),
-      AppNavigationItem(label: pageTitles[1], icon: Icons.list_alt_rounded),
-      AppNavigationItem(label: pageTitles[2], icon: Icons.account_circle_rounded),
-      AppNavigationItem(label: pageTitles[3], icon: Icons.settings_rounded),
+      NavigationDestination(label: pageTitles[0], icon: const Icon(Icons.dashboard_rounded)),
+      NavigationDestination(label: pageTitles[1], icon: const Icon(Icons.list_alt_rounded)),
+      NavigationDestination(label: pageTitles[2], icon: const Icon(Icons.account_circle_rounded)),
+      NavigationDestination(label: pageTitles[3], icon: const Icon(Icons.settings_rounded)),
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: const DataStatusIndicator(),
-        title: Text(pageTitles[_currentIndex]),
-        titleTextStyle: context.theme.appBarTheme.titleTextStyle?.copyWith(letterSpacing: 5),
-      ),
-      body: PageView(
-        controller: _pageController,
-        onPageChanged: (index) => setState(() => _currentIndex = index),
-        children: pages,
-      ),
+    return Layout(
+      title: pageTitles[_currentIndex],
+      leading: const DataStatusIndicator(),
+      notificationPredicate: Layout.pageScroll,
       // FloatingActionButton: docked in the center (notched BottomAppBar).
       floatingActionButton: Consumer(
         builder: (context, ref, _) => GestureDetector(
@@ -81,6 +75,11 @@ class _LegacyShellState extends State<LegacyShell> {
         selectedIndex: _currentIndex,
         hasCenterAction: true,
         onSelect: _selectPage,
+      ),
+      child: PageView(
+        controller: _pageController,
+        onPageChanged: (index) => setState(() => _currentIndex = index),
+        children: pages,
       ),
     );
   }

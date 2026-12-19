@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/config/provider_observer.dart";
 import "package:eve_fit_assistant/config/system_ui.dart";
 import "package:eve_fit_assistant/constant/colors.dart";
@@ -59,7 +60,8 @@ class MyApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     initWithRef(ref);
 
-    final colorScheme = ColorScheme.fromSeed(brightness: Brightness.dark, seedColor: deepSpace);
+    const tokens = EfaTokens.dark();
+    final colorScheme = tokens.colorScheme(deepSpace);
 
     final theme = ThemeData(
       useMaterial3: true,
@@ -68,15 +70,16 @@ class MyApp extends ConsumerWidget {
       primaryColor: colorScheme.primary,
       canvasColor: colorScheme.surface,
       scaffoldBackgroundColor: colorScheme.surface,
-      cardColor: colorScheme.surface,
-      dividerColor: colorScheme.onSurface.withAlpha(30),
-      applyElevationOverlayColor: true,
-      appBarTheme: const AppBarThemeData(elevation: 2),
+      cardColor: tokens.panel,
+      dividerColor: tokens.border,
+      cardTheme: CardThemeData(color: tokens.panel, elevation: 0),
+      navigationBarTheme: NavigationBarThemeData(backgroundColor: colorScheme.surfaceContainerLow),
+      bottomAppBarTheme: BottomAppBarThemeData(color: colorScheme.surfaceContainerLow),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         elevation: 2,
         backgroundColor: colorScheme.surfaceContainerLow,
       ),
-      dialogTheme: DialogThemeData(backgroundColor: colorScheme.surface),
+      dialogTheme: DialogThemeData(backgroundColor: tokens.panel),
       tabBarTheme: TabBarThemeData(indicatorColor: colorScheme.primary),
     );
     final fontScale = ref.watch(fontScaleProvider);

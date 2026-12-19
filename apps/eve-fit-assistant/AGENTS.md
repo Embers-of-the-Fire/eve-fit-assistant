@@ -16,6 +16,10 @@ Scope: the Flutter application, its Rust FRB bridge (`rust/`), the `efa-chat` Ru
 
 ## UI Presentation Ownership
 
+- Before designing or reviewing multipurpose UI, read the
+  [EFA design tokens](../../docs/dev/style/global/efa-tokens.md) after the style index.
+  Compact screens inherit Material 3 component styles; use Console typography and
+  bordered panels on wide layouts. Share semantic colors and actions across both.
 - Build new UI features in `lib/presentations/multipurpose/` by default. Keep
   `lib/presentations/legacy/` stable for existing users and compatibility fixes.
 - Share a page only while both layouts need the same behavior. **At the first

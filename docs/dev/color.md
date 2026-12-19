@@ -46,9 +46,10 @@ dashboards, interactive content. One consistent console look across all of them.
   (`site/platform`, which also hosts the fit-share landing page). New workload surfaces
   must adopt this family rather than inventing a new one.
 - **Mood:** functional terminal; information-dense, restrained glow, borders over shadows.
-- **Reference values** — the app's rendered theme is the Material 3 tonal-spot dark scheme
-  derived from seed `#0a1a2a` (`ColorScheme.fromSeed` in `main.dart`); these computed values
-  are canonical. The legacy named constants (`primaryBlue` `#30b2e6`, `deepBlue` `#0c1213`,
+- **Base values** — the Material 3 tonal-spot dark scheme derives from seed `#0a1a2a`.
+  The Flutter app overrides selected roles globally using the
+  [Console token mapping](#multipurpose-console-tokens) below.
+  The legacy named constants (`primaryBlue` `#30b2e6`, `deepBlue` `#0c1213`,
   `terminalText` `#e0f4ff`, …) still exist in `lib/constant/colors.dart` but are not what
   the app renders with; do not use them for new surfaces.
 
@@ -67,6 +68,34 @@ dashboards, interactive content. One consistent console look across all of them.
 | `outline` | `#8d9199` | captions, metadata |
 | `onSurface` | `#e1e2e8` | primary text |
 | `onSurfaceVariant` | `#c3c7cf` | secondary text |
+
+### Multipurpose Console tokens
+
+The [EFA design tokens](./style/global/efa-tokens.md) supply the Flutter app's global
+Material theme for both layouts, including pushed routes and dialogs. Prefer theme
+roles for standard widgets. Use [EfaTokens](../../apps/eve-fit-assistant/lib/components/efa_tokens.dart)
+for specialized roles such as icon wells, control borders and hover fills. The table
+lists the closest Material equivalents; specialized roles need not match them exactly.
+
+| Semantic token | Dark reference | Theme role or derivation |
+| --- | --- | --- |
+| `surface.canvas` | `#10151b` | `surface` |
+| `surface.navigation` | `#131a22` | `surfaceContainerLow` |
+| `surface.panel` | `#171e26` | `surfaceContainer` |
+| `surface.icon` | `#233346` | `primaryContainer` toned toward panel |
+| `surface.selected` | `#22354a` | `primaryContainer` |
+| `surface.hover` | `#283d53` | Primary state layer over panel |
+| `border.subtle` | `#2a3541` | `outlineVariant` |
+| `border.control` | `#34404d` | `outline` for control boundaries |
+| `text.primary` | `#e6eef7` | `onSurface` |
+| `text.secondary` | `#9cabbc` | `onSurfaceVariant` |
+| `text.navigation` | `#bac8d7` | `onSurfaceVariant` |
+| `accent.primary` | `#9fcafc` | `primary` |
+| `text.positive` | `#7edabb` | Readable foreground for success on dark panels |
+
+Use `text.positive` for a favorable result, not every increase. Pair it with a sign
+or label. Keep shared status meanings below. Subtle borders are decorative; use a
+distinct focus indicator and visible labels for interactive controls.
 
 ### Semantic colors (shared, family-independent)
 

@@ -1,33 +1,100 @@
-import "package:eve_fit_assistant/utils/context.dart";
-import "package:eve_fit_assistant/utils/fp.dart";
+import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:flutter/material.dart";
 
 class ConfigListView extends StatelessWidget {
-  const ConfigListView({required this.children, super.key});
+  const ConfigListView({required this.children, this.allowColumns = false, super.key});
 
   final List<ConfigListTile> children;
+  final bool allowColumns;
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> children = [];
-    if (this.children.firstOrNull is _ConfigListTileItem) {
-      children.add(_divider);
+    final t = EfaTokens.of(context);
+    if (!t.wide) {
+      return ListView(padding: const EdgeInsets.only(bottom: 24), children: children);
     }
-    for (final (curr, next) in this.children.window2()) {
-      children.add(curr);
-      if ((curr is _ConfigListTileSpace &&
-              (next is _ConfigListTileItem || next is _ConfigListTileCustom)) ||
-          curr is _ConfigListTileItem ||
-          curr is _ConfigListTileCustom ||
-          curr is _ConfigListTileTitle) {
-        children.add(_divider);
+    final sections = <Widget>[];
+    var group = <ConfigListTile>[];
+    void finishGroup() {
+      if (group.isEmpty) return;
+      if (sections.lastOrNull is ConfigListPanel) sections.add(SizedBox(height: t.panelGap));
+      sections.add(ConfigListPanel(group));
+      group = [];
+    }
+
+    for (final tile in children) {
+      if (tile is _ConfigListTileSpace || tile is _ConfigListTileTitle) finishGroup();
+      if (tile is _ConfigListTileSpace) {
+        sections.add(tile);
+      } else {
+        group.add(tile);
       }
     }
-    return ListView(padding: const .only(right: 10), children: children);
+    finishGroup();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth * .90).clamp(0.0, allowColumns ? 1100.0 : 800.0);
+        final split = allowColumns && width >= 44 * MediaQuery.textScalerOf(context).scale(14);
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            (constraints.maxWidth - width) / 2,
+            children.firstOrNull is _ConfigListTileSpace ? 0 : t.topInset,
+            (constraints.maxWidth - width) / 2,
+            children.lastOrNull is _ConfigListTileSpace ? 0 : 24,
+          ),
+          children: !split
+              ? sections
+              : [
+                  Wrap(
+                    spacing: t.panelGap,
+                    runSpacing: t.panelGap,
+                    children: [
+                      for (final panel in sections.whereType<ConfigListPanel>())
+                        SizedBox(width: (width - t.panelGap) / 2, child: panel),
+                    ],
+                  ),
+                ],
+        );
+      },
+    );
   }
 }
 
-const _divider = Divider(indent: 0, endIndent: 0, height: 0, thickness: 0.5);
+class ConfigListPanel extends StatelessWidget {
+  const ConfigListPanel(this.tiles, {super.key});
+  final List<ConfigListTile> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = EfaTokens.of(context);
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      color: t.panel,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: t.border),
+        borderRadius: BorderRadius.circular(EfaTokens.panelRadius),
+      ),
+      child: ListTileTheme.merge(
+        contentPadding: EdgeInsets.symmetric(horizontal: t.panelPadding.horizontal / 2),
+        titleTextStyle: t.rowTitle,
+        subtitleTextStyle: t.support,
+        iconColor: t.secondaryText,
+        minTileHeight: t.rowMinHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, tile) in tiles.indexed) ...[
+              if (index > 0 && tiles[index - 1] is! _ConfigListTileTitle)
+                Divider(height: 1, color: t.border, indent: 16, endIndent: 16),
+              tile,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 sealed class ConfigListTile extends StatelessWidget {
   const factory ConfigListTile.space(num height) = _ConfigListTileSpace;
@@ -36,7 +103,8 @@ sealed class ConfigListTile extends StatelessWidget {
 
   const factory ConfigListTile.item({
     required String title,
-    Widget icon,
+    Widget? icon,
+    int count,
     String? subtitle,
     void Function()? onTap,
   }) = _ConfigListTileItem;
@@ -59,39 +127,71 @@ class _ConfigListTileTitle extends ConfigListTile {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const .only(left: 16, top: 24, bottom: 4),
-    child: Text(
-      title,
-      style: context.theme.textTheme.titleMedium?.copyWith(color: context.theme.hintColor),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final t = EfaTokens.of(context);
+    if (!t.wide) {
+      final theme = Theme.of(context);
+      return Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(
+            title,
+            style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: t.panelPadding.copyWith(bottom: 6),
+      child: Semantics(header: true, child: Text(title.toUpperCase(), style: t.groupLabel)),
+    );
+  }
 }
 
 class _ConfigListTileItem extends ConfigListTile {
   const _ConfigListTileItem({
     required this.title,
-    this.icon = const SizedBox.shrink(),
+    this.icon,
+    this.count = 0,
     this.subtitle,
     this.onTap,
   }) : super._();
-  final Widget icon;
+  final Widget? icon;
+  final int count;
   final String title;
   final String? subtitle;
 
   final void Function()? onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: context.theme.colorScheme.surfaceContainer,
-    child: ListTile(
-      leading: icon,
+  Widget build(BuildContext context) {
+    final t = EfaTokens.of(context);
+    return ListTile(
+      leading: !t.wide || icon == null
+          ? icon
+          : Ink(
+              width: t.iconWell,
+              height: t.iconWell,
+              decoration: BoxDecoration(
+                color: t.icon,
+                borderRadius: BorderRadius.circular(EfaTokens.iconRadius),
+              ),
+              child: IconTheme.merge(
+                data: IconThemeData(color: t.accent, size: EfaTokens.toolIconSize),
+                child: icon!,
+              ),
+            ),
       title: Text(title),
       subtitle: subtitle != null ? Text(subtitle!) : null,
-      trailing: onTap.optional.map((_) => const Icon(Icons.chevron_right)).nullable,
+      trailing: count > 0
+          ? Badge.count(count: count)
+          : !t.wide || onTap == null
+          ? null
+          : const Icon(Icons.chevron_right),
       onTap: onTap,
-    ),
-  );
+    );
+  }
 }
 
 class _ConfigListTileCustom extends ConfigListTile {
@@ -99,6 +199,5 @@ class _ConfigListTileCustom extends ConfigListTile {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      Material(color: context.theme.colorScheme.surfaceContainer, child: child);
+  Widget build(BuildContext context) => child;
 }
