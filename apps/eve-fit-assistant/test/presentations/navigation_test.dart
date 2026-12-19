@@ -23,9 +23,10 @@ import "package:eve_fit_assistant/features/market_price/ui/market_order_page.dar
 import "package:eve_fit_assistant/features/starmap/data.dart";
 import "package:eve_fit_assistant/pages/character/page.dart";
 import "package:eve_fit_assistant/pages/fit-list/page.dart";
-import "package:eve_fit_assistant/pages/market/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
+import "package:eve_fit_assistant/presentations/legacy/market/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
 import "package:eve_fit_assistant/storage/character/manager.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
@@ -90,7 +91,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: Locale("en"),
-          home: MarketCenterPage(),
+          home: LegacyMarketCenterPage(),
         ),
       ),
     );
@@ -310,6 +311,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.storefront_outlined));
     await tester.pumpAndSettle();
     expect(router.current.name, MarketCenterRoute.name);
+    expect(find.byType(MultipurposeMarketCenterPage), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     tester.view
