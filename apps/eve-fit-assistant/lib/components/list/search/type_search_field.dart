@@ -20,11 +20,16 @@ class EveTypeSearchField extends StatefulWidget {
     super.key,
     this.decoration,
     this.style,
+    this.controller,
   });
 
   final EveTypeSearcher searcher;
   final InputDecoration? decoration;
   final TextStyle? style;
+
+  /// Optional externally owned controller, used to preserve the visible query
+  /// when adaptive layouts move the search field in the widget tree.
+  final TextEditingController? controller;
 
   /// Called with matching type ids, or `null` when the search is inactive.
   final void Function(List<int>? typeIds) onResults;
@@ -34,14 +39,28 @@ class EveTypeSearchField extends StatefulWidget {
 }
 
 class _EveTypeSearchFieldState extends State<EveTypeSearchField> {
-  final TextEditingController _controller = TextEditingController();
+  late TextEditingController _controller;
   Timer? _debounce;
   int _generation = 0;
 
   @override
+  void initState() {
+    super.initState();
+    _controller = widget.controller ?? TextEditingController();
+  }
+
+  @override
+  void didUpdateWidget(covariant EveTypeSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    if (oldWidget.controller == null) _controller.dispose();
+    _controller = widget.controller ?? TextEditingController();
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
-    _controller.dispose();
+    if (widget.controller == null) _controller.dispose();
     super.dispose();
   }
 

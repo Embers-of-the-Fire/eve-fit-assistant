@@ -329,6 +329,8 @@
   "typeSearchClear": "Clear search",
   "workspaceTabTypeDatabaseTitle": "Item Database",
   "typeDatabaseTitle": "Item Database",
+  "typeDatabaseCategories": "Categories",
+  "typeDatabaseSearchResults": "Search results",
   "typeDatabaseCategoryAll": "All categories",
   "typeDatabaseSortDefault": "Default order",
   "typeDatabaseSortName": "Name",

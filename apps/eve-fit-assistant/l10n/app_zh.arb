@@ -470,6 +470,8 @@
   "typeSearchClear": "清除搜索",
   "workspaceTabTypeDatabaseTitle": "物品数据库",
   "typeDatabaseTitle": "物品数据库",
+  "typeDatabaseCategories": "分类",
+  "typeDatabaseSearchResults": "搜索结果",
   "typeDatabaseCategoryAll": "全部分类",
   "typeDatabaseSortDefault": "默认排序",
   "typeDatabaseSortName": "名称",
