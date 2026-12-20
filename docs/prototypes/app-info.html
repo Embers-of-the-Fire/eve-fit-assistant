@@ -1,0 +1,1693 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>EFA — App Info Redesign Prototype</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --canvas: #10151b;
+        --navigation: #131a22;
+        --panel: #171e26;
+        --icon-surface: #233346;
+        --selected: #22354a;
+        --hover: #283d53;
+        --border: #2a3541;
+        --control: #34404d;
+        --text: #e6eef7;
+        --secondary: #9cabbc;
+        --accent: #9fcafc;
+        --on-accent: #003257;
+        --positive: #7edabb;
+        --danger: #ef5350;
+        --review-bg: #0b0e13;
+        --panel-radius: 9px;
+        --control-radius: 6px;
+        --icon-radius: 7px;
+        font-family:
+          Inter,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          "Noto Sans SC",
+          "Microsoft YaHei",
+          sans-serif;
+        font-synthesis: none;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background: var(--review-bg);
+        color: var(--text);
+      }
+
+      button,
+      select,
+      input {
+        font: inherit;
+      }
+
+      button,
+      select {
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      button {
+        color: inherit;
+      }
+
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible + span {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      .icon {
+        display: block;
+        width: 20px;
+        height: 20px;
+        flex: 0 0 auto;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.8;
+      }
+
+      .review-bar {
+        position: relative;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        min-height: 68px;
+        padding: 12px 24px;
+        border-bottom: 1px solid var(--border);
+        background: #0e141b;
+      }
+
+      .review-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-right: auto;
+        white-space: nowrap;
+      }
+
+      .review-mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border: 1px solid var(--control);
+        border-radius: var(--control-radius);
+        color: var(--accent);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+
+      .review-heading {
+        display: grid;
+        gap: 2px;
+      }
+
+      .review-heading strong {
+        font-size: 13px;
+        font-weight: 650;
+        letter-spacing: 0.02em;
+      }
+
+      .review-heading span {
+        color: var(--secondary);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .review-controls,
+      .segmented {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .review-controls {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .segmented {
+        gap: 2px;
+        padding: 3px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--canvas);
+      }
+
+      .segment {
+        min-height: 32px;
+        padding: 5px 11px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--secondary);
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .segment:hover {
+        color: var(--text);
+      }
+
+      .segment[aria-pressed="true"] {
+        background: var(--selected);
+        color: var(--accent);
+      }
+
+      .review-select {
+        min-height: 40px;
+        padding: 0 30px 0 11px;
+        border: 1px solid var(--border);
+        border-radius: var(--control-radius);
+        background: var(--canvas);
+        color: var(--secondary);
+        cursor: pointer;
+        font-size: 12px;
+      }
+
+      .review-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 40px;
+        color: var(--secondary);
+        cursor: pointer;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
+      .review-toggle input {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+
+      .stage {
+        display: flex;
+        justify-content: center;
+        padding: 24px;
+      }
+
+      .app-viewport {
+        width: min(1180px, calc(100vw - 48px));
+        height: min(880px, calc(100dvh - 116px));
+        min-height: 620px;
+        overflow: hidden;
+        border: 1px solid var(--control);
+        border-radius: 12px;
+        background: var(--canvas);
+        box-shadow: 0 20px 60px rgb(0 0 0 / 24%);
+        container: app / inline-size;
+      }
+
+      .app-viewport.compact {
+        width: 390px;
+        max-width: calc(100vw - 24px);
+        height: min(844px, calc(100dvh - 116px));
+        min-height: 620px;
+      }
+
+      .app-scroll {
+        height: 100%;
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-color: var(--control) transparent;
+        scrollbar-width: thin;
+      }
+
+      .app-bar {
+        position: sticky;
+        z-index: 10;
+        top: 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 64px;
+        padding: 0 20px;
+        border-bottom: 1px solid transparent;
+        background: var(--navigation);
+        transition:
+          background-color 160ms ease,
+          border-color 160ms ease;
+      }
+
+      .app-bar.is-scrolled {
+        border-bottom-color: var(--border);
+        background: var(--panel);
+      }
+
+      .back-button {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        margin-left: -8px;
+        padding: 0;
+        place-items: center;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--text);
+        cursor: pointer;
+      }
+
+      .back-button:hover {
+        background: var(--hover);
+      }
+
+      .back-button .icon {
+        width: 22px;
+        height: 22px;
+      }
+
+      .app-bar-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      .compact .app-bar {
+        padding: 0 12px;
+      }
+
+      .compact .back-button {
+        width: 48px;
+        height: 48px;
+      }
+
+      .page-content {
+        width: 90%;
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 36px 0;
+      }
+
+      .page-heading {
+        margin: 0 0 24px;
+      }
+
+      .page-heading h2 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        line-height: 1.25;
+      }
+
+      .compact .page-content {
+        width: 100%;
+        max-width: none;
+        padding: 0 0 24px;
+      }
+
+      .compact .page-heading {
+        display: none;
+      }
+
+      .release-overview {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(350px, 0.95fr);
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--panel-radius);
+        background: var(--panel);
+      }
+
+      .app-identity {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        min-width: 0;
+        padding: 20px;
+      }
+
+      .app-logo {
+        width: 64px;
+        height: 64px;
+        flex: 0 0 auto;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        object-fit: cover;
+      }
+
+      .identity-copy {
+        min-width: 0;
+      }
+
+      .identity-copy h3 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+
+      .identity-version {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        margin-top: 6px;
+        color: var(--secondary);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.5;
+      }
+
+      .identity-version span + span::before {
+        margin-right: 8px;
+        color: var(--control);
+        content: "·";
+      }
+
+      .update-control {
+        display: grid;
+        grid-template-columns: 39px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        min-height: 106px;
+        padding: 18px 20px;
+        border-left: 1px solid var(--border);
+        background: var(--navigation);
+      }
+
+      .update-icon {
+        display: grid;
+        width: 39px;
+        height: 39px;
+        place-items: center;
+        border-radius: var(--icon-radius);
+        background: var(--icon-surface);
+        color: var(--accent);
+      }
+
+      .update-icon .icon {
+        width: 22px;
+        height: 22px;
+      }
+
+      .update-copy {
+        display: grid;
+        min-width: 0;
+        gap: 4px;
+      }
+
+      .update-title {
+        color: var(--text);
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.5;
+      }
+
+      .update-subtitle {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        color: var(--secondary);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .status-dot {
+        width: 6px;
+        height: 6px;
+        flex: 0 0 auto;
+        margin-top: 6px;
+        border-radius: 50%;
+        background: var(--positive);
+      }
+
+      .update-action {
+        min-height: 40px;
+        padding: 8px 14px;
+        border: 1px solid var(--accent);
+        border-radius: var(--control-radius);
+        background: var(--accent);
+        color: var(--on-accent);
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .update-action:hover {
+        filter: brightness(1.08);
+      }
+
+      .update-action:disabled {
+        cursor: wait;
+        opacity: 0.65;
+      }
+
+      .release-overview[data-state="available"] {
+        border-color: var(--control);
+        background: var(--selected);
+      }
+
+      .release-overview[data-state="available"] .update-control {
+        background: var(--selected);
+      }
+
+      .release-overview[data-state="available"] .status-dot {
+        background: var(--accent);
+      }
+
+      .release-overview[data-state="error"] .update-icon,
+      .release-overview[data-state="error"] .update-subtitle {
+        color: var(--danger);
+      }
+
+      .release-overview[data-state="error"] .update-icon {
+        background: rgb(239 83 80 / 10%);
+      }
+
+      .release-overview[data-state="error"] .status-dot {
+        background: var(--danger);
+      }
+
+      .spinner {
+        width: 20px;
+        height: 20px;
+        border: 2px solid rgb(159 202 252 / 25%);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 800ms linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .compact .release-overview {
+        display: block;
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+      }
+
+      .compact .app-identity {
+        gap: 14px;
+        padding: 20px 16px 14px;
+      }
+
+      .compact .app-logo {
+        width: 56px;
+        height: 56px;
+        border-radius: 12px;
+      }
+
+      .compact .identity-copy h3 {
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .compact .identity-version {
+        margin-top: 4px;
+        font-size: 14px;
+      }
+
+      .compact .update-control {
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+        gap: 12px;
+        min-height: 76px;
+        padding: 12px 16px;
+        border-left: 0;
+        background: transparent;
+      }
+
+      .compact .release-overview[data-state="available"] .update-control {
+        background: var(--selected);
+      }
+
+      .compact .update-icon {
+        display: block;
+        width: 24px;
+        height: 24px;
+        border-radius: 0;
+        background: transparent;
+      }
+
+      .compact .update-title {
+        font-size: 16px;
+        font-weight: 500;
+      }
+
+      .compact .update-subtitle {
+        font-size: 13px;
+      }
+
+      .compact .update-action {
+        min-width: 48px;
+        min-height: 48px;
+        margin-right: -8px;
+        padding: 8px;
+        border-color: transparent;
+        background: transparent;
+        color: var(--accent);
+        font-size: 14px;
+      }
+
+      .compact .update-action:hover {
+        background: var(--hover);
+        filter: none;
+      }
+
+      .info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 16px;
+        margin-top: 16px;
+      }
+
+      .console-panel {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--panel-radius);
+        background: var(--panel);
+      }
+
+      .group-label {
+        margin: 0;
+        padding: 18px 20px 6px;
+        color: var(--accent);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 1.3px;
+        line-height: 1.6;
+        text-transform: uppercase;
+      }
+
+      .info-rows {
+        padding-bottom: 6px;
+      }
+
+      .info-row {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+        align-items: center;
+        gap: 16px;
+        min-height: 60px;
+        margin: 0 20px;
+        padding: 14px 0;
+      }
+
+      .info-row + .info-row::before {
+        position: absolute;
+        top: 0;
+        right: 0;
+        left: 0;
+        height: 1px;
+        background: var(--border);
+        content: "";
+      }
+
+      .info-label {
+        color: var(--secondary);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .info-value {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--text);
+        cursor: default;
+        font-size: 14px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+        text-align: right;
+      }
+
+      button.info-value {
+        cursor: pointer;
+      }
+
+      button.info-value:hover {
+        color: var(--accent);
+      }
+
+      .support-panel {
+        grid-column: 1;
+        grid-row: 2;
+      }
+
+      .data-panel {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+      }
+
+      .support-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding-top: 6px;
+      }
+
+      .action-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        min-height: 66px;
+        padding: 10px 20px 14px;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .action-row:hover {
+        background: var(--hover);
+      }
+
+      .action-row + .action-row {
+        border-left: 1px solid var(--border);
+      }
+
+      .action-icon {
+        display: grid;
+        width: 39px;
+        height: 39px;
+        flex: 0 0 auto;
+        place-items: center;
+        border-radius: var(--icon-radius);
+        background: var(--icon-surface);
+        color: var(--accent);
+      }
+
+      .action-icon .icon {
+        width: 22px;
+        height: 22px;
+      }
+
+      .action-copy {
+        display: grid;
+        min-width: 0;
+        flex: 1;
+        gap: 3px;
+      }
+
+      .action-title {
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.5;
+      }
+
+      .action-subtitle {
+        display: none;
+        color: var(--secondary);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .unread-badge {
+        min-width: 22px;
+        padding: 3px 7px;
+        border-radius: 11px;
+        background: var(--danger);
+        color: white;
+        font-size: 12px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.35;
+        text-align: center;
+      }
+
+      .row-trailing {
+        flex: 0 0 auto;
+        color: var(--secondary);
+      }
+
+      .developer-panel {
+        margin-top: 16px;
+      }
+
+      .developer-panel[hidden] {
+        display: none;
+      }
+
+      .developer-panel .action-row {
+        width: 100%;
+        min-height: 66px;
+        padding-top: 10px;
+        padding-bottom: 14px;
+      }
+
+      .compact .info-grid {
+        display: block;
+        margin-top: 10px;
+      }
+
+      .compact .console-panel {
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+      }
+
+      .compact .data-panel {
+        margin-top: 18px;
+      }
+
+      .compact .group-label {
+        padding: 16px 16px 4px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0;
+        line-height: 1.5;
+        text-transform: none;
+      }
+
+      .compact .info-rows {
+        padding-bottom: 0;
+      }
+
+      .compact .info-row {
+        grid-template-columns: minmax(104px, 0.85fr) minmax(0, 1.3fr);
+        gap: 16px;
+        min-height: 56px;
+        margin: 0;
+        padding: 12px 16px;
+      }
+
+      .compact .info-row + .info-row::before {
+        right: 16px;
+        left: 16px;
+      }
+
+      .compact .info-label,
+      .compact .info-value {
+        font-size: 14px;
+        font-weight: 400;
+      }
+
+      .compact .info-value {
+        color: var(--text);
+      }
+
+      .compact .support-panel,
+      .compact .developer-panel {
+        margin-top: 18px;
+      }
+
+      .compact .support-actions {
+        display: block;
+        padding-top: 4px;
+      }
+
+      .compact .action-row {
+        position: relative;
+        min-height: 68px;
+        padding: 10px 16px;
+      }
+
+      .compact .action-row + .action-row {
+        border-left: 0;
+      }
+
+      .compact .support-actions .action-row + .action-row::before {
+        position: absolute;
+        top: 0;
+        right: 16px;
+        left: 72px;
+        height: 1px;
+        background: var(--border);
+        content: "";
+      }
+
+      .compact .action-icon {
+        display: block;
+        width: 24px;
+        height: 24px;
+        border-radius: 0;
+        background: transparent;
+      }
+
+      .compact .action-title {
+        font-size: 16px;
+        font-weight: 400;
+      }
+
+      .compact .action-subtitle {
+        display: block;
+        font-size: 13px;
+      }
+
+      .compact .developer-panel .action-row {
+        min-height: 64px;
+        padding: 12px 16px;
+      }
+
+      .toast {
+        position: fixed;
+        z-index: 50;
+        right: 24px;
+        bottom: 24px;
+        max-width: min(360px, calc(100vw - 48px));
+        padding: 12px 16px;
+        border: 1px solid var(--control);
+        border-radius: var(--control-radius);
+        background: var(--selected);
+        color: var(--text);
+        box-shadow: 0 12px 36px rgb(0 0 0 / 35%);
+        font-size: 13px;
+        line-height: 1.5;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(8px);
+        transition:
+          opacity 180ms ease,
+          transform 180ms ease;
+      }
+
+      .toast.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      dialog {
+        width: min(420px, calc(100vw - 40px));
+        padding: 24px;
+        border: 1px solid var(--control);
+        border-radius: 12px;
+        background: var(--panel);
+        color: var(--text);
+        box-shadow: 0 24px 80px rgb(0 0 0 / 55%);
+      }
+
+      dialog::backdrop {
+        background: rgb(3 7 12 / 72%);
+      }
+
+      dialog h2 {
+        margin: 0 0 12px;
+        font-size: 20px;
+        line-height: 1.35;
+      }
+
+      dialog p {
+        margin: 0;
+        color: var(--secondary);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      .dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 24px;
+      }
+
+      .dialog-button {
+        min-height: 40px;
+        padding: 8px 16px;
+        border: 1px solid transparent;
+        border-radius: var(--control-radius);
+        background: transparent;
+        color: var(--accent);
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .dialog-button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+
+      @media (max-width: 1060px) {
+        .review-bar {
+          align-items: flex-start;
+          flex-wrap: wrap;
+        }
+
+        .review-brand {
+          width: 100%;
+        }
+
+        .review-controls {
+          width: 100%;
+          justify-content: flex-start;
+        }
+
+        .release-overview {
+          grid-template-columns: 1fr;
+        }
+
+        .update-control {
+          border-top: 1px solid var(--border);
+          border-left: 0;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .stage {
+          padding: 12px;
+        }
+
+        .app-viewport {
+          width: calc(100vw - 24px);
+          height: calc(100dvh - 210px);
+        }
+
+        .app-viewport.compact {
+          height: calc(100dvh - 210px);
+        }
+
+        .review-bar {
+          gap: 12px;
+          padding: 12px 16px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="0"
+      height="0"
+      aria-hidden="true"
+    >
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="m15 18-6-6 6-6" />
+      </symbol>
+      <symbol id="i-update" viewBox="0 0 24 24">
+        <path
+          d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"
+        />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M5 21h14" />
+      </symbol>
+      <symbol id="i-error" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v6m0 4h.01" />
+      </symbol>
+      <symbol id="i-release" viewBox="0 0 24 24">
+        <path
+          d="m12 3 2.2 4.5L19 9.8l-3.5 3.4.8 4.8-4.3-2.3L7.7 18l.8-4.8L5 9.8l4.8-2.3L12 3Z"
+        />
+        <path d="M18 3v3m-1.5-1.5h3" />
+      </symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24">
+        <path
+          d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"
+        />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24">
+        <path d="m9 18 6-6-6-6" />
+      </symbol>
+      <symbol id="i-external" viewBox="0 0 24 24">
+        <path d="M14 4h6v6m0-6-9 9" />
+        <path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" />
+      </symbol>
+      <symbol id="i-developer" viewBox="0 0 24 24">
+        <path d="m8 9-3 3 3 3m8-6 3 3-3 3m-2-9-4 12" />
+      </symbol>
+    </svg>
+
+    <header class="review-bar" aria-label="Prototype controls">
+      <div class="review-brand">
+        <span class="review-mark">EFA</span>
+        <div class="review-heading">
+          <strong>App info redesign</strong>
+          <span>Design verification · HTML prototype</span>
+        </div>
+      </div>
+      <div class="review-controls">
+        <div class="segmented" aria-label="Layout">
+          <button
+            class="segment"
+            type="button"
+            data-layout-option="wide"
+            aria-pressed="true"
+          >
+            Wide
+          </button>
+          <button
+            class="segment"
+            type="button"
+            data-layout-option="compact"
+            aria-pressed="false"
+          >
+            Compact
+          </button>
+        </div>
+        <div class="segmented" aria-label="Language">
+          <button
+            class="segment"
+            type="button"
+            data-language-option="en"
+            aria-pressed="true"
+          >
+            EN
+          </button>
+          <button
+            class="segment"
+            type="button"
+            data-language-option="zh"
+            aria-pressed="false"
+          >
+            中文
+          </button>
+        </div>
+        <select
+          class="review-select"
+          id="update-state"
+          aria-label="Update state"
+        >
+          <option value="current">Up to date</option>
+          <option value="available">Update available</option>
+          <option value="checking">Checking</option>
+          <option value="error">Error</option>
+        </select>
+        <label class="review-toggle">
+          <input id="developer-mode" type="checkbox" />
+          <span>Developer mode</span>
+        </label>
+      </div>
+    </header>
+
+    <main class="stage">
+      <section
+        class="app-viewport wide"
+        id="app-viewport"
+        aria-label="App info page preview"
+      >
+        <div class="app-scroll" id="app-scroll">
+          <header class="app-bar" id="app-bar">
+            <button
+              class="back-button"
+              type="button"
+              data-prototype-action="Back"
+              aria-label="Back"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use href="#i-back"></use>
+              </svg>
+            </button>
+            <h1 class="app-bar-title" data-i18n="pageTitle">Version</h1>
+          </header>
+
+          <div class="page-content">
+            <div class="page-heading">
+              <h2 data-i18n="pageTitle">Version</h2>
+            </div>
+
+            <section
+              class="release-overview"
+              id="release-overview"
+              data-state="current"
+            >
+              <div class="app-identity">
+                <img
+                  class="app-logo"
+                  src="../../apps/eve-fit-assistant/logo/logo.png"
+                  alt="EVE Fit Assistant"
+                />
+                <div class="identity-copy">
+                  <h3>EVE Fit Assistant</h3>
+                  <div class="identity-version">
+                    <span>v1.0.0-beta.11</span>
+                    <span data-i18n="buildNumberLabel">Build 5009</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="update-control" aria-live="polite">
+                <span class="update-icon" id="update-icon">
+                  <svg class="icon" aria-hidden="true">
+                    <use id="update-icon-use" href="#i-update"></use>
+                  </svg>
+                </span>
+                <div class="update-copy">
+                  <span class="update-title" id="update-title"
+                    >Check for Updates</span
+                  >
+                  <span class="update-subtitle">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span id="update-subtitle"
+                      >You're on the latest version</span
+                    >
+                  </span>
+                </div>
+                <button class="update-action" id="update-action" type="button">
+                  Check
+                </button>
+              </div>
+            </section>
+
+            <div class="info-grid">
+              <section class="console-panel application-panel">
+                <h2 class="group-label" data-i18n="application">Application</h2>
+                <div class="info-rows">
+                  <div class="info-row">
+                    <span class="info-label" data-i18n="appVersion"
+                      >App Version</span
+                    >
+                    <button class="info-value" id="app-version" type="button">
+                      1.0.0-beta.11
+                    </button>
+                  </div>
+                  <div class="info-row">
+                    <span class="info-label" data-i18n="buildNumber"
+                      >Build Number</span
+                    >
+                    <span class="info-value">5009</span>
+                  </div>
+                  <div class="info-row">
+                    <span class="info-label" data-i18n="packageName"
+                      >Package Name</span
+                    >
+                    <span class="info-value"
+                      >dev.efa_tech.eve_fit_assistant</span
+                    >
+                  </div>
+                </div>
+              </section>
+
+              <section class="console-panel data-panel">
+                <h2 class="group-label" data-i18n="dataManagement">
+                  Data Management
+                </h2>
+                <div class="info-rows">
+                  <div class="info-row">
+                    <span class="info-label" data-i18n="schemaVersion"
+                      >Data Schema Version</span
+                    >
+                    <span class="info-value">2</span>
+                  </div>
+                  <div class="info-row">
+                    <span class="info-label" data-i18n="rrsVersion"
+                      >Resource Resolution Version</span
+                    >
+                    <span class="info-value">3</span>
+                  </div>
+                  <div class="info-row">
+                    <span class="info-label" data-i18n="activeData"
+                      >Active Data Source</span
+                    >
+                    <span class="info-value" data-i18n="activeDataValue"
+                      >Tranquility</span
+                    >
+                  </div>
+                  <div class="info-row">
+                    <span class="info-label" data-i18n="channel">Channel</span>
+                    <span class="info-value">stable</span>
+                  </div>
+                  <div class="info-row">
+                    <span class="info-label" data-i18n="cadence"
+                      >Update Cadence</span
+                    >
+                    <span class="info-value" data-i18n="cadenceValue"
+                      >Weekly</span
+                    >
+                  </div>
+                </div>
+              </section>
+
+              <section class="console-panel support-panel">
+                <h2 class="group-label" data-i18n="support">
+                  Support &amp; releases
+                </h2>
+                <div class="support-actions">
+                  <button
+                    class="action-row"
+                    type="button"
+                    data-prototype-action="Release Notes"
+                  >
+                    <span class="action-icon">
+                      <svg class="icon" aria-hidden="true">
+                        <use href="#i-release"></use>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title" data-i18n="releaseNotes"
+                        >Release Notes</span
+                      >
+                      <span
+                        class="action-subtitle"
+                        data-i18n="releaseNotesHint"
+                      >
+                        App changes and announcements
+                      </span>
+                    </span>
+                    <span
+                      class="unread-badge"
+                      data-i18n-aria="unreadLabel"
+                      aria-label="2 unread"
+                      >2</span
+                    >
+                    <svg class="icon row-trailing" aria-hidden="true">
+                      <use href="#i-chevron"></use>
+                    </svg>
+                  </button>
+                  <button
+                    class="action-row"
+                    type="button"
+                    data-prototype-action="Sponsor Us"
+                  >
+                    <span class="action-icon">
+                      <svg class="icon" aria-hidden="true">
+                        <use href="#i-heart"></use>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title" data-i18n="sponsor"
+                        >Sponsor Us</span
+                      >
+                      <span class="action-subtitle" data-i18n="sponsorHint">
+                        Support EFA development
+                      </span>
+                    </span>
+                    <svg class="icon row-trailing" aria-hidden="true">
+                      <use href="#i-external"></use>
+                    </svg>
+                  </button>
+                </div>
+              </section>
+            </div>
+
+            <section
+              class="console-panel developer-panel"
+              id="developer-panel"
+              hidden
+            >
+              <h2 class="group-label" data-i18n="developer">Developer</h2>
+              <button
+                class="action-row"
+                type="button"
+                data-prototype-action="Developer Settings"
+              >
+                <span class="action-icon">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#i-developer"></use>
+                  </svg>
+                </span>
+                <span class="action-copy">
+                  <span class="action-title" data-i18n="developerSettings"
+                    >Developer Settings</span
+                  >
+                  <span class="action-subtitle" data-i18n="developerHint">
+                    Diagnostics and experimental tools
+                  </span>
+                </span>
+                <svg class="icon row-trailing" aria-hidden="true">
+                  <use href="#i-chevron"></use>
+                </svg>
+              </button>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <dialog id="developer-dialog" aria-labelledby="developer-dialog-title">
+      <h2 id="developer-dialog-title" data-i18n="enableDeveloperTitle">
+        Enable developer mode?
+      </h2>
+      <p data-i18n="enableDeveloperDescription">
+        This will unlock developer-facing interfaces and capabilities.
+      </p>
+      <div class="dialog-actions">
+        <button
+          class="dialog-button"
+          id="cancel-developer"
+          type="button"
+          data-i18n="cancel"
+        >
+          Cancel
+        </button>
+        <button
+          class="dialog-button primary"
+          id="confirm-developer"
+          type="button"
+          data-i18n="confirm"
+        >
+          Confirm
+        </button>
+      </div>
+    </dialog>
+
+    <script>
+      const translations = {
+        en: {
+          pageTitle: "Version",
+          buildNumberLabel: "Build 5009",
+          application: "Application",
+          appVersion: "App Version",
+          buildNumber: "Build Number",
+          packageName: "Package Name",
+          dataManagement: "Data Management",
+          schemaVersion: "Data Schema Version",
+          rrsVersion: "Resource Resolution Version",
+          activeData: "Active Data Source",
+          activeDataValue: "Tranquility",
+          channel: "Channel",
+          cadence: "Update Cadence",
+          cadenceValue: "Weekly",
+          support: "Support & releases",
+          releaseNotes: "Release Notes",
+          releaseNotesHint: "App changes and announcements",
+          unreadLabel: "2 unread",
+          sponsor: "Sponsor Us",
+          sponsorHint: "Support EFA development",
+          developer: "Developer",
+          developerSettings: "Developer Settings",
+          developerHint: "Diagnostics and experimental tools",
+          enableDeveloperTitle: "Enable developer mode?",
+          enableDeveloperDescription:
+            "This will unlock developer-facing interfaces and capabilities.",
+          cancel: "Cancel",
+          confirm: "Confirm",
+          updateTitle: "Check for Updates",
+          currentStatus: "You're on the latest version",
+          availableStatus: "v1.0.0-beta.12 Available",
+          availableHint: "You can also download this update manually.",
+          checkingStatus: "Checking for updates…",
+          errorStatus:
+            "[E23011] The app release information could not be refreshed. Try checking for updates again.",
+          check: "Check",
+          retry: "Retry",
+          viewUpdate: "View update",
+          prototypeNotice: (action) =>
+            `Prototype only: ${action} would open here.`,
+        },
+        zh: {
+          pageTitle: "版本信息",
+          buildNumberLabel: "构建号 5009",
+          application: "应用信息",
+          appVersion: "应用版本",
+          buildNumber: "构建号",
+          packageName: "包名",
+          dataManagement: "数据管理",
+          schemaVersion: "数据模式版本",
+          rrsVersion: "资源解析规则版本",
+          activeData: "当前数据源",
+          activeDataValue: "宁静",
+          channel: "频道",
+          cadence: "更新频率",
+          cadenceValue: "每周",
+          support: "支持与发布",
+          releaseNotes: "发布说明",
+          releaseNotesHint: "应用更新与公告",
+          unreadLabel: "2 条未读",
+          sponsor: "赞助我们",
+          sponsorHint: "支持 EFA 的持续开发",
+          developer: "开发者",
+          developerSettings: "开发者设置",
+          developerHint: "诊断与实验性工具",
+          enableDeveloperTitle: "启用开发者模式？",
+          enableDeveloperDescription: "这将解锁面向开发者的界面与功能。",
+          cancel: "取消",
+          confirm: "确认",
+          updateTitle: "检查更新",
+          currentStatus: "已是最新版本",
+          availableStatus: "v1.0.0-beta.12 已发布",
+          availableHint: "您也可以手动下载此更新。",
+          checkingStatus: "正在检查更新…",
+          errorStatus: "[E23011] 无法刷新应用版本信息。请重新检查更新。",
+          check: "检查",
+          retry: "重试",
+          viewUpdate: "查看更新",
+          prototypeNotice: (action) => `原型预览：此处将打开${action}。`,
+        },
+      };
+
+      const state = {
+        language: "en",
+        layout: "wide",
+        update: "current",
+        versionTaps: 0,
+        versionTapTimer: null,
+        updateTimer: null,
+        toastTimer: null,
+      };
+
+      const viewport = document.querySelector("#app-viewport");
+      const appScroll = document.querySelector("#app-scroll");
+      const appBar = document.querySelector("#app-bar");
+      const releaseOverview = document.querySelector("#release-overview");
+      const updateTitle = document.querySelector("#update-title");
+      const updateSubtitle = document.querySelector("#update-subtitle");
+      const updateAction = document.querySelector("#update-action");
+      const updateIconUse = document.querySelector("#update-icon-use");
+      const updateState = document.querySelector("#update-state");
+      const developerMode = document.querySelector("#developer-mode");
+      const developerPanel = document.querySelector("#developer-panel");
+      const developerDialog = document.querySelector("#developer-dialog");
+      const toast = document.querySelector("#toast");
+
+      function text(key) {
+        return translations[state.language][key];
+      }
+
+      function applyLanguage(language) {
+        state.language = language;
+        document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+        document
+          .querySelectorAll("[data-language-option]")
+          .forEach((button) => {
+            button.setAttribute(
+              "aria-pressed",
+              String(button.dataset.languageOption === language),
+            );
+          });
+        document.querySelectorAll("[data-i18n]").forEach((element) => {
+          element.textContent = text(element.dataset.i18n);
+        });
+        document.querySelectorAll("[data-i18n-aria]").forEach((element) => {
+          element.setAttribute("aria-label", text(element.dataset.i18nAria));
+        });
+        renderUpdateState();
+      }
+
+      function applyLayout(layout) {
+        state.layout = layout;
+        viewport.classList.toggle("wide", layout === "wide");
+        viewport.classList.toggle("compact", layout === "compact");
+        document.querySelectorAll("[data-layout-option]").forEach((button) => {
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.layoutOption === layout),
+          );
+        });
+        appScroll.scrollTop = 0;
+        appBar.classList.remove("is-scrolled");
+      }
+
+      function renderUpdateState() {
+        const currentState = state.update;
+        releaseOverview.dataset.state = currentState;
+        updateState.value = currentState;
+        updateAction.disabled = currentState === "checking";
+        updateAction.replaceChildren();
+
+        const statusByState = {
+          current: text("currentStatus"),
+          available: text("availableStatus"),
+          checking: text("checkingStatus"),
+          error: text("errorStatus"),
+        };
+        const actionByState = {
+          current: text("check"),
+          available: text("viewUpdate"),
+          error: text("retry"),
+        };
+
+        updateTitle.textContent =
+          currentState === "available"
+            ? text("availableStatus")
+            : text("updateTitle");
+        updateSubtitle.textContent =
+          currentState === "available"
+            ? text("availableHint")
+            : statusByState[currentState];
+        updateAction.textContent = actionByState[currentState] || "";
+        updateIconUse.setAttribute(
+          "href",
+          currentState === "available"
+            ? "#i-download"
+            : currentState === "error"
+              ? "#i-error"
+              : "#i-update",
+        );
+
+        if (currentState === "checking") {
+          const spinner = document.createElement("span");
+          spinner.className = "spinner";
+          spinner.setAttribute("aria-hidden", "true");
+          updateAction.append(spinner);
+          updateAction.setAttribute("aria-label", text("checkingStatus"));
+        } else {
+          updateAction.removeAttribute("aria-label");
+        }
+      }
+
+      function setUpdateState(nextState) {
+        window.clearTimeout(state.updateTimer);
+        state.update = nextState;
+        renderUpdateState();
+      }
+
+      function showToast(action) {
+        window.clearTimeout(state.toastTimer);
+        const localizedAction =
+          {
+            "Release Notes": text("releaseNotes"),
+            "Sponsor Us": text("sponsor"),
+            "Developer Settings": text("developerSettings"),
+            Back: state.language === "zh" ? "返回" : "Back",
+            "Update details": text("availableStatus"),
+          }[action] || action;
+        toast.textContent = text("prototypeNotice")(localizedAction);
+        toast.classList.add("visible");
+        state.toastTimer = window.setTimeout(
+          () => toast.classList.remove("visible"),
+          2600,
+        );
+      }
+
+      document.querySelectorAll("[data-layout-option]").forEach((button) => {
+        button.addEventListener("click", () =>
+          applyLayout(button.dataset.layoutOption),
+        );
+      });
+
+      document.querySelectorAll("[data-language-option]").forEach((button) => {
+        button.addEventListener("click", () =>
+          applyLanguage(button.dataset.languageOption),
+        );
+      });
+
+      document.querySelectorAll("[data-prototype-action]").forEach((button) => {
+        button.addEventListener("click", () =>
+          showToast(button.dataset.prototypeAction),
+        );
+      });
+
+      updateState.addEventListener("change", () =>
+        setUpdateState(updateState.value),
+      );
+
+      updateAction.addEventListener("click", () => {
+        if (state.update === "available") {
+          showToast("Update details");
+          return;
+        }
+        setUpdateState("checking");
+        state.updateTimer = window.setTimeout(
+          () => setUpdateState("current"),
+          1100,
+        );
+      });
+
+      developerMode.addEventListener("change", () => {
+        developerPanel.hidden = !developerMode.checked;
+      });
+
+      document.querySelector("#app-version").addEventListener("click", () => {
+        if (developerMode.checked) return;
+        window.clearTimeout(state.versionTapTimer);
+        state.versionTaps += 1;
+        state.versionTapTimer = window.setTimeout(() => {
+          state.versionTaps = 0;
+        }, 2000);
+        if (state.versionTaps >= 5) {
+          state.versionTaps = 0;
+          window.clearTimeout(state.versionTapTimer);
+          developerDialog.showModal();
+        }
+      });
+
+      document
+        .querySelector("#cancel-developer")
+        .addEventListener("click", () => {
+          developerDialog.close();
+        });
+
+      document
+        .querySelector("#confirm-developer")
+        .addEventListener("click", () => {
+          developerMode.checked = true;
+          developerPanel.hidden = false;
+          developerDialog.close();
+        });
+
+      appScroll.addEventListener(
+        "scroll",
+        () => appBar.classList.toggle("is-scrolled", appScroll.scrollTop > 0),
+        { passive: true },
+      );
+
+      const parameters = new URLSearchParams(window.location.search);
+      const requestedLayout = parameters.get("layout");
+      const requestedLanguage = parameters.get("lang");
+      const requestedUpdate = parameters.get("state");
+      applyLayout(
+        requestedLayout === "compact" || requestedLayout === "wide"
+          ? requestedLayout
+          : window.innerWidth < 720
+            ? "compact"
+            : "wide",
+      );
+      applyLanguage(requestedLanguage === "zh" ? "zh" : "en");
+      if (
+        ["current", "available", "checking", "error"].includes(requestedUpdate)
+      ) {
+        setUpdateState(requestedUpdate);
+      }
+      developerMode.checked = parameters.get("developer") === "1";
+      developerPanel.hidden = !developerMode.checked;
+    </script>
+  </body>
+</html>

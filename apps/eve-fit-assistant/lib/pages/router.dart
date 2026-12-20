@@ -27,7 +27,6 @@ import "package:eve_fit_assistant/pages/setting/data/checkout_management.dart";
 import "package:eve_fit_assistant/pages/setting/data/storage.dart";
 import "package:eve_fit_assistant/pages/setting/developer-tools/page.dart";
 import "package:eve_fit_assistant/pages/setting/developer/page.dart";
-import "package:eve_fit_assistant/pages/setting/version/page.dart";
 import "package:eve_fit_assistant/pages/view.dart";
 import "package:eve_fit_assistant/pages/workspace/create-fit/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/fitting/page.dart";

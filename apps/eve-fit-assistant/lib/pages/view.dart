@@ -12,6 +12,7 @@ import "package:eve_fit_assistant/presentations/legacy/market/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/report/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/shell.dart";
 import "package:eve_fit_assistant/presentations/legacy/type_database/page.dart";
+import "package:eve_fit_assistant/presentations/legacy/version/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/dialog.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/feed_page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/manual/page.dart";
@@ -19,6 +20,7 @@ import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/report/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/shell.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/version/page.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -62,6 +64,18 @@ class TypeDatabasePage extends ConsumerWidget {
       switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
         AppPresentation.legacy => const LegacyTypeDatabasePage(),
         AppPresentation.multipurpose => const MultipurposeTypeDatabasePage(),
+      };
+}
+
+@RoutePage()
+class VersionPage extends ConsumerWidget {
+  const VersionPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+        AppPresentation.legacy => const LegacyVersionPage(),
+        AppPresentation.multipurpose => const MultipurposeVersionPage(),
       };
 }
 

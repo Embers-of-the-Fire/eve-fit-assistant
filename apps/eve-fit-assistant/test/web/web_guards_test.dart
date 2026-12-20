@@ -16,12 +16,14 @@ import "package:eve_fit_assistant/features/remote_content/dio_factory.dart";
 import "package:eve_fit_assistant/features/schema_guard/migration_gate.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/setting/page.dart";
+import "package:eve_fit_assistant/pages/view.dart" show VersionPage;
 import "package:eve_fit_assistant/storage/repo/providers.dart";
 import "package:eve_fit_assistant/storage/repo/release_sync.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:package_info_plus/package_info_plus.dart";
 import "package:fpdart/fpdart.dart";
 
 import "../test_helpers.dart";
@@ -85,6 +87,48 @@ void main() {
       expect(find.byIcon(Icons.info_outline), findsOneWidget);
       // …but no unread badge is shown and the feed count never surfaces.
       expect(find.text("99"), findsNothing);
+    });
+  });
+
+  group("VersionPage on web", () {
+    testWidgets("hides native update and release-note actions", (tester) async {
+      PackageInfo.setMockInitialValues(
+        appName: "EVE Fit Assistant",
+        packageName: "dev.efa_tech.eve_fit_assistant",
+        version: "1.0.0-beta.11",
+        buildNumber: "5009",
+        buildSignature: "test",
+      );
+      const setting = AppSetting(
+        locale: Locale.zh,
+        enableDebugLog: false,
+        shipSelectListDisplayVariant: TypeListDisplayVariant.marketGroup,
+        showCheckoutImpactWarnings: true,
+        typeListReturnBehavior: TypeListReturnBehavior.previousPage,
+        developerMode: false,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appSettingServiceProvider.overrideWithValue(setting),
+            activeCheckoutProvider.overrideWithValue(const None()),
+            unreadAnnouncementCountProvider.overrideWith((_) => 99),
+            appReleaseCheckStatusProvider.overrideWith(
+              (_) => throw StateError("The web page must not read release checks"),
+            ),
+          ],
+          child: testApp(const Material(child: VersionPage())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text("检查更新"), findsNothing);
+      expect(find.text("发布说明"), findsNothing);
+      expect(find.text("99"), findsNothing);
+      expect(find.text("赞助我们"), findsOneWidget);
+      expect(find.text("dev.efa_tech.eve_fit_assistant"), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

@@ -1,13 +1,11 @@
 import "dart:async";
 
 import "package:efa_error/efa_error.dart";
-import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_gate.dart";
+import "package:eve_fit_assistant/features/app_update/check_updates.dart";
 import "package:eve_fit_assistant/features/app_update/errors.dart";
-import "package:eve_fit_assistant/storage/repo/providers.dart"
-    show appReleaseCheckStatusProvider, repoServiceProvider;
+import "package:eve_fit_assistant/storage/repo/providers.dart" show appReleaseCheckStatusProvider;
 import "package:eve_fit_assistant/storage/repo/release_sync.dart";
-import "package:eve_fit_assistant/storage/setting/setting.dart" show appSettingServiceProvider;
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -38,37 +36,12 @@ class _AppUpdateCheckTileState extends ConsumerState<AppUpdateCheckTile> {
       _checking = true;
       _checkError = null;
     });
-    try {
-      final settings = ref.read(appSettingServiceProvider);
-      final channel = settings.remoteContent.channel;
-      if (settings.remoteContent.enabled && channel.isNotEmpty) {
-        // Sync the generation metadata first so the release pointer cache is
-        // refreshed before the status provider re-reads it. If the sync fails
-        // the cached pointer is stale, so surface the failure instead of
-        // reporting a status derived from outdated data.
-        final syncResult = await ref.read(repoServiceProvider).syncChannelGeneration(channel);
-        if (syncResult.isLeft()) {
-          final failure = syncResult.getLeft().toNullable()!;
-          if (failure.cancelled) return;
-          error("App update generation refresh failed: $failure");
-          if (mounted) setState(() => _checkError = appUpdateCheckError(failure));
-          return;
-        }
-      }
-      ref.invalidate(appReleaseCheckStatusProvider);
-      // Await the fresh check so the spinner reflects real progress; failures
-      // surface through the provider as AsyncError. The timeout bounds the
-      // wait since failed providers are retried automatically with backoff.
-      await ref
-          .read(appReleaseCheckStatusProvider.future)
-          .then((_) => null)
-          .timeout(const Duration(seconds: 20));
-    } on Object catch (e, stackTrace) {
-      error("App update check failed: $e", stackTrace: stackTrace);
-      if (mounted) setState(() => _checkError = appUpdateCheckError(e));
-    } finally {
-      if (mounted) setState(() => _checking = false);
-    }
+    final failure = await checkAppReleaseUpdates(ref);
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _checkError = failure;
+    });
   }
 
   @override
