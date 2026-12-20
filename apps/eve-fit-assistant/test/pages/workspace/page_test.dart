@@ -53,7 +53,7 @@ Widget _buildWorkspace({
 );
 
 void main() {
-  testWidgets("multipurpose workspace shows a dismissible update above the grid", (tester) async {
+  testWidgets("multipurpose workspace shows a dismissible update above search", (tester) async {
     await tester.pumpWidget(
       _buildWorkspace(
         width: 700,
@@ -63,13 +63,37 @@ void main() {
     );
 
     final notice = find.text("有新的游戏数据可用");
-    final grid = find.byType(GridView);
-    expect(tester.getBottomLeft(notice).dy, lessThan(tester.getTopLeft(grid).dy));
-    final height = tester.getSize(grid).height;
+    final search = find.byType(TextField);
+    final before = tester.getTopLeft(search).dy;
+    expect(tester.getBottomLeft(notice).dy, lessThan(before));
     await tester.tap(find.byIcon(Icons.close));
     await tester.pump();
     expect(notice, findsNothing);
-    expect(tester.getSize(grid).height, greaterThan(height));
+    expect(tester.getTopLeft(search).dy, lessThan(before));
+  });
+
+  testWidgets("phone search matches a localized group and clears empty results", (tester) async {
+    await tester.pumpWidget(
+      _buildWorkspace(
+        width: 360,
+        page: const MediaQuery(
+          data: MediaQueryData(size: Size(360, 600), textScaler: TextScaler.linear(1.6)),
+          child: MultipurposeWorkspacePage(),
+        ),
+      ),
+    );
+    final search = find.byType(TextField);
+    await tester.enterText(search, "新伊甸");
+    await tester.pump();
+    expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.precision_manufacturing_outlined), findsNothing);
+    await tester.enterText(search, "no-such-tool");
+    await tester.pump();
+    expect(find.text("没有匹配的工具"), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.clear));
+    await tester.pump();
+    expect(find.byIcon(Icons.precision_manufacturing_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
   });
 
   testWidgets("one-column width renders compact list cards", (tester) async {

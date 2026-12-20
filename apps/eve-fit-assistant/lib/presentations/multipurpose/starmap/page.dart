@@ -2,6 +2,7 @@ import "package:auto_route/auto_route.dart";
 import "package:efa_error/efa_error.dart";
 import "package:efa_universe/efa_universe.dart";
 import "package:eve_fit_assistant/components/error/app_error_view.dart";
+import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/features/starmap/data.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/starmap/chart.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
@@ -17,10 +18,11 @@ class StarMapPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final atlas = ref.watch(starAtlasProvider);
     final data = atlas.asData?.value;
-    if (data != null) return _MapView(data, key: ObjectKey(data));
-    return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.starMap)),
-      body: atlas.isLoading
+    return Layout(
+      title: context.l10n.starMap,
+      child: data != null
+          ? _MapView(data, key: ObjectKey(data))
+          : atlas.isLoading
           ? const Center(child: CircularProgressIndicator())
           : AppErrorView(
               error: Errors.starMapLoadFailed(),
@@ -192,8 +194,20 @@ class _MapViewState extends ConsumerState<_MapView> {
     );
   }
 
-  Widget _spaceSelector() => Material(
-    borderRadius: BorderRadius.circular(24),
+  Widget _controlPanel({required Widget child, bool outlined = true}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: outlined ? BorderSide(color: scheme.outlineVariant) : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+
+  Widget _spaceSelector() => _controlPanel(
     child: SizedBox(
       width: 200,
       child: Padding(
@@ -228,114 +242,108 @@ class _MapViewState extends ConsumerState<_MapView> {
     final l = context.l10n;
     final settings = ref.watch(appSettingServiceProvider);
     final schematic = settings.starMapSchematic;
-    return Scaffold(
-      appBar: AppBar(title: Text(l.starMap)),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, bounds) {
-            final wide = bounds.maxWidth >= 840;
-            final chart = Stack(
-              fit: StackFit.expand,
-              children: [
-                StarChart(
-                  atlas: atlas,
-                  space: space,
-                  schematic: schematic,
-                  selected: selected,
-                  camera: camera,
-                  focusRevision: focusRevision,
-                  showLines: settings.starMapLines,
-                  showLabels: settings.starMapLabels,
-                  color: MapColor.values.asNameMap()[settings.starMapColor] ?? MapColor.security,
-                  onSelect: (id) => select(id, focus: id != null && !atlas.systems.containsKey(id)),
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final wide = bounds.maxWidth >= 840;
+        final chart = Stack(
+          fit: StackFit.expand,
+          children: [
+            StarChart(
+              atlas: atlas,
+              space: space,
+              schematic: schematic,
+              selected: selected,
+              camera: camera,
+              focusRevision: focusRevision,
+              showLines: settings.starMapLines,
+              showLabels: settings.starMapLabels,
+              color: MapColor.values.asNameMap()[settings.starMapColor] ?? MapColor.security,
+              onSelect: (id) => select(id, focus: id != null && !atlas.systems.containsKey(id)),
+            ),
+            Positioned(
+              top: 8,
+              left: 8,
+              child: _controlPanel(
+                outlined: false,
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(value: true, label: Text(l.starMapSchematic)),
+                    ButtonSegment(value: false, label: Text(l.starMapPhysical)),
+                  ],
+                  selected: {schematic},
+                  onSelectionChanged: (v) => ref
+                      .read(appSettingServiceProvider.notifier)
+                      .update((s) => s.copyWith(starMapSchematic: v.single)),
                 ),
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: Material(
-                    borderRadius: BorderRadius.circular(24),
-                    child: SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      segments: [
-                        ButtonSegment(value: true, label: Text(l.starMapSchematic)),
-                        ButtonSegment(value: false, label: Text(l.starMapPhysical)),
-                      ],
-                      selected: {schematic},
-                      onSelectionChanged: (v) => ref
-                          .read(appSettingServiceProvider.notifier)
-                          .update((s) => s.copyWith(starMapSchematic: v.single)),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 10,
-                  bottom: 10,
-                  right: 70,
-                  child: Align(alignment: Alignment.bottomLeft, child: _spaceSelector()),
-                ),
-                Positioned(
-                  right: 10,
-                  top: 10,
-                  bottom: 10,
-                  child: Align(
-                    alignment: Alignment.bottomRight,
-                    child: Material(
-                      borderRadius: BorderRadius.circular(24),
-                      child: Wrap(
-                        direction: Axis.vertical,
-                        textDirection: TextDirection.rtl,
-                        children: [
-                          IconButton(
-                            tooltip: l.starMapSearch,
-                            icon: const Icon(Icons.search),
-                            onPressed: search,
-                          ),
-                          IconButton(
-                            tooltip: l.starMapSettings,
-                            icon: const Icon(Icons.tune),
-                            onPressed: displaySettings,
-                          ),
-                          IconButton(
-                            tooltip: l.starMapZoomIn,
-                            icon: const Icon(Icons.add),
-                            onPressed: () => camera.zoom(1.6),
-                          ),
-                          IconButton(
-                            tooltip: l.starMapZoomOut,
-                            icon: const Icon(Icons.remove),
-                            onPressed: () => camera.zoom(1 / 1.6),
-                          ),
-                          IconButton(
-                            tooltip: l.starMapFit,
-                            icon: const Icon(Icons.fit_screen),
-                            onPressed: () {
-                              select(null);
-                              camera.reset();
-                            },
-                          ),
-                        ],
+              ),
+            ),
+            Positioned(
+              left: 10,
+              bottom: 10,
+              right: 70,
+              child: Align(alignment: Alignment.bottomLeft, child: _spaceSelector()),
+            ),
+            Positioned(
+              right: 10,
+              top: 10,
+              bottom: 10,
+              child: Align(
+                alignment: Alignment.bottomRight,
+                child: _controlPanel(
+                  child: Wrap(
+                    direction: Axis.vertical,
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      IconButton(
+                        tooltip: l.starMapSearch,
+                        icon: const Icon(Icons.search),
+                        onPressed: search,
                       ),
-                    ),
+                      IconButton(
+                        tooltip: l.starMapSettings,
+                        icon: const Icon(Icons.tune),
+                        onPressed: displaySettings,
+                      ),
+                      IconButton(
+                        tooltip: l.starMapZoomIn,
+                        icon: const Icon(Icons.add),
+                        onPressed: () => camera.zoom(1.6),
+                      ),
+                      IconButton(
+                        tooltip: l.starMapZoomOut,
+                        icon: const Icon(Icons.remove),
+                        onPressed: () => camera.zoom(1 / 1.6),
+                      ),
+                      IconButton(
+                        tooltip: l.starMapFit,
+                        icon: const Icon(Icons.fit_screen),
+                        onPressed: () {
+                          select(null);
+                          camera.reset();
+                        },
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            );
-            final id = selected;
-            return Flex(
-              direction: wide ? Axis.horizontal : Axis.vertical,
-              children: [
-                Expanded(child: chart),
-                if (id != null)
-                  SizedBox(
-                    width: wide ? 300 : null,
-                    height: wide ? null : bounds.maxHeight * .32,
-                    child: _inspector(id),
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
+              ),
+            ),
+          ],
+        );
+        final id = selected;
+        return Flex(
+          direction: wide ? Axis.horizontal : Axis.vertical,
+          children: [
+            Expanded(child: chart),
+            if (id != null)
+              SizedBox(
+                width: wide ? 300 : null,
+                height: wide ? null : bounds.maxHeight * .32,
+                child: _inspector(id),
+              ),
+          ],
+        );
+      },
     );
   }
 

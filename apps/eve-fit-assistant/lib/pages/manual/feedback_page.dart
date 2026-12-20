@@ -4,7 +4,6 @@ import "package:auto_route/auto_route.dart";
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
 import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
-import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
 import "package:eve_fit_assistant/features/report/errors.dart";
@@ -15,10 +14,26 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:url_launcher/url_launcher.dart";
 
-@RoutePage()
-class ManualFeedbackPage extends ConsumerStatefulWidget {
-  const ManualFeedbackPage({required this.kind, super.key, this.docId, this.docTitle});
+typedef ManualFeedbackBuilder =
+    Widget Function(
+      BuildContext context,
+      String title,
+      String? docId,
+      Widget? reportedPage,
+      Widget fields,
+      Widget submit,
+    );
 
+class ManualFeedbackForm extends ConsumerStatefulWidget {
+  const ManualFeedbackForm({
+    required this.kind,
+    required this.builder,
+    super.key,
+    this.docId,
+    this.docTitle,
+  });
+
+  final ManualFeedbackBuilder builder;
   final ManualFeedbackKind kind;
 
   /// Path-joined id of the document being reported (e.g. `fitting/modules`);
@@ -30,10 +45,10 @@ class ManualFeedbackPage extends ConsumerStatefulWidget {
   final String? docTitle;
 
   @override
-  ConsumerState<ManualFeedbackPage> createState() => _ManualFeedbackPageState();
+  ConsumerState<ManualFeedbackForm> createState() => _ManualFeedbackFormState();
 }
 
-class _ManualFeedbackPageState extends ConsumerState<ManualFeedbackPage> {
+class _ManualFeedbackFormState extends ConsumerState<ManualFeedbackForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleCtrl;
   final _descriptionCtrl = TextEditingController();
@@ -41,7 +56,7 @@ class _ManualFeedbackPageState extends ConsumerState<ManualFeedbackPage> {
   bool _submitting = false;
   bool _includeMetadata = true;
 
-  final _api = ManualFeedbackApi();
+  late final _api = ManualFeedbackApi();
 
   @override
   void initState() {
@@ -59,78 +74,45 @@ class _ManualFeedbackPageState extends ConsumerState<ManualFeedbackPage> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_submitting,
-    child: Layout(
-      title: switch (widget.kind) {
+    child: widget.builder(
+      context,
+      switch (widget.kind) {
         ManualFeedbackKind.report => context.l10n.manualReportPageTitle,
         ManualFeedbackKind.question => context.l10n.manualQuestionPageTitle,
       },
-      child: Column(
-        children: [
-          Expanded(
-            child: Form(
-              key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (widget.kind == ManualFeedbackKind.report && widget.docId != null) ...[
-                    _buildReportedPageCard(),
-                    const SizedBox(height: 16),
-                  ],
-                  _buildCard([
-                    _buildField(
-                      context.l10n.reportFieldTitle,
-                      _titleCtrl,
-                      hint: context.l10n.reportFieldTitleHint,
-                      required: context.l10n.reportFieldTitleRequired,
-                    ),
-                    const SizedBox(height: 16),
-                    _buildField(
-                      context.l10n.manualFeedbackFieldDescription,
-                      _descriptionCtrl,
-                      minLines: 4,
-                      hint: context.l10n.manualFeedbackFieldDescriptionHint,
-                      required: context.l10n.manualFeedbackFieldDescriptionRequired,
-                    ),
-                    const SizedBox(height: 16),
-                    _buildMetadataToggle(),
-                  ]),
-                  const SizedBox(height: 32),
-                ],
-              ),
+      widget.docId,
+      widget.kind == ManualFeedbackKind.report && widget.docId != null
+          ? ListTile(
+              leading: const Icon(Icons.article_outlined),
+              title: Text(widget.docTitle ?? widget.docId!),
+              subtitle: Text("/manual/${widget.docId}"),
+            )
+          : null,
+      Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildField(
+              context.l10n.reportFieldTitle,
+              _titleCtrl,
+              hint: context.l10n.reportFieldTitleHint,
+              required: context.l10n.reportFieldTitleRequired,
             ),
-          ),
-          _buildSubmitButton(),
-        ],
-      ),
-    ),
-  );
-
-  Widget _buildReportedPageCard() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8, left: 4),
-        child: Text(
-          context.l10n.manualFeedbackReportedPage,
-          style: context.theme.textTheme.labelLarge?.copyWith(
-            color: context.theme.colorScheme.onSurfaceVariant,
-          ),
+            const SizedBox(height: 16),
+            _buildField(
+              context.l10n.manualFeedbackFieldDescription,
+              _descriptionCtrl,
+              minLines: 4,
+              hint: context.l10n.manualFeedbackFieldDescriptionHint,
+              required: context.l10n.manualFeedbackFieldDescriptionRequired,
+            ),
+            const SizedBox(height: 16),
+            _buildMetadataToggle(),
+          ],
         ),
       ),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.article_outlined),
-          title: Text(widget.docTitle ?? widget.docId!),
-          subtitle: Text("/manual/${widget.docId}"),
-        ),
-      ),
-    ],
-  );
-
-  Widget _buildCard(List<Widget> children) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      _buildSubmitButton(),
     ),
   );
 

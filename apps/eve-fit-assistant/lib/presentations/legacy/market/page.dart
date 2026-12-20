@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:auto_route/annotations.dart";
+// Legacy market presentation; route selection lives in pages/view.dart.
 import "package:eve_fit_assistant/components/list/eve_select_list.dart";
 import "package:eve_fit_assistant/features/market_price/state/market_order_service.dart";
 import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
@@ -11,9 +11,8 @@ import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-@RoutePage()
-class MarketCenterPage extends ConsumerWidget {
-  const MarketCenterPage({super.key});
+class LegacyMarketCenterPage extends ConsumerWidget {
+  const LegacyMarketCenterPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

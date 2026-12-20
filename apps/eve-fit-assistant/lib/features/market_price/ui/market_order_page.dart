@@ -5,6 +5,7 @@ import "package:eve_fit_assistant/constant/assets.dart";
 import "package:eve_fit_assistant/features/market_price/models/market_order.dart";
 import "package:eve_fit_assistant/features/market_price/state/market_order_service.dart";
 import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
+import "package:eve_fit_assistant/features/market_price/ui/market_order_format.dart";
 import "package:eve_fit_assistant/features/market_price/ui/market_quote.dart";
 import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -157,20 +158,6 @@ class _OrderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = context.l10n;
-    final time = order.expires.difference(DateTime.now());
-    final remaining = switch (time) {
-      Duration(inDays: > 0) =>
-        "${time.inDays}${loc.marketDays} ${time.inHours % 24}${loc.marketHours}",
-      Duration(inHours: > 0) =>
-        "${time.inHours}${loc.marketHours} ${time.inMinutes % 60}${loc.marketMinutes}",
-      _ => "${time.isNegative ? 0 : time.inMinutes}${loc.marketMinutes}",
-    };
-    final range = switch (order.range) {
-      "station" => loc.marketStation,
-      "solarsystem" => loc.marketSystem,
-      "region" => loc.marketRegionRange,
-      _ => "${order.range} ${loc.marketJumps}",
-    };
     return ListTile(
       title: Wrap(
         alignment: WrapAlignment.spaceBetween,
@@ -180,9 +167,9 @@ class _OrderTile extends StatelessWidget {
       subtitle: Wrap(
         spacing: 12,
         children: [
-          Text("${loc.marketExpires}: $remaining"),
+          Text("${loc.marketExpires}: ${marketOrderRemaining(context, order)}"),
           if (order.minimum > 1) Text("${loc.marketMinimum}: ${order.minimum}"),
-          if (order.buy) Text("${loc.marketRange}: $range"),
+          if (order.buy) Text("${loc.marketRange}: ${marketOrderRange(context, order)}"),
         ],
       ),
     );
