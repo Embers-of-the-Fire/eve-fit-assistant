@@ -41,6 +41,7 @@ commit_parsers = [
   { message = "^fix", group = "Fixed" },
   { message = "^perf", group = "Changed" },
   { message = "^docs", group = "Documentation" },
+  { message = "^refactor", group = "Refactor" },
   { message = "^chore\\(deps\\)", group = "Dependencies" },
   { message = "^chore", group = "Chore" },
 ]
