@@ -13,7 +13,6 @@ import "package:eve_fit_assistant/pages/platform/post_page.dart";
 import "package:eve_fit_assistant/pages/platform/ship_page.dart";
 import "package:eve_fit_assistant/pages/platform/ships_page.dart";
 import "package:eve_fit_assistant/pages/report/external_links_page.dart";
-import "package:eve_fit_assistant/pages/report/page.dart";
 import "package:eve_fit_assistant/pages/setting/account/login_page.dart";
 import "package:eve_fit_assistant/pages/setting/account/page.dart";
 import "package:eve_fit_assistant/pages/setting/account/register_page.dart";

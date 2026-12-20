@@ -5,7 +5,7 @@ summary: Report bugs, request features, and collect logs to attach to a report.
 
 # Feedback & Logs
 
-Use Settings → **Report & Feedback** to open the report page. It has two tabs: **Bug Report** (title, summary, steps to reproduce, expected and actual behavior) and **Feature Request** (problem, proposal, impact). Optional app and device metadata can be included automatically to help diagnose issues. The link icon in the top bar lists external channels if you prefer to report there.
+Use Settings → **Report & Feedback** to open the report page. It has three tabs: **Bug Report** (title, summary, steps to reproduce, expected and actual behavior), **Feature Request** (problem, proposal, impact), and **AI Feedback** (assistant feedback with an optional conversation transcript). Optional app and device metadata can be included automatically to help diagnose issues. The external-channel action in the top bar lists other channels if you prefer to report there.
 
 The app also occasionally asks how your experience is going; your answer can take you straight to the right report form, and you can dismiss the prompt permanently.
 

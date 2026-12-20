@@ -1,42 +1,147 @@
 import "dart:async";
 
-import "package:auto_route/auto_route.dart";
 import "package:efa_compat/io.dart" show Platform;
 import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/dialog.dart";
 import "package:eve_fit_assistant/components/error/app_error_dialog.dart";
-import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/report/report_api.dart";
 import "package:eve_fit_assistant/features/report/report_schema.dart";
-import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
-import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:url_launcher/url_launcher.dart";
 
-@RoutePage()
-class ReportFeedbackPage extends ConsumerStatefulWidget {
-  const ReportFeedbackPage({super.key, this.initialTab = 0, this.dialog});
+enum ReportFormKind { bug, feature, agent }
 
+enum ReportField {
+  title,
+  summary,
+  steps,
+  expected,
+  actual,
+  problem,
+  proposal,
+  impact,
+  alternatives,
+  extra,
+  body,
+}
+
+class ReportFieldDefinition {
+  const ReportFieldDefinition({
+    required this.id,
+    required this.label,
+    required this.controller,
+    this.minLines = 1,
+    this.maxLines,
+    this.hint,
+    this.requiredMessage,
+  });
+
+  final String id;
+  final String label;
+  final TextEditingController controller;
+  final int minLines;
+  final int? maxLines;
+  final String? hint;
+  final String? requiredMessage;
+}
+
+class ReportFormContent {
+  const ReportFormContent({
+    required this.kind,
+    required this.formKey,
+    required this.fields,
+    required this.metadata,
+  });
+
+  final ReportFormKind kind;
+  final GlobalKey<FormState> formKey;
+  final Map<ReportField, ReportFieldDefinition> fields;
+  final Widget metadata;
+
+  Widget field(ReportField field, {bool markRequired = false}) {
+    final definition = fields[field]!;
+    final effectiveMaxLines = definition.maxLines ?? definition.minLines;
+    return TextFormField(
+      key: ValueKey("report-field-${definition.id}"),
+      controller: definition.controller,
+      minLines: definition.minLines,
+      maxLines: effectiveMaxLines == 1 ? 1 : null,
+      decoration: InputDecoration(
+        labelText: markRequired && definition.requiredMessage != null
+            ? "${definition.label} *"
+            : definition.label,
+        hintText: definition.hint,
+        border: const OutlineInputBorder(),
+      ),
+      validator: (value) {
+        final required = definition.requiredMessage;
+        if (required != null && (value == null || value.trim().isEmpty)) {
+          return required;
+        }
+        return null;
+      },
+    );
+  }
+}
+
+class ReportFeedbackView {
+  const ReportFeedbackView({
+    required this.tabController,
+    required this.bug,
+    required this.feature,
+    required this.agent,
+    required this.submitting,
+    required this.dialogAttached,
+    required this.onSubmit,
+    required this.onDialogDetached,
+  });
+
+  final TabController tabController;
+  final ReportFormContent bug;
+  final ReportFormContent feature;
+  final ReportFormContent agent;
+  final bool submitting;
+  final bool dialogAttached;
+  final Future<void> Function() onSubmit;
+  final VoidCallback? onDialogDetached;
+
+  ReportFormContent form(ReportFormKind kind) => switch (kind) {
+    ReportFormKind.bug => bug,
+    ReportFormKind.feature => feature,
+    ReportFormKind.agent => agent,
+  };
+
+  ReportFormContent get activeForm => form(ReportFormKind.values[tabController.index]);
+}
+
+typedef ReportFeedbackBuilder = Widget Function(BuildContext context, ReportFeedbackView view);
+
+/// Owns report input and submission independently of the selected presentation.
+class ReportFeedbackForm extends StatefulWidget {
+  const ReportFeedbackForm({required this.builder, super.key, this.initialTab = 0, this.dialog});
+
+  final ReportFeedbackBuilder builder;
   final int initialTab;
 
   /// Pre-attached chat dialog transcript (markdown) for in-dialog AI feedback.
   final String? dialog;
 
   @override
-  ConsumerState<ReportFeedbackPage> createState() => _ReportFeedbackPageState();
+  State<ReportFeedbackForm> createState() => _ReportFeedbackFormState();
 }
 
-class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
-    with TickerProviderStateMixin {
+class _ReportFeedbackFormState extends State<ReportFeedbackForm> with TickerProviderStateMixin {
   static const _githubIssuesUrl = "https://github.com/Embers-of-the-Fire/eve-fit-assistant/issues";
   static const _tencentFormUrl = "https://docs.qq.com/form/page/DV0JsUURRU054Y3pY";
 
   late final TabController _tabController;
+  late int _activeTab;
 
   final _bugFormKey = GlobalKey<FormState>();
   final _featureFormKey = GlobalKey<FormState>();
+  final _agentFormKey = GlobalKey<FormState>();
 
   final _bugTitleCtrl = TextEditingController();
   final _bugSummaryCtrl = TextEditingController();
@@ -51,7 +156,6 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
   final _featureAlternativesCtrl = TextEditingController();
   final _featureExtraCtrl = TextEditingController();
 
-  final _agentFormKey = GlobalKey<FormState>();
   final _agentTitleCtrl = TextEditingController();
   final _agentBodyCtrl = TextEditingController();
 
@@ -59,18 +163,27 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
   bool _includeMetadata = true;
   late bool _dialogAttached;
 
-  final _api = ReportApi();
+  late final _api = ReportApi();
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this, initialIndex: widget.initialTab);
+    _activeTab = widget.initialTab;
+    _tabController = TabController(length: 3, vsync: this, initialIndex: widget.initialTab)
+      ..addListener(_onTabChanged);
     _dialogAttached = widget.dialog != null && widget.dialog!.isNotEmpty;
+  }
+
+  void _onTabChanged() {
+    if (!mounted || _activeTab == _tabController.index) return;
+    setState(() => _activeTab = _tabController.index);
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_onTabChanged)
+      ..dispose();
     _bugTitleCtrl.dispose();
     _bugSummaryCtrl.dispose();
     _bugStepsCtrl.dispose();
@@ -90,225 +203,161 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_submitting,
-    child: DefaultTabController(
-      length: 3,
-      child: Layout(
-        title: context.l10n.reportPageTitle,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.open_in_new),
-            tooltip: context.l10n.reportExternalChannelsTitle,
-            onPressed: _submitting
-                ? null
-                : () => unawaited(context.router.push(const ReportExternalLinksRoute())),
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            Tab(text: context.l10n.reportTabBug),
-            Tab(text: context.l10n.reportTabFeature),
-            Tab(text: context.l10n.reportTabAgent),
-          ],
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [_buildBugForm(), _buildFeatureForm(), _buildAgentForm()],
-              ),
-            ),
-            _buildSubmitButton(),
-          ],
-        ),
+    child: widget.builder(
+      context,
+      ReportFeedbackView(
+        tabController: _tabController,
+        bug: _buildBugContent(),
+        feature: _buildFeatureContent(),
+        agent: _buildAgentContent(),
+        submitting: _submitting,
+        dialogAttached: _dialogAttached,
+        onSubmit: _submit,
+        onDialogDetached: _submitting ? null : () => setState(() => _dialogAttached = false),
       ),
     ),
   );
 
-  Widget _buildBugForm() => Form(
-    key: _bugFormKey,
-    child: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _buildCard([
-          _buildField(
-            context.l10n.reportFieldTitle,
-            _bugTitleCtrl,
-            hint: context.l10n.reportFieldTitleHint,
-            required: context.l10n.reportFieldTitleRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldSummary,
-            _bugSummaryCtrl,
-            minLines: 2,
-            hint: context.l10n.reportFieldSummaryHint,
-            required: context.l10n.reportFieldSummaryRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldSteps,
-            _bugStepsCtrl,
-            minLines: 3,
-            hint: context.l10n.reportFieldStepsHint,
-            required: context.l10n.reportFieldStepsRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldExpected,
-            _bugExpectedCtrl,
-            minLines: 3,
-            hint: context.l10n.reportFieldExpectedHint,
-            required: context.l10n.reportFieldExpectedRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldActual,
-            _bugActualCtrl,
-            minLines: 3,
-            hint: context.l10n.reportFieldActualHint,
-            required: context.l10n.reportFieldActualRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildMetadataToggle(),
-        ]),
-        const SizedBox(height: 32),
-      ],
-    ),
+  ReportFormContent _buildBugContent() => ReportFormContent(
+    kind: ReportFormKind.bug,
+    formKey: _bugFormKey,
+    fields: {
+      ReportField.title: _buildField(
+        "bug-title",
+        context.l10n.reportFieldTitle,
+        _bugTitleCtrl,
+        hint: context.l10n.reportFieldTitleHint,
+        required: context.l10n.reportFieldTitleRequired,
+      ),
+      ReportField.summary: _buildField(
+        "bug-summary",
+        context.l10n.reportFieldSummary,
+        _bugSummaryCtrl,
+        minLines: 2,
+        hint: context.l10n.reportFieldSummaryHint,
+        required: context.l10n.reportFieldSummaryRequired,
+      ),
+      ReportField.steps: _buildField(
+        "bug-steps",
+        context.l10n.reportFieldSteps,
+        _bugStepsCtrl,
+        minLines: 3,
+        hint: context.l10n.reportFieldStepsHint,
+        required: context.l10n.reportFieldStepsRequired,
+      ),
+      ReportField.expected: _buildField(
+        "bug-expected",
+        context.l10n.reportFieldExpected,
+        _bugExpectedCtrl,
+        minLines: 3,
+        hint: context.l10n.reportFieldExpectedHint,
+        required: context.l10n.reportFieldExpectedRequired,
+      ),
+      ReportField.actual: _buildField(
+        "bug-actual",
+        context.l10n.reportFieldActual,
+        _bugActualCtrl,
+        minLines: 3,
+        hint: context.l10n.reportFieldActualHint,
+        required: context.l10n.reportFieldActualRequired,
+      ),
+    },
+    metadata: _buildMetadataToggle(),
   );
 
-  Widget _buildFeatureForm() => Form(
-    key: _featureFormKey,
-    child: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _buildCard([
-          _buildField(
-            context.l10n.reportFieldTitle,
-            _featureTitleCtrl,
-            hint: context.l10n.reportFieldTitleHint,
-            required: context.l10n.reportFieldTitleRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldProblem,
-            _featureProblemCtrl,
-            minLines: 3,
-            hint: context.l10n.reportFieldProblemHint,
-            required: context.l10n.reportFieldProblemRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldProposal,
-            _featureProposalCtrl,
-            minLines: 3,
-            hint: context.l10n.reportFieldProposalHint,
-            required: context.l10n.reportFieldProposalRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldImpact,
-            _featureImpactCtrl,
-            minLines: 3,
-            hint: context.l10n.reportFieldImpactHint,
-            required: context.l10n.reportFieldImpactRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldAlternatives,
-            _featureAlternativesCtrl,
-            minLines: 2,
-            hint: context.l10n.reportFieldAlternativesHint,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldExtra,
-            _featureExtraCtrl,
-            minLines: 2,
-            hint: context.l10n.reportFieldExtraHint,
-          ),
-          const SizedBox(height: 16),
-          _buildMetadataToggle(),
-        ]),
-        const SizedBox(height: 32),
-      ],
-    ),
+  ReportFormContent _buildFeatureContent() => ReportFormContent(
+    kind: ReportFormKind.feature,
+    formKey: _featureFormKey,
+    fields: {
+      ReportField.title: _buildField(
+        "feature-title",
+        context.l10n.reportFieldTitle,
+        _featureTitleCtrl,
+        hint: context.l10n.reportFieldTitleHint,
+        required: context.l10n.reportFieldTitleRequired,
+      ),
+      ReportField.problem: _buildField(
+        "feature-problem",
+        context.l10n.reportFieldProblem,
+        _featureProblemCtrl,
+        minLines: 3,
+        hint: context.l10n.reportFieldProblemHint,
+        required: context.l10n.reportFieldProblemRequired,
+      ),
+      ReportField.proposal: _buildField(
+        "feature-proposal",
+        context.l10n.reportFieldProposal,
+        _featureProposalCtrl,
+        minLines: 3,
+        hint: context.l10n.reportFieldProposalHint,
+        required: context.l10n.reportFieldProposalRequired,
+      ),
+      ReportField.impact: _buildField(
+        "feature-impact",
+        context.l10n.reportFieldImpact,
+        _featureImpactCtrl,
+        minLines: 3,
+        hint: context.l10n.reportFieldImpactHint,
+        required: context.l10n.reportFieldImpactRequired,
+      ),
+      ReportField.alternatives: _buildField(
+        "feature-alternatives",
+        context.l10n.reportFieldAlternatives,
+        _featureAlternativesCtrl,
+        minLines: 2,
+        hint: context.l10n.reportFieldAlternativesHint,
+      ),
+      ReportField.extra: _buildField(
+        "feature-extra",
+        context.l10n.reportFieldExtra,
+        _featureExtraCtrl,
+        minLines: 2,
+        hint: context.l10n.reportFieldExtraHint,
+      ),
+    },
+    metadata: _buildMetadataToggle(),
   );
 
-  Widget _buildAgentForm() => Form(
-    key: _agentFormKey,
-    child: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _buildCard([
-          _buildField(
-            context.l10n.reportFieldTitle,
-            _agentTitleCtrl,
-            hint: context.l10n.reportFieldTitleHint,
-            required: context.l10n.reportFieldTitleRequired,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            context.l10n.reportFieldBody,
-            _agentBodyCtrl,
-            minLines: 4,
-            hint: context.l10n.reportFieldBodyHint,
-            required: context.l10n.reportFieldBodyRequired,
-          ),
-          if (_dialogAttached) ...[
-            const SizedBox(height: 16),
-            ListTile(
-              leading: const Icon(Icons.forum_outlined),
-              title: Text(context.l10n.reportAgentDialogAttached),
-              trailing: TextButton(
-                onPressed: _submitting ? null : () => setState(() => _dialogAttached = false),
-                child: Text(context.l10n.reportAgentDialogDetach),
-              ),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ],
-          const SizedBox(height: 16),
-          _buildMetadataToggle(),
-        ]),
-        const SizedBox(height: 32),
-      ],
-    ),
+  ReportFormContent _buildAgentContent() => ReportFormContent(
+    kind: ReportFormKind.agent,
+    formKey: _agentFormKey,
+    fields: {
+      ReportField.title: _buildField(
+        "agent-title",
+        context.l10n.reportFieldTitle,
+        _agentTitleCtrl,
+        hint: context.l10n.reportFieldTitleHint,
+        required: context.l10n.reportFieldTitleRequired,
+      ),
+      ReportField.body: _buildField(
+        "agent-body",
+        context.l10n.reportFieldBody,
+        _agentBodyCtrl,
+        minLines: 4,
+        hint: context.l10n.reportFieldBodyHint,
+        required: context.l10n.reportFieldBodyRequired,
+      ),
+    },
+    metadata: _buildMetadataToggle(),
   );
 
-  Widget _buildCard(List<Widget> children) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-    ),
-  );
-
-  Widget _buildField(
+  ReportFieldDefinition _buildField(
+    String id,
     String label,
     TextEditingController ctrl, {
     int minLines = 1,
     int? maxLines,
     String? hint,
     String? required,
-  }) {
-    final effectiveMaxLines = maxLines ?? minLines;
-    return TextFormField(
-      controller: ctrl,
-      minLines: minLines,
-      maxLines: effectiveMaxLines == 1 ? 1 : null,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        border: const OutlineInputBorder(),
-      ),
-      validator: (value) {
-        if (required != null && (value == null || value.trim().isEmpty)) {
-          return required;
-        }
-        return null;
-      },
-    );
-  }
+  }) => ReportFieldDefinition(
+    id: id,
+    label: label,
+    controller: ctrl,
+    minLines: minLines,
+    maxLines: maxLines,
+    hint: hint,
+    requiredMessage: required,
+  );
 
   Widget _buildMetadataToggle() => CheckboxListTile(
     value: _includeMetadata,
@@ -317,28 +366,6 @@ class _ReportFeedbackPageState extends ConsumerState<ReportFeedbackPage>
     controlAffinity: ListTileControlAffinity.leading,
     contentPadding: EdgeInsets.zero,
     onChanged: _submitting ? null : (v) => setState(() => _includeMetadata = v ?? true),
-  );
-
-  Widget _buildSubmitButton() => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: SizedBox(
-        width: double.infinity,
-        child: FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: _submitting
-              ? SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Theme.of(context).colorScheme.onPrimary,
-                  ),
-                )
-              : Text(context.l10n.reportSubmit),
-        ),
-      ),
-    ),
   );
 
   ReportPlatform _detectPlatform() => switch (Platform.operatingSystem) {
