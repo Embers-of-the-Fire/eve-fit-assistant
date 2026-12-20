@@ -28,11 +28,19 @@ class MultipurposeMarketCenterPage extends ConsumerStatefulWidget {
 class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
   List<int> _history = [0];
   final _expandedGroups = <int>{};
+  final _searchController = TextEditingController();
+  final _searchKey = GlobalKey();
   List<int>? _searchHits;
   RepoCollectionService? _dataCollection;
   MarketBrowseData? _data;
 
   int get _selectedGroupId => _history.last;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   MarketBrowseData _dataFor(RepoCollectionService collection) {
     final cached = _data;
@@ -100,6 +108,8 @@ class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
             borderSide: BorderSide(color: tokens.control),
           );
     return EveTypeSearchField(
+      key: _searchKey,
+      controller: _searchController,
       searcher: LocalizationTypeSearcher.fromRef(ref).search,
       style: compact ? null : tokens.body,
       onResults: (hits) => setState(() => _searchHits = hits),
@@ -139,24 +149,29 @@ class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
     final returnBehavior = ref.watch(
       appSettingServiceProvider.select((setting) => setting.typeListReturnBehavior),
     );
+    if (server == null || collection == null) {
+      return Layout(
+        title: loc.marketCenter,
+        child: Center(child: Text(loc.priceDetailNoData)),
+      );
+    }
+    final data = _dataFor(collection);
     final canPop =
         _searchHits != null ||
         returnBehavior == TypeListReturnBehavior.exit ||
         _history.length <= 1;
     return Layout(
       title: loc.marketCenter,
-      child: server == null || collection == null
-          ? Center(child: Text(loc.priceDetailNoData))
-          : PopScope(
-              canPop: canPop,
-              onPopInvokedWithResult: (didPop, _) {
-                if (didPop || canPop || _history.length <= 1) return;
-                setState(() => _history.removeLast());
-              },
-              child: tokens.wide
-                  ? _buildWide(context, tokens, _dataFor(collection), server)
-                  : _buildCompact(context, tokens, _dataFor(collection), server),
-            ),
+      child: PopScope(
+        canPop: canPop,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop || canPop || _history.length <= 1) return;
+          setState(() => _history.removeLast());
+        },
+        child: tokens.wide
+            ? _buildWide(context, tokens, data, server)
+            : _buildCompact(context, tokens, data, server),
+      ),
     );
   }
 

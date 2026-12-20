@@ -189,21 +189,7 @@ class ManualArticle extends ConsumerWidget {
                 },
               ),
             );
-            if (!t.wide) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-                    child: Semantics(
-                      header: true,
-                      child: Text(data.title, style: context.theme.textTheme.headlineSmall),
-                    ),
-                  ),
-                  markdown,
-                ],
-              );
-            }
+            if (!t.wide) return markdown;
             final article = ConsolePanel(child: markdown);
             return LayoutBuilder(
               builder: (context, constraints) {

@@ -22,24 +22,24 @@ class MarketTypeIcon extends ConsumerWidget {
         return info == null ? null : c?.getMetaGroup(info.metaGroupId)?.icon;
       }),
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.icon,
-        borderRadius: BorderRadius.circular(EfaTokens.iconRadius),
-      ),
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Center(
-          child: type == null
-              ? Image(image: ImageAssets.unknownIcon, width: iconSize, height: iconSize)
-              : EveIcon(
-                  icon: type.icon,
-                  overlayIcon: overlay,
-                  size: iconSize,
-                  overlaySize: iconSize / 2,
-                ),
-        ),
+    return Container(
+      decoration: tokens.wide
+          ? BoxDecoration(
+              color: tokens.icon,
+              borderRadius: BorderRadius.circular(EfaTokens.iconRadius),
+            )
+          : null,
+      width: size,
+      height: size,
+      child: Center(
+        child: type == null
+            ? Image(image: ImageAssets.unknownIcon, width: iconSize, height: iconSize)
+            : EveIcon(
+                icon: type.icon,
+                overlayIcon: overlay,
+                size: iconSize,
+                overlaySize: iconSize / 2,
+              ),
       ),
     );
   }

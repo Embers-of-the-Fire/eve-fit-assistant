@@ -218,9 +218,14 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
         ),
       );
     }
+    final groupId = _selectedGroupId;
     return EveSelectList(
       key: ValueKey("type-database-compact-browser-$categoryId"),
       root: EveSelectListRoot.category(categoryId: categoryId),
+      initialChild: groupId == null ? null : EveSelectListRoot.group(groupId: groupId),
+      onRootChanged: (node) {
+        setState(() => _selectedGroupId = node is EveSelectListRootGroup ? node.groupId : null);
+      },
       validator: (node) => switch (node) {
         EveSelectListRootType(:final typeId) => switch (collection.getType(typeId)) {
           final type? => _controller.metaFilter.passes(type),

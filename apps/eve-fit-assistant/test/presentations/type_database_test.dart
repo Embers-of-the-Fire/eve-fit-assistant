@@ -23,7 +23,6 @@ import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:mocktail/mocktail.dart" show Fake;
 
 const _names = {
   600: "Ship",
@@ -50,8 +49,7 @@ class _FakeLocalizationDbService extends Fake implements LocalizationDbService {
 
   @override
   Future<Map<int, String>> localizedNames(Iterable<int> ids, String locale) async => {
-    for (final id in ids)
-      if (_names[id] case final name?) id: name,
+    for (final id in ids) id: ?_names[id],
   };
 
   @override
@@ -197,10 +195,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets("browse group and category history follow both layouts", (tester) async {
+    await pumpPage(tester, const Size(1280, 900));
+    await tester.tap(find.byKey(const ValueKey("type-database-tree-category-7")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey("type-database-detail-group-46")));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.text("Alpha Afterburner"), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining("Armor"));
+    await tester.pumpAndSettle();
+    expect(find.text("Armor Plate"), findsOneWidget);
+    tester.view.physicalSize = const Size(1280, 900);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-detail-type-1004")), findsOneWidget);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CategoryNameText).last);
+    await tester.pumpAndSettle();
+    expect(find.byType(GroupListTile), findsNWidgets(2));
+    tester.view.physicalSize = const Size(1280, 900);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-wide-group-list")), findsOneWidget);
+  });
+
   testWidgets("compact search results and query survive adaptive resizing", (tester) async {
     await pumpPage(tester, const Size(390, 844));
     expect(find.byKey(const ValueKey("type-database-compact-category-list")), findsOneWidget);
     expect(find.widgetWithText(FilterChip, "Tech Tree"), findsOneWidget);
+    for (final chip in tester.renderObjectList<RenderBox>(find.byType(FilterChip))) {
+      expect(chip.size.shortestSide, greaterThanOrEqualTo(kMinInteractiveDimension));
+    }
 
     await tester.enterText(find.byType(TextField), "Afterburner");
     await tester.pump(const Duration(milliseconds: 300));

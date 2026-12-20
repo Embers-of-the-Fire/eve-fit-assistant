@@ -222,7 +222,14 @@ class _Breadcrumb extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(4),
-      child: Padding(
+      child: Container(
+        constraints: wide
+            ? null
+            : const BoxConstraints(
+                minWidth: kMinInteractiveDimension,
+                minHeight: kMinInteractiveDimension,
+              ),
+        alignment: Alignment.center,
         padding: const EdgeInsets.all(4),
         child: DefaultTextStyle(
           style: style,

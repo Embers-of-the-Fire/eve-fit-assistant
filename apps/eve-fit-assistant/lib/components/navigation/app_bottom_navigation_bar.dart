@@ -25,20 +25,27 @@ class AppBottomNavigationBar extends StatelessWidget {
       notchMargin: hasCenterAction ? 6 : 0,
       padding: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      child: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        currentIndex: selectedIndex,
-        onTap: onSelect,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        showUnselectedLabels: false,
-        selectedFontSize: 12,
-        selectedItemColor: colors.primary,
-        unselectedItemColor: colors.onSurfaceVariant,
-        items: [
-          for (final item in items)
-            BottomNavigationBarItem(icon: item.icon, label: item.label, tooltip: item.label),
-        ],
+      // BottomAppBar owns the safe area, even when the keyboard hides its padding.
+      child: Builder(
+        builder: (context) => MediaQuery.removeViewPadding(
+          context: context,
+          removeBottom: true,
+          child: BottomNavigationBar(
+            type: BottomNavigationBarType.fixed,
+            currentIndex: selectedIndex,
+            onTap: onSelect,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            showUnselectedLabels: false,
+            selectedFontSize: 12,
+            selectedItemColor: colors.primary,
+            unselectedItemColor: colors.onSurfaceVariant,
+            items: [
+              for (final item in items)
+                BottomNavigationBarItem(icon: item.icon, label: item.label, tooltip: item.label),
+            ],
+          ),
+        ),
       ),
     );
   }

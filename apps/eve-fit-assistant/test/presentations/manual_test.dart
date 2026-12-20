@@ -197,7 +197,7 @@ void main() {
       lessThan(tester.getTopLeft(find.text("Advanced")).dy),
     );
   });
-  testWidgets("Compact article has a full heading below search and prefills feedback", (
+  testWidgets("Compact article shows its title only in the app bar and prefills feedback", (
     tester,
   ) async {
     await _pump(tester);
@@ -206,12 +206,9 @@ void main() {
     await tester.tap(find.text("Modules and Slots"));
     await tester.pumpAndSettle();
     final titles = find.text("Modules and Slots", findRichText: true);
-    expect(titles, findsNWidgets(2));
+    expect(titles, findsOneWidget);
     expect(find.descendant(of: find.byType(AppBar), matching: titles), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.descendant(of: find.byType(ManualArticle), matching: titles)).dy,
-      greaterThan(tester.getBottomLeft(find.byType(SearchBar)).dy),
-    );
+    expect(find.byType(ManualArticle), findsOneWidget);
     await tester.tap(find.byIcon(Icons.flag_outlined));
     await tester.pumpAndSettle();
     expect(find.text("/manual/fitting/modules"), findsOneWidget);

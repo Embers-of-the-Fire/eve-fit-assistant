@@ -1,3 +1,4 @@
+import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:eve_fit_assistant/utils/screen.dart";
 import "package:eve_fit_assistant/utils/type_sort.dart";
@@ -29,35 +30,40 @@ class MetaFilterBar extends StatelessWidget {
     return filter.buckets.map((b) => _bucketLabel(context, b)).join(", ");
   }
 
-  Widget _buildChips(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    padding: const .symmetric(horizontal: 16, vertical: 8),
-    child: Row(
-      children: [
-        Padding(
-          padding: const .only(right: 8),
-          child: FilterChip(
-            label: Text(context.l10n.itemMetaFilterAll),
-            selected: filter.isAll,
-            onSelected: (_) => onChanged(filter.toggleAll()),
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            visualDensity: VisualDensity.compact,
-          ),
-        ),
-        for (final bucket in MetaFilterBucket.values)
+  Widget _buildChips(BuildContext context) {
+    final padded = preferChips && !EfaTokens.of(context).wide;
+    final target = padded ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap;
+    final density = padded ? VisualDensity.standard : VisualDensity.compact;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const .symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
           Padding(
             padding: const .only(right: 8),
             child: FilterChip(
-              label: Text(_bucketLabel(context, bucket)),
-              selected: filter.buckets.contains(bucket),
-              onSelected: (_) => onChanged(filter.toggleBucket(bucket)),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
+              label: Text(context.l10n.itemMetaFilterAll),
+              selected: filter.isAll,
+              onSelected: (_) => onChanged(filter.toggleAll()),
+              materialTapTargetSize: target,
+              visualDensity: density,
             ),
           ),
-      ],
-    ),
-  );
+          for (final bucket in MetaFilterBucket.values)
+            Padding(
+              padding: const .only(right: 8),
+              child: FilterChip(
+                label: Text(_bucketLabel(context, bucket)),
+                selected: filter.buckets.contains(bucket),
+                onSelected: (_) => onChanged(filter.toggleBucket(bucket)),
+                materialTapTargetSize: target,
+                visualDensity: density,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildDropdownEntry(
     BuildContext context, {

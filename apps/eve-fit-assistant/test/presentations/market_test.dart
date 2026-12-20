@@ -25,7 +25,6 @@ import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:mocktail/mocktail.dart" show Fake;
 
 const _names = {5001: "Rifter", 5002: "Frigate", 5003: "Ships", 5004: "Frigates"};
 
@@ -38,8 +37,7 @@ class _FakeLocalizationDbService extends Fake implements LocalizationDbService {
 
   @override
   Future<Map<int, String>> localizedNames(Iterable<int> ids, String locale) async => {
-    for (final id in ids)
-      if (_names[id] case final name?) id: name,
+    for (final id in ids) id: ?_names[id],
   };
 
   @override
@@ -118,7 +116,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          repoCollectionProvider.overrideWithValue(collection),
+          repoCollectionProvider.overrideWith((_) => collection),
           localizationDbServiceProvider.overrideWith((_) async => localization),
           dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
           marketPriceServerProvider.overrideWith((_) async => MarketServer.tranquility),
@@ -193,8 +191,14 @@ void main() {
     expect(collection.getTypeIdByNameId(5001), 587);
     await pumpMarket(tester, const Size(390, 844));
     await tester.enterText(find.byType(TextField), "Rifter");
+    tester.view.physicalSize = const Size(1280, 900);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
+    expect(find.byType(TypeNameText), findsOneWidget);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, "Rifter");
+    expect(find.byIcon(Icons.clear), findsOneWidget);
     expect(find.byType(TypeNameText), findsOneWidget);
     expect(
       find.descendant(of: find.byType(TypeNameText), matching: find.text("Rifter")),
@@ -214,6 +218,27 @@ void main() {
     await tester.tap(find.text("Buy orders"));
     await tester.pumpAndSettle();
     expect(find.textContaining("Range: Station"), findsOneWidget);
+    tester.view.physicalSize = const Size(1280, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(TabBar), findsNothing);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.textContaining("Range: Station"), findsOneWidget);
+  });
+
+  testWidgets("removing the current market group releases system back", (tester) async {
+    await pumpMarket(tester, const Size(390, 844));
+    await tester.tap(find.byKey(const ValueKey("market-detail-group-5")));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(MultipurposeMarketCenterPage));
+    final route = ModalRoute.of(context)!;
+    expect(route.popDisposition, RoutePopDisposition.doNotPop);
+    collection = RepoCollectionService.decodeFromBytes(
+      collectionBytes: Collection().writeToBuffer(),
+    );
+    ProviderScope.containerOf(context, listen: false).invalidate(repoCollectionProvider);
+    await tester.pumpAndSettle();
+    expect(route.popDisposition, RoutePopDisposition.bubble);
   });
 
   testWidgets("market group selection survives compact and wide resizing", (tester) async {

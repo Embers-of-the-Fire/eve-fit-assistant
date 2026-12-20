@@ -37,6 +37,8 @@ bool _defaultToFalse(EveSelectListRoot _) => false;
 class EveSelectList extends ConsumerStatefulWidget {
   const EveSelectList({
     required this.root,
+    this.initialChild,
+    this.onRootChanged,
     super.key,
     this.validator = _defaultToTrue,
     this.shallPopToSelect = _defaultToFalse,
@@ -47,6 +49,8 @@ class EveSelectList extends ConsumerStatefulWidget {
   });
 
   final EveSelectListRoot root;
+  final EveSelectListRoot? initialChild;
+  final ValueChanged<EveSelectListRoot>? onRootChanged;
   final bool Function(EveSelectListRoot) validator;
   final bool Function(EveSelectListRoot) shallPopToSelect;
   final bool enableMetaFilter;
@@ -168,6 +172,8 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
           child: _searchHits == null
               ? SelectList<EveSelectListRoot>(
                   root: widget.root,
+                  initialChild: widget.initialChild,
+                  onRootChanged: widget.onRootChanged,
                   fetchChildren: fetchChildren,
                   validator: widget.validator,
                   shallSelect: widget.shallPopToSelect,

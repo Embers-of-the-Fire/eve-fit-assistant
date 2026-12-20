@@ -71,16 +71,19 @@ class MultipurposeMarketOrderPage extends ConsumerWidget {
             icon: const Icon(Icons.refresh),
           ),
       ],
-      child: _OrderView(
-        typeId: typeId,
-        server: server,
-        source: book == null ? "CEVE" : "ESI",
-        sell: sell,
-        buy: buy,
-        loading: loading,
-        stale: book?.stale ?? false,
-        wide: tokens.wide,
-        child: content,
+      child: DefaultTabController(
+        length: 2,
+        child: _OrderView(
+          typeId: typeId,
+          server: server,
+          source: book == null ? "CEVE" : "ESI",
+          sell: sell,
+          buy: buy,
+          loading: loading,
+          stale: book?.stale ?? false,
+          wide: tokens.wide,
+          child: content,
+        ),
       ),
     );
   }
@@ -444,18 +447,15 @@ class _OrderBooks extends StatelessWidget {
         ],
       );
     }
-    return DefaultTabController(
-      length: sides.length,
-      child: Column(
-        children: [
-          TabBar(tabs: [for (final (title, _) in sides) Tab(text: title)]),
-          Expanded(
-            child: TabBarView(
-              children: [for (final (_, orders) in sides) _OrderList(orders: orders, wide: false)],
-            ),
+    return Column(
+      children: [
+        TabBar(tabs: [for (final (title, _) in sides) Tab(text: title)]),
+        Expanded(
+          child: TabBarView(
+            children: [for (final (_, orders) in sides) _OrderList(orders: orders, wide: false)],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

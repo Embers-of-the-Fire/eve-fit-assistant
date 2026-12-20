@@ -199,7 +199,7 @@ class _TypeDatabaseTreeSidebarState extends State<TypeDatabaseTreeSidebar> {
                   ? const AlwaysStoppedAnimation<double>(1)
                   : null,
               expansionIndicatorBuilder: (context, node) => ChevronIndicator.rightDown(
-                key: ValueKey("type-database-tree-toggle-${node.data!.id}"),
+                key: ValueKey("type-database-tree-toggle-${(node.data as _TypeNode).id}"),
                 tree: node,
                 alignment: Alignment.topLeft,
                 padding: const EdgeInsets.all(8),

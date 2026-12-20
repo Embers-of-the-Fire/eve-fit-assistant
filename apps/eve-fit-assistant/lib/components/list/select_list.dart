@@ -1,4 +1,3 @@
-import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:flutter/material.dart";
 import "package:flutter_breadcrumb/flutter_breadcrumb.dart";
@@ -28,6 +27,8 @@ class SelectList<R> extends ConsumerStatefulWidget {
     required this.breadcrumbBuilder,
     required this.itemBuilder,
     super.key,
+    this.initialChild,
+    this.onRootChanged,
     this.validator,
     this.shallSelect,
     this.onSelect,
@@ -36,6 +37,10 @@ class SelectList<R> extends ConsumerStatefulWidget {
 
   /// The initial root node to display.
   final R root;
+
+  /// Open this child on mount, keeping [root] as the first breadcrumb.
+  final R? initialChild;
+  final ValueChanged<R>? onRootChanged;
 
   /// Fetch children for a given node. Must return synchronously.
   final ChildrenFetcher<R> fetchChildren;
@@ -75,24 +80,23 @@ class _SelectListState<R> extends ConsumerState<SelectList<R>> {
   @override
   void initState() {
     super.initState();
-    _currentRoot = widget.root;
+    _resetRoot();
     _loadChildrenForCurrentRoot();
+  }
+
+  void _resetRoot() {
+    _history.clear();
+    if (widget.initialChild != null) _history.add(widget.root);
+    _currentRoot = widget.initialChild ?? widget.root;
   }
 
   @override
   void didUpdateWidget(covariant SelectList<R> oldWidget) {
     super.didUpdateWidget(oldWidget);
     // If parent changed the root, reset navigation state.
-    if (oldWidget.root != widget.root) {
-      setState(() {
-        _history.clear();
-        _currentRoot = widget.root;
-      });
-      _loadChildrenForCurrentRoot();
-    } else {
-      // Fetch/validator closures may have changed; refresh children in place.
-      _loadChildrenForCurrentRoot();
-    }
+    if (oldWidget.root != widget.root) _resetRoot();
+    // Fetch/validator closures may have changed; refresh children in place.
+    _loadChildrenForCurrentRoot();
   }
 
   void _pushRoot(R newRoot, {bool? ensureNonRedundantSingleChild}) {
@@ -103,6 +107,7 @@ class _SelectListState<R> extends ConsumerState<SelectList<R>> {
     _loadChildrenForCurrentRoot();
     if (ensureNonRedundantSingleChild ?? true) {
       _ensureNonRedundantSingleChild();
+      widget.onRootChanged?.call(_currentRoot);
     }
   }
 
@@ -165,31 +170,17 @@ class _SelectListState<R> extends ConsumerState<SelectList<R>> {
     });
   }
 
-  void _clearHistory() {
-    setState(() {
-      _history.clear();
-      _currentRoot = widget.root;
-      _ensureNonRedundantSingleChild();
-    });
-    _loadChildrenForCurrentRoot();
-  }
-
   void _popToRoot(int index) {
-    debug("Pop to root index: $index with $_history $_currentRoot");
     setState(() {
       _currentRoot = _history[index];
       _history.removeRange(index, _history.length);
-      debug("Removed history, now: $_history");
     });
     _loadChildrenForCurrentRoot();
+    widget.onRootChanged?.call(_currentRoot);
   }
 
-  void _popPreviousRoot() {
-    if (_history.isEmpty) return;
-    setState(() {
-      _currentRoot = _history.removeLast();
-    });
-    _loadChildrenForCurrentRoot();
+  void _clearHistory() {
+    if (_history.isNotEmpty) _popToRoot(0);
   }
 
   Widget _buildBreadcrumbItem(R node) => widget.breadcrumbBuilder(node);
@@ -212,7 +203,7 @@ class _SelectListState<R> extends ConsumerState<SelectList<R>> {
     canPop: _canPopRoute,
     onPopInvokedWithResult: (didPop, _) {
       if (didPop || _canPopRoute) return;
-      _popPreviousRoot();
+      _popToRoot(_history.length - 1);
     },
     child: Column(
       children: [

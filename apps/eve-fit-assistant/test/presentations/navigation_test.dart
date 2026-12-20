@@ -53,6 +53,34 @@ void main() {
   });
   tearDown(() => temp.deleteSync(recursive: true));
 
+  testWidgets("bottom destinations retain their height with a home indicator", (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view
+      ..devicePixelRatio = 1
+      ..viewPadding = const FakeViewPadding(bottom: 34);
+    for (final keyboard in [false, true]) {
+      tester.view
+        ..padding = FakeViewPadding(bottom: keyboard ? 0 : 34)
+        ..viewInsets = FakeViewPadding(bottom: keyboard ? 300 : 0);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: AppBottomNavigationBar(
+              items: const [
+                NavigationDestination(icon: Icon(Icons.home), label: "Home"),
+                NavigationDestination(icon: Icon(Icons.settings), label: "Settings"),
+              ],
+              selectedIndex: 0,
+              onSelect: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(tester.getSize(find.byType(BottomAppBar)).height, keyboard ? 64 : 98);
+      expect(MediaQuery.viewPaddingOf(tester.element(find.byType(BottomNavigationBar))).bottom, 0);
+    }
+  });
+
   testWidgets("market tree and long-press detail open orders only on request", (tester) async {
     final data = Collection()
       ..marketGroups[5] = MarketGroup(marketGroupId: 5, groups: [6])
