@@ -56,11 +56,13 @@ class _FakeLocalizationDbService extends Fake implements LocalizationDbService {
 void main() {
   late Directory temp;
   late RepoCollectionService collection;
+  late bool collectionAvailable;
   late LocalizationDbService localization;
   late MarketBook book;
   var orderLoads = 0;
 
   setUp(() async {
+    collectionAvailable = true;
     temp = Directory.systemTemp.createTempSync("efa_market_preview_");
     PathProvider.appSupportPath = temp.path;
     await AppSettingService.init();
@@ -116,7 +118,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          repoCollectionProvider.overrideWith((_) => collection),
+          repoCollectionProvider.overrideWith((_) => collectionAvailable ? collection : null),
           localizationDbServiceProvider.overrideWith((_) async => localization),
           dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
           marketPriceServerProvider.overrideWith((_) async => MarketServer.tranquility),
@@ -207,6 +209,26 @@ void main() {
     await tester.tap(find.byType(TypeNameText));
     await tester.pumpAndSettle();
     expect(find.byType(MultipurposeMarketOrderPage), findsOneWidget);
+  });
+
+  testWidgets("pending market search resumes after collection reload", (tester) async {
+    await pumpMarket(tester, const Size(390, 844));
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(MultipurposeMarketCenterPage)),
+      listen: false,
+    );
+    await tester.enterText(find.byType(TextField), "Rifter");
+    collectionAvailable = false;
+    scope.invalidate(repoCollectionProvider);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    collectionAvailable = true;
+    scope.invalidate(repoCollectionProvider);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, "Rifter");
+    expect(find.byKey(const ValueKey("market-type-587")), findsOneWidget);
   });
 
   testWidgets("compact market opens tabbed order books", (tester) async {

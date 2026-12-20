@@ -33,6 +33,7 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
   late final TypeDatabaseController _controller;
   final _searchController = TextEditingController();
   final _searchKey = GlobalKey();
+  var _compactBrowserKey = UniqueKey();
   final _expandedCategories = <int>{};
   int? _selectedGroupId;
   RepoCollectionService? _dataCollection;
@@ -72,6 +73,8 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
 
   void _selectCategory(int? categoryId) {
     setState(() {
+      // Explicitly reselecting the same category also resets the nested history.
+      _compactBrowserKey = UniqueKey();
       _selectedGroupId = null;
       if (categoryId != null) _expandedCategories.add(categoryId);
     });
@@ -220,7 +223,7 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
     }
     final groupId = _selectedGroupId;
     return EveSelectList(
-      key: ValueKey("type-database-compact-browser-$categoryId"),
+      key: _compactBrowserKey,
       root: EveSelectListRoot.category(categoryId: categoryId),
       initialChild: groupId == null ? null : EveSelectListRoot.group(groupId: groupId),
       onRootChanged: (node) {

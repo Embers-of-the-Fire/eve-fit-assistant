@@ -80,9 +80,11 @@ class _TestAppSettingService extends AppSettingService {
 void main() {
   late Directory temp;
   late RepoCollectionService collection;
+  late bool collectionAvailable;
   late LocalizationDbService localization;
 
   setUp(() async {
+    collectionAvailable = true;
     temp = Directory.systemTemp.createTempSync("efa_type_database_");
     PathProvider.appSupportPath = temp.path;
     await AppSettingService.init();
@@ -155,7 +157,7 @@ void main() {
           appSettingServiceProvider.overrideWith(
             () => _TestAppSettingService(AppSettingService.appSetting),
           ),
-          repoCollectionProvider.overrideWithValue(collection),
+          repoCollectionProvider.overrideWith((_) => collectionAvailable ? collection : null),
           localizationDbServiceProvider.overrideWith((_) async => localization),
           dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
         ],
@@ -193,6 +195,49 @@ void main() {
     expect(find.byKey(const ValueKey("type-database-detail-type-587")), findsOneWidget);
     expect(find.text("Rifter"), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("reselecting the compact category returns to its groups", (tester) async {
+    await pumpPage(tester, const Size(390, 844));
+    await tester.tap(find.byKey(const ValueKey("type-database-compact-category-7")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining("Afterburner"));
+    await tester.pumpAndSettle();
+    expect(find.text("Alpha Afterburner"), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.category_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey("type-database-category-7")));
+    await tester.pumpAndSettle();
+    expect(find.byType(GroupListTile), findsNWidgets(2));
+    tester.view.physicalSize = const Size(1280, 900);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-detail-group-46")), findsOneWidget);
+  });
+
+  testWidgets("retained database query replaces stale hits after collection reload", (
+    tester,
+  ) async {
+    await pumpPage(tester, const Size(390, 844));
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(MultipurposeTypeDatabasePage)),
+      listen: false,
+    );
+    await tester.enterText(find.byType(TextField), "Rifter");
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-compact-type-587")), findsOneWidget);
+    await tester.enterText(find.byType(TextField), "Armor");
+    collectionAvailable = false;
+    scope.invalidate(repoCollectionProvider);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    collectionAvailable = true;
+    scope.invalidate(repoCollectionProvider);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text("Armor Plate"), findsOneWidget);
+    expect(find.text("Rifter"), findsNothing);
   });
 
   testWidgets("browse group and category history follow both layouts", (tester) async {

@@ -47,6 +47,8 @@ class _EveTypeSearchFieldState extends State<EveTypeSearchField> {
   void initState() {
     super.initState();
     _controller = widget.controller ?? TextEditingController();
+    // A collection reload can unmount the field while its debounce is pending.
+    if (_controller.text.trim().isNotEmpty) _onQueryChanged(_controller.text);
   }
 
   @override
