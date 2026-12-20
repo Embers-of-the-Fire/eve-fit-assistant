@@ -120,7 +120,9 @@ sealed class ConfigListTile extends StatelessWidget {
     Widget? icon,
     int count,
     String? subtitle,
+    Widget? trailing,
     bool fillCell,
+    bool enabled,
     void Function()? onTap,
   }) = _ConfigListTileItem;
 
@@ -164,20 +166,48 @@ class _ConfigListTileTitle extends ConfigListTile {
   }
 }
 
+class ConfigListIcon extends StatelessWidget {
+  const ConfigListIcon({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = EfaTokens.of(context);
+    if (!t.wide) return child;
+    return Ink(
+      width: t.iconWell,
+      height: t.iconWell,
+      decoration: BoxDecoration(
+        color: t.icon,
+        borderRadius: BorderRadius.circular(EfaTokens.iconRadius),
+      ),
+      child: IconTheme.merge(
+        data: IconThemeData(color: t.accent, size: EfaTokens.toolIconSize),
+        child: child,
+      ),
+    );
+  }
+}
+
 class _ConfigListTileItem extends ConfigListTile {
   const _ConfigListTileItem({
     required this.title,
     this.icon,
     this.count = 0,
     this.subtitle,
+    this.trailing,
     this.fillCell = false,
+    this.enabled = true,
     this.onTap,
   }) : super._();
   final Widget? icon;
   final int count;
   final String title;
   final String? subtitle;
+  final Widget? trailing;
   final bool fillCell;
+  final bool enabled;
 
   final void Function()? onTap;
 
@@ -185,33 +215,23 @@ class _ConfigListTileItem extends ConfigListTile {
   Widget build(BuildContext context) {
     final t = EfaTokens.of(context);
     final tile = ListTile(
-      leading: !t.wide || icon == null
-          ? icon
-          : Ink(
-              width: t.iconWell,
-              height: t.iconWell,
-              decoration: BoxDecoration(
-                color: t.icon,
-                borderRadius: BorderRadius.circular(EfaTokens.iconRadius),
-              ),
-              child: IconTheme.merge(
-                data: IconThemeData(color: t.accent, size: EfaTokens.toolIconSize),
-                child: icon!,
-              ),
-            ),
+      leading: icon == null ? null : ConfigListIcon(child: icon!),
       title: Text(title),
       subtitle: subtitle != null ? Text(subtitle!) : null,
-      trailing: count > 0
-          ? Badge.count(count: count)
-          : !t.wide || onTap == null
-          ? null
-          : const Icon(Icons.chevron_right),
+      trailing:
+          trailing ??
+          (count > 0
+              ? Badge.count(count: count)
+              : !t.wide || onTap == null
+              ? null
+              : const Icon(Icons.chevron_right)),
+      enabled: enabled,
       onTap: fillCell ? null : onTap,
     );
     if (!fillCell) return tile;
     // The cell owns the hit area; center the whole tile at its natural height.
     return InkWell(
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       hoverColor: t.hover,
       child: Center(child: tile),
     );

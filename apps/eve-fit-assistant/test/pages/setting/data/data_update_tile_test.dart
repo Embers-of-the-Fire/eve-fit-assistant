@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/config/locale.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/pages/setting/data/data_update_tile.dart";
@@ -68,6 +69,45 @@ void main() {
       expect(find.text("点击检查所有数据版本"), findsOneWidget);
       expect(find.text("游戏数据"), findsOneWidget);
       expect(find.text("检查"), findsOneWidget);
+    });
+
+    testWidgets("wide update and navigation rows share the same text anchors", (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            batchDataUpdateControllerProvider.overrideWith(
+              () => _FixedBatchController(const BatchDataUpdateStatus.unknown()),
+            ),
+            appSettingServiceProvider.overrideWithValue(_testAppSetting()),
+          ],
+          child: testApp(
+            ConfigListView(
+              children: [
+                const ConfigListTile.custom(DataUpdateTile()),
+                ConfigListTile.item(
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  title: "数据源管理",
+                  subtitle: "管理已安装的数据版本并创建新版本",
+                  onTap: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.getTopLeft(find.text("游戏数据")).dx, tester.getTopLeft(find.text("数据源管理")).dx);
+      expect(
+        tester.getTopLeft(find.text("点击检查所有数据版本")).dx,
+        tester.getTopLeft(find.text("管理已安装的数据版本并创建新版本")).dx,
+      );
+      expect(find.byType(ConfigListIcon), findsNWidgets(2));
     });
 
     testWidgets("checking state shows spinner and disables tile", (tester) async {

@@ -2254,6 +2254,16 @@
   "checkoutCreateButton": "创建数据版本",
   "checkoutManageDataButton": "管理数据",
   "checkoutInfoButton": "详情",
+  "checkoutSearchHint": "搜索名称、服务器或频道",
+  "checkoutSearchEmpty": "没有匹配的数据版本",
+  "checkoutInstalledCount": "{count} 个已安装版本",
+  "@checkoutInstalledCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "checkoutCheckUpdateButton": "检查更新",
+  "checkoutUpdateAvailable": "有更新",
+  "checkoutLocalStorage": "本地存储",
+  "checkoutEngineReloadHint": "切换或更新版本后，数据引擎将重新载入。",
   "checkoutFieldUpdatedAt": "更新时间",
   "checkoutNoCheckoutsTitle": "尚未安装数据版本",
   "checkoutNoCheckoutsHint": "创建一个数据版本以开始使用。",

@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:efa_error/efa_error.dart";
+import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/pages/setting/data/batch_data_update_dialog.dart";
 import "package:eve_fit_assistant/storage/repo/batch_data_update_status.dart";
@@ -30,13 +31,15 @@ class _DataUpdateTileState extends ConsumerState<DataUpdateTile> {
     final l10n = context.l10n;
     final status = ref.watch(batchDataUpdateControllerProvider);
 
-    return ListTile(
-      leading: const Icon(Icons.storage),
-      title: Text(_title(l10n, status)),
-      subtitle: Text(_subtitle(l10n, status)),
+    final enabled =
+        status is! BatchDataUpdateStatusChecking && status is! BatchDataUpdateStatusDownloading;
+
+    return ConfigListTile.item(
+      icon: const Icon(Icons.storage_outlined),
+      title: _title(l10n, status),
+      subtitle: _subtitle(l10n, status),
       trailing: _trailing(status),
-      enabled:
-          status is! BatchDataUpdateStatusChecking && status is! BatchDataUpdateStatusDownloading,
+      enabled: enabled,
       onTap: () => _onTap(context, status),
     );
   }
