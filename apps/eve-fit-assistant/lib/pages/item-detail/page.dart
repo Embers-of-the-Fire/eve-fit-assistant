@@ -85,11 +85,15 @@ Future<void> showItemDetailPage(
   BuildContext context, {
   required int typeId,
   ItemDetailFitReference? fitReference,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (context) => ItemDetailPage(typeId: typeId, fitReference: fitReference),
-  ),
-);
+}) {
+  final origin = context.findAncestorWidgetOfExactType<Layout>()?.title;
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) =>
+          ItemDetailPage(typeId: typeId, fitReference: fitReference, origin: origin),
+    ),
+  );
+}
 
 Future<void> showAttributeDetailPage(
   BuildContext context, {
@@ -104,10 +108,11 @@ Future<void> showAttributeDetailPage(
 );
 
 class ItemDetailPage extends ConsumerWidget {
-  const ItemDetailPage({required this.typeId, super.key, this.fitReference});
+  const ItemDetailPage({required this.typeId, super.key, this.fitReference, this.origin});
 
   final int typeId;
   final ItemDetailFitReference? fitReference;
+  final String? origin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -158,7 +163,7 @@ class ItemDetailPage extends ConsumerWidget {
           ? null
           : _DynamicAttributeTabContent(dynamicEditor: dynamicEditor),
       spoolEditor: spoolEditor == null ? null : _SpoolTabContent(spoolEditor: spoolEditor),
-    ));
+    ), origin: origin);
   }
 }
 
@@ -251,7 +256,7 @@ class AttributeDetailPage extends ConsumerWidget {
   }
 }
 
-// Wide item details already provide a scroll viewport for both columns.
+// Inspector sections already have a scroll owner; standalone tabs need one.
 class _EditorBody extends StatelessWidget {
   const _EditorBody({required this.children});
   final List<Widget> children;
@@ -275,7 +280,7 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
     if (!fitState.isInitialized) {
       return _EditorBody(
         children: [
-          SectionCard(
+          SectionCard.perspective(
             title: context.l10n.itemDetailTabDynamic,
             child: Text(context.l10n.itemDetailDynamicUnavailable),
           ),
@@ -287,7 +292,7 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
     if (dynamicItem == null) {
       return _EditorBody(
         children: [
-          SectionCard(
+          SectionCard.perspective(
             title: context.l10n.itemDetailTabDynamic,
             child: Text(context.l10n.itemDetailDynamicMissing),
           ),
@@ -301,7 +306,7 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
 
     return _EditorBody(
       children: [
-        SectionCard(
+        SectionCard.perspective(
           title: context.l10n.itemDetailTabDynamic,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -325,8 +330,7 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              _EditorActions(
                 children: [
                   OutlinedButton.icon(
                     onPressed: () => fitNotifier.update(
@@ -415,6 +419,18 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
       ],
     );
   }
+}
+
+class _EditorActions extends StatelessWidget {
+  const _EditorActions({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => ItemDetailStyle.of(context) == null
+      ? Row(mainAxisAlignment: MainAxisAlignment.center, children: children)
+      : Center(
+          child: Wrap(alignment: WrapAlignment.center, children: children),
+        );
 }
 
 class _DynamicAttributeEditorRow extends ConsumerStatefulWidget {
@@ -781,7 +797,7 @@ class TraitCard extends ConsumerWidget {
   final ItemDetailFitReference? fitReference;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SectionCard(
+  Widget build(BuildContext context, WidgetRef ref) => SectionCard.perspective(
     title: context.l10n.itemDetailTraits,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -917,9 +933,10 @@ class _SkillTreeNodeState extends ConsumerState<_SkillTreeNode> {
 }
 
 class SlotSummaryCard extends ConsumerWidget {
-  const SlotSummaryCard({required this.typeId, super.key});
+  const SlotSummaryCard({required this.typeId, this.includeHardpoints = false, super.key});
 
   final int typeId;
+  final bool includeHardpoints;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -943,6 +960,18 @@ class SlotSummaryCard extends ConsumerWidget {
         _DataRow(label: context.l10n.highSlot, value: "${subsystem.highSlots}"),
         _DataRow(label: context.l10n.midSlot, value: "${subsystem.mediumSlots}"),
         _DataRow(label: context.l10n.lowSlot, value: "${subsystem.lowSlots}"),
+      ]);
+    }
+    if (includeHardpoints && (ship != null || subsystem != null)) {
+      rows.addAll([
+        _DataRow(
+          label: context.l10n.itemDetailTurrets,
+          value: "${ship?.turretSlots ?? subsystem!.turretSlots}",
+        ),
+        _DataRow(
+          label: context.l10n.itemDetailLaunchers,
+          value: "${ship?.launcherSlots ?? subsystem!.launcherSlots}",
+        ),
       ]);
     }
     if (slots != null) {
@@ -1048,27 +1077,34 @@ class ItemDetailStyle extends InheritedWidget {
 }
 
 class SectionCard extends StatelessWidget {
-  const SectionCard({required this.title, required this.child, super.key});
+  const SectionCard({required this.title, required this.child, super.key}) : _perspective = false;
+
+  /// The Inspector already labels a whole perspective in its navigation.
+  const SectionCard.perspective({required this.title, required this.child, super.key})
+    : _perspective = true;
 
   final String title;
   final Widget child;
+  final bool _perspective;
 
   @override
-  Widget build(BuildContext context) =>
-      ItemDetailStyle.of(context)?.section(title, child) ??
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: context.theme.textTheme.titleMedium),
-              const SizedBox(height: 12),
-              child,
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final style = ItemDetailStyle.of(context);
+    if (style != null) return _perspective ? child : style.section(title, child);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: context.theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            child,
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _DataRow extends StatelessWidget {
@@ -1351,7 +1387,7 @@ class _SpoolTabContentState extends ConsumerState<_SpoolTabContent> {
     if (spool == null) {
       return _EditorBody(
         children: [
-          SectionCard(
+          SectionCard.perspective(
             title: context.l10n.itemDetailTabSpool,
             child: Text(context.l10n.itemDetailSpoolUnavailable),
           ),
@@ -1363,7 +1399,7 @@ class _SpoolTabContentState extends ConsumerState<_SpoolTabContent> {
 
     return _EditorBody(
       children: [
-        SectionCard(
+        SectionCard.perspective(
           title: context.l10n.itemDetailTabSpool,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

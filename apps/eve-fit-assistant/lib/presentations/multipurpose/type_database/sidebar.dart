@@ -128,103 +128,94 @@ class _TypeDatabaseTreeSidebarState extends State<TypeDatabaseTreeSidebar> {
   Widget build(BuildContext context) {
     final tokens = EfaTokens.of(context);
     final allSelected = widget.selectedCategoryId == null;
-    return Card.outlined(
+    return Column(
       key: const ValueKey("type-database-sidebar"),
-      margin: EdgeInsets.zero,
-      color: tokens.panel,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: tokens.border),
-        borderRadius: BorderRadius.circular(EfaTokens.panelRadius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: tokens.border)),
-            ),
-            child: Padding(
-              padding: tokens.panelPadding.copyWith(bottom: 12),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  context.l10n.typeDatabaseCategories.toUpperCase(),
-                  style: tokens.groupLabel,
-                ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: tokens.border)),
+          ),
+          child: Padding(
+            padding: tokens.panelPadding.copyWith(bottom: 12),
+            child: Semantics(
+              header: true,
+              child: Text(
+                context.l10n.typeDatabaseCategories.toUpperCase(),
+                style: tokens.groupLabel,
               ),
             ),
           ),
-          Semantics(
-            key: const ValueKey("type-database-tree-all"),
-            button: true,
-            selected: allSelected,
-            child: InkWell(
-              onTap: () => widget.onCategorySelect(null),
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: allSelected ? tokens.selected : null),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.grid_view_outlined,
-                        size: 18,
-                        color: allSelected ? tokens.accent : tokens.secondaryText,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          context.l10n.typeDatabaseCategoryAll,
-                          style: tokens.body.copyWith(
-                            color: allSelected ? tokens.accent : tokens.primaryText,
-                            fontWeight: allSelected ? FontWeight.w600 : FontWeight.w400,
-                          ),
+        ),
+        Semantics(
+          key: const ValueKey("type-database-tree-all"),
+          button: true,
+          selected: allSelected,
+          child: InkWell(
+            onTap: () => widget.onCategorySelect(null),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: allSelected ? tokens.selected : null),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.grid_view_outlined,
+                      size: 18,
+                      color: allSelected ? tokens.accent : tokens.secondaryText,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        context.l10n.typeDatabaseCategoryAll,
+                        style: tokens.body.copyWith(
+                          color: allSelected ? tokens.accent : tokens.primaryText,
+                          fontWeight: allSelected ? FontWeight.w600 : FontWeight.w400,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-          Expanded(
-            child: TreeView.simpleTyped<_TypeNode, TreeNode<_TypeNode>>(
-              tree: _root,
-              showRootNode: false,
-              focusToNewNode: false,
-              padding: const EdgeInsets.only(top: 6, bottom: 12),
-              indentation: Indentation(width: 12, style: IndentStyle.none, color: tokens.border),
-              animation: MediaQuery.disableAnimationsOf(context)
-                  ? const AlwaysStoppedAnimation<double>(1)
-                  : null,
-              expansionIndicatorBuilder: (context, node) => ChevronIndicator.rightDown(
-                key: ValueKey("type-database-tree-toggle-${(node.data as _TypeNode).id}"),
-                tree: node,
-                alignment: Alignment.topLeft,
-                padding: const EdgeInsets.all(8),
-                color: tokens.secondaryText,
-              ),
-              onTreeReady: _onTreeReady,
-              onItemTap: (node) {
-                final data = node.data!;
-                if (data.isGroup) {
-                  widget.onGroupSelect(data.id);
-                } else {
-                  widget.onCategorySelect(data.id);
-                }
-              },
-              builder: (context, node) => _TypeTreeNode(
-                data: widget.data,
-                node: node.data!,
-                selected: node.data!.isGroup
-                    ? node.data!.id == widget.selectedGroupId
-                    : widget.selectedGroupId == null && node.data!.id == widget.selectedCategoryId,
-              ),
+        ),
+        Expanded(
+          child: TreeView.simpleTyped<_TypeNode, TreeNode<_TypeNode>>(
+            tree: _root,
+            showRootNode: false,
+            focusToNewNode: false,
+            padding: const EdgeInsets.only(top: 6, bottom: 12),
+            indentation: Indentation(width: 12, style: IndentStyle.none, color: tokens.border),
+            animation: MediaQuery.disableAnimationsOf(context)
+                ? const AlwaysStoppedAnimation<double>(1)
+                : null,
+            expansionIndicatorBuilder: (context, node) => ChevronIndicator.rightDown(
+              key: ValueKey("type-database-tree-toggle-${(node.data as _TypeNode).id}"),
+              tree: node,
+              alignment: Alignment.topLeft,
+              padding: const EdgeInsets.all(8),
+              color: tokens.secondaryText,
+            ),
+            onTreeReady: _onTreeReady,
+            onItemTap: (node) {
+              final data = node.data!;
+              if (data.isGroup) {
+                widget.onGroupSelect(data.id);
+              } else {
+                widget.onCategorySelect(data.id);
+              }
+            },
+            builder: (context, node) => _TypeTreeNode(
+              data: widget.data,
+              node: node.data!,
+              selected: node.data!.isGroup
+                  ? node.data!.id == widget.selectedGroupId
+                  : widget.selectedGroupId == null && node.data!.id == widget.selectedCategoryId,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

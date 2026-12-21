@@ -201,9 +201,11 @@ class TypeDatabaseTypeRow extends ConsumerWidget {
               ),
               if (meta != null) ...[
                 const SizedBox(width: 16),
-                DefaultTextStyle(
-                  style: tokens.support,
-                  child: LocalizedText(localizationKey: meta.metaGroupName),
+                Flexible(
+                  child: DefaultTextStyle(
+                    style: tokens.support,
+                    child: LocalizedText(localizationKey: meta.metaGroupName),
+                  ),
                 ),
               ],
               const SizedBox(width: 16),

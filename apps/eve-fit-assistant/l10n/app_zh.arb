@@ -1617,6 +1617,9 @@
       }
     }
   },
+  "inspectorOverview": "概览",
+  "itemDetailTurrets": "炮塔安装座",
+  "itemDetailLaunchers": "发射器安装座",
   "itemDetailTabInfo": "信息",
   "itemDetailTabAttributes": "属性",
   "itemDetailTabSkills": "技能",

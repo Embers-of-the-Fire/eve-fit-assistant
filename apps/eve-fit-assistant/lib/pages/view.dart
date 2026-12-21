@@ -28,10 +28,10 @@ import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-Widget buildItemDetail(WidgetRef ref, ItemDetailData data) =>
+Widget buildItemDetail(WidgetRef ref, ItemDetailData data, {String? origin}) =>
     switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
       AppPresentation.legacy => LegacyItemDetailPage(data),
-      AppPresentation.multipurpose => MultipurposeItemDetailPage(data),
+      AppPresentation.multipurpose => MultipurposeItemDetailPage(data, origin: origin),
     };
 
 Widget buildAttributeDetail(WidgetRef ref, AttributeDetailData data) =>

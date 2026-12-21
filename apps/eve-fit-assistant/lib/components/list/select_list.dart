@@ -17,6 +17,11 @@ typedef BreadcrumbBuilder<R> = Widget Function(R root);
 /// A function that maps a root to a list item widget displayed in the list.
 /// onTap should be invoked when the item is selected.
 typedef ItemBuilder<R> = Widget Function(R root, VoidCallback onTap);
+typedef SelectListBuilder =
+    Widget Function({required int itemCount, required IndexedWidgetBuilder itemBuilder});
+
+Widget _defaultList({required int itemCount, required IndexedWidgetBuilder itemBuilder}) =>
+    ListView.builder(itemCount: itemCount, itemBuilder: itemBuilder);
 
 /// A generic nested select list.
 /// R - the type representing a node in the selection tree (e.g., int id or a model).
@@ -26,6 +31,7 @@ class SelectList<R> extends ConsumerStatefulWidget {
     required this.fetchChildren,
     required this.breadcrumbBuilder,
     required this.itemBuilder,
+    this.listBuilder,
     super.key,
     this.initialChild,
     this.onRootChanged,
@@ -51,6 +57,7 @@ class SelectList<R> extends ConsumerStatefulWidget {
   /// Build a list item widget for a node. The provided onTap should be used to
   /// select or drill into the node.
   final ItemBuilder<R> itemBuilder;
+  final SelectListBuilder? listBuilder;
 
   /// Optional validator to filter nodes. If null, all nodes are allowed.
   final RootValidator<R>? validator;
@@ -220,7 +227,7 @@ class _SelectListState<R> extends ConsumerState<SelectList<R>> {
           ),
         ),
         Expanded(
-          child: ListView.builder(
+          child: (widget.listBuilder ?? _defaultList)(
             itemCount: _children.length,
             itemBuilder: (ctx, i) {
               final node = _children[i];
