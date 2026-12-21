@@ -202,6 +202,26 @@ void main() {
     expect(find.byType(FloatingActionButton), findsOneWidget);
   });
 
+  testWidgets("system back closes compact details before leaving the route", (tester) async {
+    await _pumpPage(tester, registry: _testRegistry(count: 2));
+    final context = tester.element(find.byType(CheckoutManagementPage));
+    final route = ModalRoute.of(context)!;
+
+    await tester.tap(find.byKey(const ValueKey("mobile-checkout-checkout-1")));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey("compact-details-checkout-1")), findsOneWidget);
+    expect(route.popDisposition, RoutePopDisposition.doNotPop);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CheckoutManagementPage), findsOneWidget);
+    expect(find.byKey(const ValueKey("compact-details-checkout-1")), findsNothing);
+    expect(find.byKey(const ValueKey("mobile-checkout-checkout-1")), findsOneWidget);
+    expect(route.popDisposition, RoutePopDisposition.bubble);
+  });
+
   testWidgets("disables delete for the only active checkout", (tester) async {
     _useWideLayout(tester);
     await _pumpPage(tester, registry: _testRegistry());

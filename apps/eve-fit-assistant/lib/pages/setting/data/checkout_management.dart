@@ -95,50 +95,57 @@ class _CheckoutManagementPageState extends ConsumerState<CheckoutManagementPage>
         : items.firstWhere((item) => item.id == selectedId);
     final compactDetail = !t.wide && _compactDetailOpen && selectedItem != null;
 
-    return Layout(
-      title: compactDetail ? selectedItem.displayName : l10n.checkoutManagementPageTitle,
-      leading: compactDetail
-          ? BackButton(onPressed: () => setState(() => _compactDetailOpen = false))
-          : null,
-      floatingActionButton: !t.wide && !_compactDetailOpen
-          ? FloatingActionButton.extended(
-              onPressed: _openCreateCheckoutSheet,
-              icon: const Icon(Icons.add),
-              label: Text(l10n.checkoutCreateButton),
-            )
-          : null,
-      child: items.isEmpty
-          ? _buildEmptyState(showCreate: t.wide)
-          : t.wide
-          ? _WideCheckoutWorkspace(
-              items: items,
-              selected: selectedItem!,
-              searchController: _searchController,
-              searchQuery: _searchQuery,
-              onSearchChanged: (value) => setState(() => _searchQuery = value),
-              onSelected: _selectCheckout,
-              onCreate: _openCreateCheckoutSheet,
-              onActivate: _activateCheckout,
-              onUpdate: _updateCheckout,
-              onHistory: _openHistory,
-              onDelete: _deleteCheckout,
-            )
-          : compactDetail
-          ? _CheckoutDetailsView(
-              key: ValueKey("compact-details-${selectedItem.id}"),
-              item: selectedItem,
-              isOnlyActive: items.length <= 1 && selectedItem.isActive,
-              compact: true,
-              onActivate: _activateCheckout,
-              onUpdate: _updateCheckout,
-              onHistory: _openHistory,
-              onDelete: _deleteCheckout,
-            )
-          : _CompactCheckoutList(
-              items: items,
-              selectedId: selectedId,
-              onSelected: (id) => _selectCheckout(id, openDetails: true),
-            ),
+    return PopScope(
+      canPop: !compactDetail,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !compactDetail) return;
+        setState(() => _compactDetailOpen = false);
+      },
+      child: Layout(
+        title: compactDetail ? selectedItem.displayName : l10n.checkoutManagementPageTitle,
+        leading: compactDetail
+            ? BackButton(onPressed: () => setState(() => _compactDetailOpen = false))
+            : null,
+        floatingActionButton: !t.wide && !_compactDetailOpen
+            ? FloatingActionButton.extended(
+                onPressed: _openCreateCheckoutSheet,
+                icon: const Icon(Icons.add),
+                label: Text(l10n.checkoutCreateButton),
+              )
+            : null,
+        child: items.isEmpty
+            ? _buildEmptyState(showCreate: t.wide)
+            : t.wide
+            ? _WideCheckoutWorkspace(
+                items: items,
+                selected: selectedItem!,
+                searchController: _searchController,
+                searchQuery: _searchQuery,
+                onSearchChanged: (value) => setState(() => _searchQuery = value),
+                onSelected: _selectCheckout,
+                onCreate: _openCreateCheckoutSheet,
+                onActivate: _activateCheckout,
+                onUpdate: _updateCheckout,
+                onHistory: _openHistory,
+                onDelete: _deleteCheckout,
+              )
+            : compactDetail
+            ? _CheckoutDetailsView(
+                key: ValueKey("compact-details-${selectedItem.id}"),
+                item: selectedItem,
+                isOnlyActive: items.length <= 1 && selectedItem.isActive,
+                compact: true,
+                onActivate: _activateCheckout,
+                onUpdate: _updateCheckout,
+                onHistory: _openHistory,
+                onDelete: _deleteCheckout,
+              )
+            : _CompactCheckoutList(
+                items: items,
+                selectedId: selectedId,
+                onSelected: (id) => _selectCheckout(id, openDetails: true),
+              ),
+      ),
     );
   }
 
