@@ -214,57 +214,49 @@ class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
         child: _browser(data, wide: true),
       ),
     );
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width * .05),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
-          child: Padding(
-            padding: EdgeInsets.only(top: tokens.topInset, bottom: tokens.sectionGap),
-            child: Column(
+    return ConsoleContentFrame(
+      padding: EdgeInsets.only(top: tokens.topInset, bottom: tokens.sectionGap),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: _MarketPageTitle(marketGroupId: _selectedGroupId)),
+              const SizedBox(width: 24),
+              SizedBox(width: 320, child: _search(tokens)),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _MarketCaption(server: server),
+            ),
+          ),
+          SizedBox(height: tokens.sectionGap),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(child: _MarketPageTitle(marketGroupId: _selectedGroupId)),
-                    const SizedBox(width: 24),
-                    SizedBox(width: 320, child: _search(tokens)),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _MarketCaption(server: server),
+                SizedBox(
+                  width: 280,
+                  child: KeyedSubtree(
+                    key: const ValueKey("market-sidebar"),
+                    child: MarketGroupSidebar(
+                      key: ObjectKey(data),
+                      data: data,
+                      selectedGroupId: _selectedGroupId,
+                      expandedGroups: Set.unmodifiable(_expandedGroups),
+                      onSelect: (id) => _selectGroup(id, descend: false),
+                      onExpansionChanged: _setGroupExpanded,
+                    ),
                   ),
                 ),
-                SizedBox(height: tokens.sectionGap),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        width: 280,
-                        child: KeyedSubtree(
-                          key: const ValueKey("market-sidebar"),
-                          child: MarketGroupSidebar(
-                            key: ObjectKey(data),
-                            data: data,
-                            selectedGroupId: _selectedGroupId,
-                            expandedGroups: Set.unmodifiable(_expandedGroups),
-                            onSelect: (id) => _selectGroup(id, descend: false),
-                            onExpansionChanged: _setGroupExpanded,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(child: detail),
-                    ],
-                  ),
-                ),
+                const SizedBox(width: 16),
+                Expanded(child: detail),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

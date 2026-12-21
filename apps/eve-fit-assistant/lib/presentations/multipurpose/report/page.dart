@@ -104,23 +104,16 @@ class _WideWorkspace extends StatelessWidget {
   final ReportFeedbackView view;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width * .05),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1040),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 36),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(width: 236, child: _ReportTypeRail(view: view)),
-              const SizedBox(width: 16),
-              Expanded(child: _WideFormPanel(view: view)),
-            ],
-          ),
-        ),
-      ),
+  Widget build(BuildContext context) => ConsoleContentFrame(
+    maxWidth: 1040,
+    padding: const EdgeInsets.symmetric(vertical: 36),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(width: 236, child: _ReportTypeRail(view: view)),
+        const SizedBox(width: 16),
+        Expanded(child: _WideFormPanel(view: view)),
+      ],
     ),
   );
 }

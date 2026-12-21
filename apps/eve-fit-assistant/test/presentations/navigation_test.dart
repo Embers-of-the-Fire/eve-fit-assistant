@@ -132,7 +132,7 @@ void main() {
     await tester.longPress(find.byType(TypeListTile));
     await tester.pumpAndSettle();
     expect(orderLoads, 0);
-    final entry = find.text("View market orders");
+    final entry = find.textContaining("12.34 ISK");
     await tester.ensureVisible(entry);
     await tester.tap(entry);
     await tester.pumpAndSettle();
@@ -156,7 +156,7 @@ void main() {
     expect(find.textContaining("Cached orders"), findsOneWidget);
     await tester.longPress(find.byType(TypeListTile));
     await tester.pumpAndSettle();
-    expect(find.text("View market orders"), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp("View market orders")), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(MarketOrderPage), findsOneWidget);

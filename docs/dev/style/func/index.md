@@ -7,7 +7,14 @@ below. Do not create empty leaves.
 
 ## App
 
-_No place-specific rules yet._
+These describe the intended multipurpose layouts. Follow the shared
+[page composition](../global/page-composition.md) rules first.
+
+| Place | Pattern |
+| --- | --- |
+| [Item database](./app/item-database.md) | Explorer: category, group and results |
+| [Item detail](./app/item-detail.md) | Inspector: overview and switchable perspectives |
+| [Attribute detail](./app/attribute-detail.md) | Inspector: value and effect chain |
 
 ## Site
 

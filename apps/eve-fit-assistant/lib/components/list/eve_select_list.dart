@@ -45,6 +45,7 @@ class EveSelectList extends ConsumerStatefulWidget {
     this.enableMetaFilter = false,
     this.enableSearch = false,
     this.typeSubtitle,
+    this.listBuilder,
     this.onSelect,
   });
 
@@ -60,6 +61,7 @@ class EveSelectList extends ConsumerStatefulWidget {
   /// the active meta filter.
   final bool enableSearch;
   final Widget Function(int typeId)? typeSubtitle;
+  final SelectListBuilder? listBuilder;
   final void Function(EveSelectListRoot)? onSelect;
 
   @override
@@ -172,6 +174,7 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
           child: _searchHits == null
               ? SelectList<EveSelectListRoot>(
                   root: widget.root,
+                  listBuilder: widget.listBuilder,
                   initialChild: widget.initialChild,
                   onRootChanged: widget.onRootChanged,
                   fetchChildren: fetchChildren,

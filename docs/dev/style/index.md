@@ -13,6 +13,11 @@ Use **Material 3 on compact layouts** and **EFA Console on wide layouts**. Both
 share the same semantic palette. Choose the layout before applying typography,
 shape or density guidance.
 
+When organizing a multipurpose page, use [page composition](./global/page-composition.md)
+to decide what stays in view and what scrolls. Choose a
+[page archetype](./global/page-archetypes.md) by task, then check the
+[feature guide](./func/index.md#app) for content and navigation decisions.
+
 - [Global vocabulary](./global/index.md) — reusable across more than one place.
 - [Feature areas](./func/index.md) — one place per leaf.
 

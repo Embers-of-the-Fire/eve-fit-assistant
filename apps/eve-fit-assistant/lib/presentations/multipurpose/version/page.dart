@@ -119,72 +119,59 @@ class _MultipurposeVersionPageState extends ConsumerState<MultipurposeVersionPag
             ),
           ];
 
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final tokens = EfaTokens.of(context);
-              final width = tokens.wide
-                  ? (constraints.maxWidth * .90).clamp(0.0, 1100.0)
-                  : constraints.maxWidth;
-              final application = _InfoSection(
-                title: l10n.versionPageApplicationSection,
-                rows: appRows,
-              );
-              final data = _InfoSection(title: l10n.storageDataManagementTitle, rows: storageRows);
-              final support = _SupportPanel(unreadCount: unreadCount);
-              return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  (constraints.maxWidth - width) / 2,
-                  tokens.wide ? tokens.topInset : 0,
-                  (constraints.maxWidth - width) / 2,
-                  24,
-                ),
-                child: SizedBox(
-                  width: width,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (tokens.wide) ...[
-                        Semantics(
-                          header: true,
-                          child: Text(l10n.versionPageTitle, style: tokens.pageTitle),
-                        ),
-                        const SizedBox(height: 24),
-                      ],
-                      _ReleaseOverview(
-                        info: info,
-                        loading: loading,
-                        checking: _checking,
-                        checkError: _checkError,
-                        onCheck: _checkForUpdates,
-                      ),
-                      const SizedBox(height: 16),
-                      if (tokens.wide)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [application, const SizedBox(height: 16), support],
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(child: data),
-                          ],
-                        )
-                      else ...[
-                        application,
-                        const SizedBox(height: 18),
-                        data,
-                        const SizedBox(height: 18),
-                        support,
-                      ],
-                      if (developerMode) ...[const SizedBox(height: 16), const _DeveloperPanel()],
-                    ],
+          final tokens = EfaTokens.of(context);
+          final application = _InfoSection(
+            title: l10n.versionPageApplicationSection,
+            rows: appRows,
+          );
+          final data = _InfoSection(title: l10n.storageDataManagementTitle, rows: storageRows);
+          final support = _SupportPanel(unreadCount: unreadCount);
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(top: tokens.wide ? tokens.topInset : 0, bottom: 24),
+            child: ConsoleContentFrame(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (tokens.wide) ...[
+                    Semantics(
+                      header: true,
+                      child: Text(l10n.versionPageTitle, style: tokens.pageTitle),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                  _ReleaseOverview(
+                    info: info,
+                    loading: loading,
+                    checking: _checking,
+                    checkError: _checkError,
+                    onCheck: _checkForUpdates,
                   ),
-                ),
-              );
-            },
+                  const SizedBox(height: 16),
+                  if (tokens.wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [application, const SizedBox(height: 16), support],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(child: data),
+                      ],
+                    )
+                  else ...[
+                    application,
+                    const SizedBox(height: 18),
+                    data,
+                    const SizedBox(height: 18),
+                    support,
+                  ],
+                  if (developerMode) ...[const SizedBox(height: 16), const _DeveloperPanel()],
+                ],
+              ),
+            ),
           );
         },
       ),

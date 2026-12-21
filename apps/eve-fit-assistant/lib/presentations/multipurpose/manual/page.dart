@@ -177,45 +177,40 @@ class _Frame extends StatelessWidget {
             )
           : null,
       actions: actions,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = t.wide
-              ? (constraints.maxWidth * .9).clamp(0.0, 1100.0)
-              : constraints.maxWidth;
-          final split = t.wide && width >= 44 * MediaQuery.textScalerOf(context).scale(14);
-          return SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: EdgeInsets.fromLTRB(
-              (constraints.maxWidth - width) / 2,
-              t.wide ? t.topInset : 0,
-              (constraints.maxWidth - width) / 2,
-              24,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (split && search != null)
-                  Row(
-                    children: [
-                      Expanded(child: heading),
-                      SizedBox(width: t.panelGap),
-                      SizedBox(width: manualSideColumnWidth, child: search),
-                    ],
-                  )
-                else ...[
-                  if (t.wide) heading,
-                  if (search != null)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(t.wide ? 0 : 16, 16, t.wide ? 0 : 16, 0),
-                      child: search,
-                    ),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.only(top: t.wide ? t.topInset : 0, bottom: 24),
+        child: ConsoleContentFrame(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final split =
+                  t.wide && constraints.maxWidth >= 44 * MediaQuery.textScalerOf(context).scale(14);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (split && search != null)
+                    Row(
+                      children: [
+                        Expanded(child: heading),
+                        SizedBox(width: t.panelGap),
+                        SizedBox(width: manualSideColumnWidth, child: search),
+                      ],
+                    )
+                  else ...[
+                    if (t.wide) heading,
+                    if (search != null)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(t.wide ? 0 : 16, 16, t.wide ? 0 : 16, 0),
+                        child: search,
+                      ),
+                  ],
+                  if (t.wide) const SizedBox(height: 24),
+                  child,
                 ],
-                if (t.wide) const SizedBox(height: 24),
-                child,
-              ],
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
     if (!t.wide) return layout;

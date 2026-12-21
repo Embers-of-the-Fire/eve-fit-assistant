@@ -143,26 +143,18 @@ class _OrderView extends StatelessWidget {
         ],
       );
     }
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width * .05),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
-          child: Padding(
-            padding: EdgeInsets.only(top: tokens.topInset, bottom: tokens.sectionGap),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                caption,
-                const SizedBox(height: 14),
-                summary,
-                cached,
-                SizedBox(height: tokens.sectionGap),
-                Expanded(child: child),
-              ],
-            ),
-          ),
-        ),
+    return ConsoleContentFrame(
+      padding: EdgeInsets.only(top: tokens.topInset, bottom: tokens.sectionGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          caption,
+          const SizedBox(height: 14),
+          summary,
+          cached,
+          SizedBox(height: tokens.sectionGap),
+          Expanded(child: child),
+        ],
       ),
     );
   }

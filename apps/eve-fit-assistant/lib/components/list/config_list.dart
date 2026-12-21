@@ -33,7 +33,10 @@ class ConfigListView extends StatelessWidget {
     finishGroup();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = (constraints.maxWidth * .90).clamp(0.0, allowColumns ? 1100.0 : 800.0);
+        final width = (constraints.maxWidth * EfaTokens.contentWidthFactor).clamp(
+          0.0,
+          allowColumns ? EfaTokens.contentMaxWidth : 800.0,
+        );
         final split = allowColumns && width >= 44 * MediaQuery.textScalerOf(context).scale(14);
         return ListView(
           padding: EdgeInsets.fromLTRB(
