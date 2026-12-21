@@ -47,5 +47,6 @@ remains beside the tabs.
 
 Selecting an attribute opens [attribute detail](./attribute-detail.md) with
 the same item and fit context. Back returns to Attributes at that row, even
-if the window changed size. The next Back returns to the originating fit or
-[database results](./item-database.md).
+if the window changed size. The next Back returns to the originating page,
+such as a fit, [database results](./item-database.md), market orders, or
+another item's skill tree.
