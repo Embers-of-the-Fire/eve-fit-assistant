@@ -2,9 +2,11 @@ import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/components/dialog/announcement_dialog.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_gate.dart";
 import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
+import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/pages/manual/feedback_page.dart";
 import "package:eve_fit_assistant/pages/report/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/announcements/feed_page.dart";
+import "package:eve_fit_assistant/presentations/legacy/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/manual/browser_page.dart";
 import "package:eve_fit_assistant/presentations/legacy/manual/feedback.dart";
 import "package:eve_fit_assistant/presentations/legacy/manual/node_page.dart";
@@ -15,6 +17,7 @@ import "package:eve_fit_assistant/presentations/legacy/type_database/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/version/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/dialog.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/feed_page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/manual/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/report/page.dart";
@@ -24,6 +27,18 @@ import "package:eve_fit_assistant/presentations/multipurpose/version/page.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+
+Widget buildItemDetail(WidgetRef ref, ItemDetailData data) =>
+    switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+      AppPresentation.legacy => LegacyItemDetailPage(data),
+      AppPresentation.multipurpose => MultipurposeItemDetailPage(data),
+    };
+
+Widget buildAttributeDetail(WidgetRef ref, AttributeDetailData data) =>
+    switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+      AppPresentation.legacy => LegacyAttributeDetailPage(data),
+      AppPresentation.multipurpose => MultipurposeAttributeDetailPage(data),
+    };
 
 /// Each shell owns its navigation state and feature entry points. Keep shared
 /// pages mode-neutral; when workflows diverge, compose them in their own shell.

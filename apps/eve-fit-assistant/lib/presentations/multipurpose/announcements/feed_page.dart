@@ -132,17 +132,9 @@ class _FeedState extends ConsumerState<MultipurposeAnnouncementFeedPage> {
             ? [_Actions(feed.requireValue), const SizedBox(width: 16)]
             : null,
         child: tokens.wide
-            ? Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width * .05),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: tokens.topInset),
-                      child: body,
-                    ),
-                  ),
-                ),
+            ? ConsoleContentFrame(
+                padding: EdgeInsets.symmetric(vertical: tokens.topInset),
+                child: body,
               )
             : body,
       ),

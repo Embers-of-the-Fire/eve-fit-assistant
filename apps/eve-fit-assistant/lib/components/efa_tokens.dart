@@ -55,6 +55,12 @@ class EfaTokens {
 
   static const double _wideBreakpoint = 900;
 
+  /// Fraction of available width used by Console content on wide layouts.
+  static const double contentWidthFactor = .9;
+
+  /// Default maximum width of Console content on wide layouts.
+  static const double contentMaxWidth = 1100;
+
   /// Corner radius of tool and data panels (`radius.panel`).
   static const double panelRadius = 9;
 

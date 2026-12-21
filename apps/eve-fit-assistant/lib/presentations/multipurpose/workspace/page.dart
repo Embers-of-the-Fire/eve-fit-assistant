@@ -1,4 +1,5 @@
 import "package:eve_fit_assistant/components/efa_tokens.dart";
+import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/workspace/catalog.dart";
@@ -156,53 +157,47 @@ class _Directory extends StatelessWidget {
       child: Column(
         children: [
           if (search != null) const DataUpdateBanner(),
-          FractionallySizedBox(
-            widthFactor: .90,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-                    final split = width >= 2 * 290 * textScale.clamp(1, 3) + t.panelGap;
-                    return Padding(
-                      padding: EdgeInsets.only(top: t.topInset, bottom: 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (split && search != null)
-                            Row(
-                              children: [
-                                Expanded(child: heading),
-                                SizedBox(width: 290, child: search),
-                              ],
-                            )
-                          else ...[
-                            heading,
-                            if (search != null) ...[const SizedBox(height: 14), search!],
+          ConsoleContentFrame(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                final split = width >= 2 * 290 * textScale.clamp(1, 3) + t.panelGap;
+                return Padding(
+                  padding: EdgeInsets.only(top: t.topInset, bottom: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (split && search != null)
+                        Row(
+                          children: [
+                            Expanded(child: heading),
+                            SizedBox(width: 290, child: search),
                           ],
-                          SizedBox(height: t.sectionGap),
-                          if (groups.isEmpty)
-                            Text(context.l10n.workspaceNoResults, style: t.body)
-                          else
-                            Wrap(
-                              spacing: t.panelGap,
-                              runSpacing: t.panelGap,
-                              children: [
-                                for (final group in groups.entries)
-                                  SizedBox(
-                                    width: split ? (width - t.panelGap) / 2 : width,
-                                    child: ConfigListPanel(_tiles(group)),
-                                  ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
+                        )
+                      else ...[
+                        heading,
+                        if (search != null) ...[const SizedBox(height: 14), search!],
+                      ],
+                      SizedBox(height: t.sectionGap),
+                      if (groups.isEmpty)
+                        Text(context.l10n.workspaceNoResults, style: t.body)
+                      else
+                        Wrap(
+                          spacing: t.panelGap,
+                          runSpacing: t.panelGap,
+                          children: [
+                            for (final group in groups.entries)
+                              SizedBox(
+                                width: split ? (width - t.panelGap) / 2 : width,
+                                child: ConfigListPanel(_tiles(group)),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ],

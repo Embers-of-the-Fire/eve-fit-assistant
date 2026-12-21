@@ -419,82 +419,71 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
 
   Widget _buildWide(TypeDatabaseBrowseData data) {
     final tokens = EfaTokens.of(context);
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width * .05),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
-          child: Padding(
-            padding: EdgeInsets.only(top: tokens.topInset, bottom: tokens.sectionGap),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              context.l10n.workspaceUniverse.toUpperCase(),
-                              style: tokens.groupLabel,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(context.l10n.typeDatabaseTitle, style: tokens.pageTitle),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 24),
-                    SizedBox(width: 320, child: _search(tokens)),
-                  ],
-                ),
-                SizedBox(height: tokens.sectionGap),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    return ConsoleContentFrame(
+      padding: EdgeInsets.only(top: tokens.topInset, bottom: tokens.sectionGap),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(
-                        width: 264,
-                        child: TypeDatabaseTreeSidebar(
-                          key: ObjectKey(data),
-                          data: data,
-                          selectedCategoryId: _controller.categoryId,
-                          selectedGroupId: _selectedGroupId,
-                          expandedCategories: Set.unmodifiable(_expandedCategories),
-                          onCategorySelect: _selectCategory,
-                          onGroupSelect: _selectGroup,
-                          onExpansionChanged: _setCategoryExpanded,
-                        ),
-                      ),
-                      SizedBox(width: tokens.panelGap),
-                      Expanded(
-                        child: Card.outlined(
-                          key: const ValueKey("type-database-detail-panel"),
-                          margin: EdgeInsets.zero,
-                          color: tokens.panel,
-                          clipBehavior: Clip.antiAlias,
-                          shape: RoundedRectangleBorder(
-                            side: BorderSide(color: tokens.border),
-                            borderRadius: BorderRadius.circular(EfaTokens.panelRadius),
-                          ),
-                          child: Column(
-                            children: [
-                              _wideToolbar(),
-                              _metaFilters(tokens),
-                              Expanded(child: _buildWideBrowse(data)),
-                            ],
-                          ),
-                        ),
-                      ),
+                      Text(context.l10n.workspaceUniverse.toUpperCase(), style: tokens.groupLabel),
+                      const SizedBox(height: 2),
+                      Text(context.l10n.typeDatabaseTitle, style: tokens.pageTitle),
                     ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 24),
+              SizedBox(width: 320, child: _search(tokens)),
+            ],
+          ),
+          SizedBox(height: tokens.sectionGap),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 264,
+                  child: TypeDatabaseTreeSidebar(
+                    key: ObjectKey(data),
+                    data: data,
+                    selectedCategoryId: _controller.categoryId,
+                    selectedGroupId: _selectedGroupId,
+                    expandedCategories: Set.unmodifiable(_expandedCategories),
+                    onCategorySelect: _selectCategory,
+                    onGroupSelect: _selectGroup,
+                    onExpansionChanged: _setCategoryExpanded,
+                  ),
+                ),
+                SizedBox(width: tokens.panelGap),
+                Expanded(
+                  child: Card.outlined(
+                    key: const ValueKey("type-database-detail-panel"),
+                    margin: EdgeInsets.zero,
+                    color: tokens.panel,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      side: BorderSide(color: tokens.border),
+                      borderRadius: BorderRadius.circular(EfaTokens.panelRadius),
+                    ),
+                    child: Column(
+                      children: [
+                        _wideToolbar(),
+                        _metaFilters(tokens),
+                        Expanded(child: _buildWideBrowse(data)),
+                      ],
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

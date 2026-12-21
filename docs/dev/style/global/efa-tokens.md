@@ -92,7 +92,7 @@ Use 1.25 line height for page titles, 1.5 for body and 1.6 for group labels.
 
 | Token                     | Compact phone                              | Wide desktop                                   |
 | ------------------------- | ------------------------------------------ | ---------------------------------------------- |
-| `layout.content`          | Single column, full-width lists            | 90% of remaining width, max 1100 for workspace |
+| `layout.content`          | Single column, full-width lists            | Centered 90% of available width, max 1100 by default          |
 | `layout.topInset`         | Component spacing                          | 36                                             |
 | `navigation.headerHeight` | AppBar default                             | AppBar default                                 |
 | `navigation.primary`      | Bottom bar: Workspace, Community, Settings | 214-wide persistent drawer with grouped tools  |
@@ -104,6 +104,15 @@ Use 1.25 line height for page titles, 1.5 for body and 1.6 for group labels.
 Use available width, not device type. Collapse columns and move search below the
 title before labels or values clip. Check at 360 logical pixels and with larger type.
 Keep navigation reachable while content scrolls.
+
+Use [ConsoleContentFrame](../../../../apps/eve-fit-assistant/lib/components/layout.dart)
+for the wide `layout.content` container. It owns the gutter calculation, applies the
+90%/1100 rule only on wide layouts, and accepts a feature-specific maximum width when
+needed. Do not duplicate page gutter calculations in feature pages.
+
+Align wide page headings and outer panel borders with `layout.content`. Use
+`panel.padding` inside panels rather than adding another horizontal inset around the
+page body.
 
 - **Wide tool group:** one `surface.panel` with a subtle outline. Use `type.group` in
   `accent.primary`; place `type.row` over `type.support` beside a `surface.icon`

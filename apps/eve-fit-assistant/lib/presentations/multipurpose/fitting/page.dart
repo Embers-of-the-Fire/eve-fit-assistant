@@ -69,37 +69,29 @@ class _FittingWorkspacePageState extends ConsumerState<FittingWorkspacePage> {
           ),
           const SizedBox(width: 16),
         ],
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: MediaQuery.sizeOf(context).width * .05,
-              vertical: 24,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1100),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: _WorkspacePanel(
-                      title: loc.frontPageTitleFitList,
-                      icon: Icons.list_alt_rounded,
-                      child: const FitListPage(),
-                    ),
-                  ),
-                  SizedBox(width: tokens.panelGap),
-                  Expanded(
-                    flex: 2,
-                    child: _WorkspacePanel(
-                      title: loc.frontPageTitleCharacter,
-                      icon: Icons.account_circle_rounded,
-                      child: const CharacterPage(),
-                    ),
-                  ),
-                ],
+        child: ConsoleContentFrame(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 3,
+                child: _WorkspacePanel(
+                  title: loc.frontPageTitleFitList,
+                  icon: Icons.list_alt_rounded,
+                  child: const FitListPage(),
+                ),
               ),
-            ),
+              SizedBox(width: tokens.panelGap),
+              Expanded(
+                flex: 2,
+                child: _WorkspacePanel(
+                  title: loc.frontPageTitleCharacter,
+                  icon: Icons.account_circle_rounded,
+                  child: const CharacterPage(),
+                ),
+              ),
+            ],
           ),
         ),
       );

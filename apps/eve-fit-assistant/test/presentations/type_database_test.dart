@@ -2,19 +2,29 @@
 library;
 
 import "dart:io";
+import "dart:typed_data";
 
 import "package:efa_proto/categories.pb.dart";
 import "package:efa_proto/collections.pb.dart";
+import "package:efa_proto/dogma_attributes.pb.dart";
 import "package:efa_proto/groups.pb.dart";
+import "package:efa_proto/market_groups.pb.dart";
 import "package:efa_proto/meta_groups.pb.dart";
 import "package:efa_proto/types.pb.dart" as pb;
 import "package:efa_proto/utils.pb.dart";
+import "package:eve_fit_assistant/components/icon/eve_icon.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
+import "package:eve_fit_assistant/features/market_price/models/fit_price.dart";
+import "package:eve_fit_assistant/features/market_price/models/market_server.dart";
+import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
+import "package:eve_fit_assistant/native/api/output.dart" as native;
 import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/pages/view.dart";
+import "package:eve_fit_assistant/presentations/legacy/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/type_database/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/page.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
 import "package:eve_fit_assistant/storage/repo/data_readiness.dart";
@@ -38,6 +48,7 @@ const _names = {
   702: "Alpha Afterburner",
   703: "Federal Afterburner",
   704: "Armor Plate",
+  705: "A fast frigate.",
 };
 
 class _FakeLocalizationDbService extends Fake implements LocalizationDbService {
@@ -97,9 +108,21 @@ void main() {
       ..metaGroups[1] = MetaGroup(metaGroupId: 1, metaGroupName: LocalizationID(id: 620))
       ..metaGroups[2] = MetaGroup(metaGroupId: 2, metaGroupName: LocalizationID(id: 621))
       ..metaGroups[4] = MetaGroup(metaGroupId: 4, metaGroupName: LocalizationID(id: 622))
+      ..dogmaAttributes[37] = DogmaAttribute(
+        dogmaAttributeId: 37,
+        name: "Maximum velocity",
+        description: "Maximum ship speed.",
+        published: true,
+        highIsGood: true,
+      )
+      ..marketGroups[6] = MarketGroup(marketGroupId: 6, marketGroupName: LocalizationID(id: 610))
       ..types[587] = pb.Type(
         typeId: 587,
+        marketGroupId: 6,
+        dogmaAttributes: [pb.Type_DogmaAttributeValue(dogmaAttributeId: 37, value: 365)],
         typeName: LocalizationID(id: 700),
+        description: LocalizationID(id: 705),
+        requiredSkills: [pb.Type_SkillRequirement(skillTypeId: 3327, level: 1)],
         groupId: 25,
         metaGroupId: 1,
         published: true,
@@ -160,6 +183,10 @@ void main() {
           repoCollectionProvider.overrideWith((_) => collectionAvailable ? collection : null),
           localizationDbServiceProvider.overrideWith((_) async => localization),
           dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
+          marketPriceServerProvider.overrideWith((_) async => MarketServer.tranquility),
+          marketQuoteProvider(
+            587,
+          ).overrideWith((_) async => const TypePriceEstimate(sell: 12.34, buy: 10.25)),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -369,6 +396,14 @@ void main() {
 
   testWidgets("compact category drilldown opens the standard item detail", (tester) async {
     await pumpPage(tester, const Size(390, 844));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MultipurposeTypeDatabasePage)),
+      listen: false,
+    );
+    container
+        .read(appSettingServiceProvider.notifier)
+        .update((s) => s.copyWith(presentation: AppPresentation.multipurpose));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey("type-database-compact-category-6")));
     await tester.pumpAndSettle();
     expect(find.byType(GroupListTile), findsOneWidget);
@@ -379,6 +414,144 @@ void main() {
     await tester.tap(find.byType(TypeListTile));
     await tester.pumpAndSettle();
     expect(find.byType(ItemDetailPage), findsOneWidget);
+    expect(find.byType(MultipurposeItemDetailPage), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.byType(EveIcon)), findsNothing);
+    expect(find.widgetWithText(ListTile, "Rifter"), findsOneWidget);
+    expect(
+      tester.getCenter(find.text("Lowest sell")).dy,
+      lessThan(tester.getCenter(find.text("Highest buy")).dy),
+    );
+    expect(
+      tester.getTopRight(find.text("12.34 ISK")).dx,
+      tester.getTopRight(find.text("10.25 ISK")).dx,
+    );
+    expect(
+      find.descendant(of: find.byType(TabBarView), matching: find.byType(EveIcon)),
+      findsOneWidget,
+    );
+    expect(find.byType(TabBar), findsOneWidget);
+    await tester.tap(find.text("Attributes"));
+    await tester.pumpAndSettle();
+    expect(find.text("Maximum velocity"), findsOneWidget);
+    tester.view.physicalSize = const Size(1200, 800);
+    await tester.pumpAndSettle();
+    expect(find.textContaining("Type ID 587"), findsOneWidget);
+    expect(find.widgetWithText(AppBar, "Rifter"), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
+    final description = tester.getRect(find.text("DESCRIPTION"));
+    expect(tester.getTopLeft(find.text("SKILLS")).dy, greaterThan(description.bottom));
+    expect(tester.getTopLeft(find.text("ATTRIBUTES")).dx, greaterThan(description.right));
+    final info = find.byKey(const ValueKey("item-info"));
+    final infoWidth = tester.getSize(info).width;
+    expect(infoWidth / tester.getSize(find.text("ATTRIBUTES")).width, closeTo(1.5, 0.01));
+    final wideContent = find.byKey(const ValueKey("item-detail-wide-content"));
+    expect(tester.getSize(wideContent).width, 1080);
+    expect(tester.getCenter(wideContent).dx, 600);
+    expect(tester.getTopLeft(info).dx, tester.getTopLeft(wideContent).dx);
+    tester.view.physicalSize = const Size(1600, 800);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(wideContent).width, 1100);
+    expect(tester.getCenter(wideContent).dx, 800);
+    final itemPanelLeft = tester.getTopLeft(info).dx;
+    expect(itemPanelLeft, tester.getTopLeft(wideContent).dx);
+    expect(find.byType(Scrollable), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    // The painted tile's outer padding belongs to the same InkWell as its label.
+    final left = tester.getTopLeft(find.text("ATTRIBUTES")).dx;
+    await tester.tapAt(Offset(left + 2, tester.getCenter(find.text("Maximum velocity")).dy));
+    await tester.pumpAndSettle();
+    expect(find.byType(MultipurposeAttributeDetailPage), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.textContaining("No fit-aware"), findsOneWidget);
+    final chainLeft = tester.getTopLeft(find.textContaining("No fit-aware")).dx;
+    expect(tester.getTopRight(find.text("DESCRIPTION")).dx, lessThan(chainLeft));
+    expect(tester.getTopRight(find.text("TYPE")).dx, lessThan(chainLeft));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text("Maximum velocity"), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-detail-type-587")), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey("type-database-sidebar"))).dx,
+      itemPanelLeft,
+    );
+  });
+
+  testWidgets("legacy keeps its detail panes and long press navigation", (tester) async {
+    await pumpPage(tester, const Size(390, 844), home: const ItemDetailPage(typeId: 587));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ItemDetailPage)),
+      listen: false,
+    );
+    container
+        .read(appSettingServiceProvider.notifier)
+        .update((s) => s.copyWith(presentation: AppPresentation.legacy));
+    await tester.pumpAndSettle();
+    expect(find.byType(LegacyItemDetailPage), findsOneWidget);
+    await tester.tap(find.text("Attributes"));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text("Maximum velocity"));
+    await tester.pumpAndSettle();
+    expect(find.byType(LegacyAttributeDetailPage), findsOneWidget);
+  });
+
+  testWidgets("modifier opens a separate calculation and returns to the chain", (tester) async {
+    await pumpPage(
+      tester,
+      const Size(360, 720),
+      textScale: 1.3,
+      home: MultipurposeAttributeDetailPage((
+        title: "Maximum velocity",
+        typeId: 587,
+        attributeId: 37,
+        attribute: collection.getDogmaAttribute(37),
+        unit: null,
+        staticValue: 365,
+        fit: null,
+        emulated: null,
+        current: native.Attribute(
+          baseValue: 365,
+          value: 404.639,
+          buffs: Int32List(0),
+          trackedModifiers: const [
+            native.ModifierTracker(
+              source: native.ModifierSource.effect(
+                native.Effect(
+                  operator_: native.EffectOperator.postPercent,
+                  penalty: true,
+                  source: native.FitObject.ship(),
+                  sourceCategory: native.EffectCategory.passive,
+                  sourceAttributeId: 37,
+                ),
+              ),
+              originalValue: 12.5,
+              normalizedValue: 0.125,
+              penalizedValue: 0.1086,
+            ),
+          ],
+        ),
+      )),
+    );
+    expect(find.byType(TabBar), findsNothing);
+    expect(
+      tester.getTopLeft(find.text("Effect Chain")).dy,
+      greaterThan(tester.getBottomLeft(find.text("Type")).dy),
+    );
+    await tester.ensureVisible(find.text("+10.86%"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("+10.86%"));
+    await tester.pumpAndSettle();
+    expect(find.text("Transformed"), findsOneWidget);
+    tester.view.physicalSize = const Size(1050, 800);
+    await tester.pumpAndSettle();
+    expect(find.text("Source"), findsOneWidget);
+    expect(find.text("Applied After Penalty"), findsOneWidget);
+    expect(find.text("+12.50%"), findsNWidgets(2));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text("+10.86%"), findsOneWidget);
+    expect(find.text("Transformed"), findsNothing);
   });
 
   testWidgets("wide and compact layouts avoid overflow with larger text", (tester) async {

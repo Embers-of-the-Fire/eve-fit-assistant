@@ -8,20 +8,16 @@ import "package:efa_proto/fit.pb.dart" show Slots;
 import "package:efa_proto/types.pb.dart" as pb_types;
 import "package:efa_proto/utils.pb.dart" show LocalizationID;
 import "package:eve_fit_assistant/components/description_text.dart";
-import "package:eve_fit_assistant/components/icon/eve_icon.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
 import "package:eve_fit_assistant/components/localized_text.dart";
 import "package:eve_fit_assistant/constant/colors.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
-import "package:eve_fit_assistant/features/market_price/state/market_order_service.dart";
-import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
-import "package:eve_fit_assistant/features/market_price/ui/market_order_page.dart";
-import "package:eve_fit_assistant/features/market_price/ui/market_quote.dart";
 import "package:eve_fit_assistant/native/api/output.dart" as native;
 import "package:eve_fit_assistant/native/api/storage.dart" as native_storage;
 import "package:eve_fit_assistant/pages/item-detail/dogma_unit_display.dart";
 import "package:eve_fit_assistant/pages/ship-model/page.dart";
+import "package:eve_fit_assistant/pages/view.dart" show buildAttributeDetail, buildItemDetail;
 import "package:eve_fit_assistant/storage/fit/edit_action.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/fit/service.dart";
@@ -32,7 +28,6 @@ import "package:eve_fit_assistant/storage/setting/setting.dart"
     show attributeDebugViewProvider, localeProvider;
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:eve_fit_assistant/utils/precursor_turret.dart";
-import "package:eve_fit_assistant/utils/screen.dart";
 import "package:eve_fit_assistant/utils/skill.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
 import "package:flutter/material.dart";
@@ -41,8 +36,6 @@ import "package:fpdart/fpdart.dart" hide State;
 
 const List<int> _requiredSkillAttributeIds = [182, 183, 184, 1285, 1289, 1290];
 const List<int> _requiredSkillLevelAttributeIds = [277, 278, 279, 1286, 1287, 1288];
-const int _baseItemDetailTabCount = 3;
-const int _attributeDetailTabCount = 2;
 final _random = Random();
 
 enum ItemDetailFitObjectKind { hull, module, implant, booster }
@@ -128,7 +121,7 @@ class ItemDetailPage extends ConsumerWidget {
     }
 
     final itemName =
-        _resolveLocalization(ref, type.typeName) ?? context.l10n.fallbackTypeName(typeId: typeId);
+        resolveLocalization(ref, type.typeName) ?? context.l10n.fallbackTypeName(typeId: typeId);
     final fit = fitReference == null ? null : ref.watch(fitProvider(fitReference!.fitId));
     final emulated = fitReference == null
         ? null
@@ -153,261 +146,45 @@ class ItemDetailPage extends ConsumerWidget {
     };
 
     final attributes = _collectInspectableAttributes(context.l10n, ref, type, resolvedItem);
-    final description = type.hasDescription() ? _resolveLocalization(ref, type.description) : null;
+    final description = type.hasDescription() ? resolveLocalization(ref, type.description) : null;
 
-    return Layout(
+    return buildItemDetail(ref, (
       title: itemName,
-      child: _ItemDetailColumns(
-        typeId: typeId,
-        type: type,
-        fitReference: fitReference,
-        dynamicEditor: dynamicEditor,
-        spoolEditor: spoolEditor,
-        description: description,
-        attributes: attributes,
-        resolvedItem: resolvedItem,
-      ),
-    );
+      type: type,
+      fitReference: fitReference,
+      description: description,
+      attributes: attributes,
+      dynamicEditor: dynamicEditor == null
+          ? null
+          : _DynamicAttributeTabContent(dynamicEditor: dynamicEditor),
+      spoolEditor: spoolEditor == null ? null : _SpoolTabContent(spoolEditor: spoolEditor),
+    ));
   }
 }
 
-class _ItemDetailColumns extends StatelessWidget {
-  const _ItemDetailColumns({
-    required this.typeId,
-    required this.type,
-    required this.fitReference,
-    required this.dynamicEditor,
-    required this.spoolEditor,
-    required this.description,
-    required this.attributes,
-    required this.resolvedItem,
-  });
+typedef ItemDetailData = ({
+  String title,
+  pb_types.Type type,
+  ItemDetailFitReference? fitReference,
+  String? description,
+  List<InspectableAttribute> attributes,
+  Widget? dynamicEditor,
+  Widget? spoolEditor,
+});
+typedef AttributeDetailData = ({
+  String title,
+  int typeId,
+  int attributeId,
+  DogmaAttribute? attribute,
+  DogmaUnit? unit,
+  double? staticValue,
+  native.Attribute? current,
+  FitStorage? fit,
+  native.Ship? emulated,
+});
 
-  final int typeId;
-  final pb_types.Type type;
-  final ItemDetailFitReference? fitReference;
-  final _DynamicEditorContext? dynamicEditor;
-  final _SpoolEditorContext? spoolEditor;
-  final String? description;
-  final List<_InspectableAttribute> attributes;
-  final native.Item? resolvedItem;
-
-  @override
-  Widget build(BuildContext context) {
-    final tabCount = _itemDetailTabCount(
-      hasDynamicEditor: dynamicEditor != null,
-      hasSpoolEditor: spoolEditor != null,
-    );
-    final columns = columnCount(context);
-    final paneCount = columns >= tabCount ? tabCount : columns;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Row(
-        children: [
-          for (var index = 0; index < paneCount; index++) ...[
-            if (index > 0) const VerticalDivider(indent: 8, endIndent: 8),
-            Expanded(
-              child: _ItemDetailTabPane(
-                initialIndex: index,
-                typeId: typeId,
-                type: type,
-                fitReference: fitReference,
-                dynamicEditor: dynamicEditor,
-                spoolEditor: spoolEditor,
-                description: description,
-                attributes: attributes,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ItemDetailTabPane extends StatefulWidget {
-  const _ItemDetailTabPane({
-    required this.initialIndex,
-    required this.typeId,
-    required this.type,
-    required this.fitReference,
-    required this.dynamicEditor,
-    required this.spoolEditor,
-    required this.description,
-    required this.attributes,
-  });
-
-  final int initialIndex;
-  final int typeId;
-  final pb_types.Type type;
-  final ItemDetailFitReference? fitReference;
-  final _DynamicEditorContext? dynamicEditor;
-  final _SpoolEditorContext? spoolEditor;
-  final String? description;
-  final List<_InspectableAttribute> attributes;
-
-  @override
-  State<_ItemDetailTabPane> createState() => _ItemDetailTabPaneState();
-}
-
-class _ItemDetailTabPaneState extends State<_ItemDetailTabPane>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  int get _tabCount => _itemDetailTabCount(
-    hasDynamicEditor: widget.dynamicEditor != null,
-    hasSpoolEditor: widget.spoolEditor != null,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      initialIndex: widget.initialIndex,
-      length: _tabCount,
-      vsync: this,
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _ItemDetailTabPane oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final previousCount = _itemDetailTabCount(
-      hasDynamicEditor: oldWidget.dynamicEditor != null,
-      hasSpoolEditor: oldWidget.spoolEditor != null,
-    );
-    if (previousCount == _tabCount) return;
-
-    final nextIndex = _tabController.index.clamp(0, _tabCount - 1);
-    _tabController.dispose();
-    _tabController = TabController(initialIndex: nextIndex, length: _tabCount, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      TabBar(
-        controller: _tabController,
-        labelPadding: EdgeInsets.zero,
-        tabs: [
-          Tab(text: context.l10n.itemDetailTabInfo),
-          if (widget.dynamicEditor != null) Tab(text: context.l10n.itemDetailTabDynamic),
-          if (widget.spoolEditor != null) Tab(text: context.l10n.itemDetailTabSpool),
-          Tab(text: context.l10n.itemDetailTabAttributes),
-          Tab(text: context.l10n.itemDetailTabSkills),
-        ],
-      ),
-      Expanded(
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            _ItemTabContent(
-              typeId: widget.typeId,
-              type: widget.type,
-              fitReference: widget.fitReference,
-              description: widget.description,
-            ),
-            if (widget.dynamicEditor != null)
-              _DynamicAttributeTabContent(dynamicEditor: widget.dynamicEditor!),
-            if (widget.spoolEditor != null) _SpoolTabContent(spoolEditor: widget.spoolEditor!),
-            _AttributeTabContent(
-              typeId: widget.typeId,
-              fitReference: widget.fitReference,
-              attributes: widget.attributes,
-            ),
-            _SkillTabContent(type: widget.type, fitReference: widget.fitReference),
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
-class _ItemTabContent extends ConsumerWidget {
-  const _ItemTabContent({
-    required this.typeId,
-    required this.type,
-    required this.fitReference,
-    required this.description,
-  });
-
-  final int typeId;
-  final pb_types.Type type;
-  final ItemDetailFitReference? fitReference;
-  final String? description;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      _HeaderCard(type: type, fitReference: fitReference),
-      const SizedBox(height: 12),
-      _ModelEntryBar(typeId: typeId),
-      const SizedBox(height: 12),
-      _ClassificationCard(type: type),
-      if (isMarketable(ref.watch(repoCollectionProvider), typeId) &&
-          ref.watch(marketPriceServerProvider).asData?.value != null) ...[
-        const SizedBox(height: 12),
-        _SectionCard(
-          title: context.l10n.marketCenter,
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(context.l10n.marketViewOrders),
-            subtitle: MarketQuoteText(typeId: typeId),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showMarketOrders(context, typeId),
-          ),
-        ),
-      ],
-      if (description?.trim().isNotEmpty ?? false) ...[
-        const SizedBox(height: 12),
-        _SectionCard(
-          title: context.l10n.itemDetailDescription,
-          child: DescriptionText(text: description!, style: context.theme.textTheme.bodyMedium),
-        ),
-      ],
-      if (type.traitSections.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        _TraitCard(type: type, fitReference: fitReference),
-      ],
-      if (_hasSlotSummary(ref, typeId)) ...[
-        const SizedBox(height: 12),
-        _SlotSummaryCard(typeId: typeId),
-      ],
-    ],
-  );
-}
-
-class _AttributeTabContent extends StatelessWidget {
-  const _AttributeTabContent({
-    required this.typeId,
-    required this.fitReference,
-    required this.attributes,
-  });
-
-  final int typeId;
-  final ItemDetailFitReference? fitReference;
-  final List<_InspectableAttribute> attributes;
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.symmetric(vertical: 16),
-    children: [
-      if (attributes.isNotEmpty)
-        _AttributesList(typeId: typeId, fitReference: fitReference, attributes: attributes),
-    ],
-  );
-}
-
-class _SkillTabContent extends StatelessWidget {
-  const _SkillTabContent({required this.type, required this.fitReference});
+class SkillTabContent extends StatelessWidget {
+  const SkillTabContent({required this.type, required this.fitReference, super.key});
 
   final pb_types.Type type;
   final ItemDetailFitReference? fitReference;
@@ -416,7 +193,10 @@ class _SkillTabContent extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      if (type.requiredSkills.isNotEmpty) _SkillTree(type: type, fitReference: fitReference),
+      if (type.requiredSkills.isNotEmpty)
+        ItemSkillTree(type: type, fitReference: fitReference)
+      else if (ItemDetailStyle.of(context) != null)
+        const Text("—"),
     ],
   );
 }
@@ -435,7 +215,6 @@ class AttributeDetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final columns = columnCount(context);
     final type = ref.watch(repoCollectionProvider.select((c) => c?.getType(typeId)));
     final attribute = ref.watch(
       repoCollectionProvider.select((c) => c?.getDogmaAttribute(attributeId)),
@@ -458,47 +237,31 @@ class AttributeDetailPage extends ConsumerWidget {
         _attributeDisplayName(ref, attribute) ??
         context.l10n.fallbackAttributeName(attributeId: attributeId);
 
-    return Layout(
+    return buildAttributeDetail(ref, (
       title: title,
-      child: columns <= 1
-          ? _AttributeDetailTabPane(
-              typeId: typeId,
-              attributeId: attributeId,
-              attribute: attribute,
-              unit: unit,
-              staticValue: staticValue,
-              current: current,
-              fit: fit?.fit,
-              emulated: emulated,
-            )
-          : Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _AttributeOverviewContent(
-                      typeId: typeId,
-                      attributeId: attributeId,
-                      attribute: attribute,
-                      unit: unit,
-                      staticValue: staticValue,
-                      current: current,
-                    ),
-                  ),
-                  const VerticalDivider(indent: 8, endIndent: 8),
-                  Expanded(
-                    child: _AttributeEffectChainContent(
-                      attribute: attribute,
-                      modifiers: current?.trackedModifiers ?? const <native.ModifierTracker>[],
-                      fit: fit?.fit,
-                      emulated: emulated,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-    );
+      typeId: typeId,
+      attributeId: attributeId,
+      attribute: attribute,
+      unit: unit,
+      staticValue: staticValue,
+      current: current,
+      fit: fit?.fit,
+      emulated: emulated,
+    ));
   }
+}
+
+// Wide item details already provide a scroll viewport for both columns.
+class _EditorBody extends StatelessWidget {
+  const _EditorBody({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => constraints.hasBoundedHeight
+        ? ListView(padding: const EdgeInsets.all(16), children: children)
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  );
 }
 
 class _DynamicAttributeTabContent extends ConsumerWidget {
@@ -510,10 +273,9 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final fitState = ref.watch(fitProvider(dynamicEditor.fitId));
     if (!fitState.isInitialized) {
-      return ListView(
-        padding: const EdgeInsets.all(16),
+      return _EditorBody(
         children: [
-          _SectionCard(
+          SectionCard(
             title: context.l10n.itemDetailTabDynamic,
             child: Text(context.l10n.itemDetailDynamicUnavailable),
           ),
@@ -523,10 +285,9 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
 
     final dynamicItem = fitState.fit.dynamicRegistry.dynamicItems[dynamicEditor.dynamicItemId];
     if (dynamicItem == null) {
-      return ListView(
-        padding: const EdgeInsets.all(16),
+      return _EditorBody(
         children: [
-          _SectionCard(
+          SectionCard(
             title: context.l10n.itemDetailTabDynamic,
             child: Text(context.l10n.itemDetailDynamicMissing),
           ),
@@ -538,10 +299,9 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
     final rows = dynamicEditor.dynamicMutator.attributes.entries.toList()
       ..sort((left, right) => left.key.compareTo(right.key));
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return _EditorBody(
       children: [
-        _SectionCard(
+        SectionCard(
           title: context.l10n.itemDetailTabDynamic,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -550,16 +310,16 @@ class _DynamicAttributeTabContent extends ConsumerWidget {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  _ValueChip(
+                  ItemValueChip(
                     label: context.l10n.itemDetailDynamicBaseItem,
                     value:
-                        _resolveLocalization(ref, dynamicEditor.originType.typeName) ??
+                        resolveLocalization(ref, dynamicEditor.originType.typeName) ??
                         context.l10n.fallbackTypeName(typeId: dynamicEditor.originType.typeId),
                   ),
-                  _ValueChip(
+                  ItemValueChip(
                     label: context.l10n.itemDetailDynamicMutator,
                     value:
-                        _resolveLocalization(ref, dynamicEditor.modifierType.typeName) ??
+                        resolveLocalization(ref, dynamicEditor.modifierType.typeName) ??
                         context.l10n.fallbackTypeName(typeId: dynamicEditor.modifierType.typeId),
                   ),
                 ],
@@ -783,7 +543,7 @@ class _DynamicAttributeEditorRowState extends ConsumerState<_DynamicAttributeEdi
     if (baseValue == null) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 16),
-        child: _SectionCard(
+        child: SectionCard(
           title: widget.displayName,
           child: Text(
             context.l10n.itemDetailDynamicBaseAttributeUnavailable(attributeId: widget.attributeId),
@@ -795,14 +555,14 @@ class _DynamicAttributeEditorRowState extends ConsumerState<_DynamicAttributeEdi
     final currentValue = baseValue * widget.factor;
     final minValue = baseValue * widget.minFactor;
     final maxValue = baseValue * widget.maxFactor;
-    final lowTone = _attributeDeltaTone(
+    final lowTone = attributeDeltaTone(
       attribute: widget.attribute,
       baseValue: baseValue,
       currentValue: minValue,
     );
-    final leftValue = lowTone == _ValueTone.negative ? minValue : maxValue;
+    final leftValue = lowTone == ValueTone.negative ? minValue : maxValue;
     final rightValue = leftValue == minValue ? maxValue : minValue;
-    final currentTone = _attributeDeltaTone(
+    final currentTone = attributeDeltaTone(
       attribute: widget.attribute,
       baseValue: baseValue,
       currentValue: currentValue,
@@ -850,7 +610,7 @@ class _DynamicAttributeEditorRowState extends ConsumerState<_DynamicAttributeEdi
                   _formatDynamicValue(currentValue),
                   textAlign: TextAlign.center,
                   style: context.theme.textTheme.labelMedium?.copyWith(
-                    color: _toneColor(context, currentTone),
+                    color: toneColor(context, currentTone),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -890,13 +650,13 @@ class _DynamicAttributeRatioBar extends StatelessWidget {
   final double factor;
   final double minFactor;
   final double maxFactor;
-  final _ValueTone? tone;
+  final ValueTone? tone;
 
   @override
   Widget build(BuildContext context) {
     final color = switch (tone) {
-      _ValueTone.positive => Colors.green.shade700,
-      _ValueTone.negative => Colors.red.shade700,
+      ValueTone.positive => Colors.green.shade700,
+      ValueTone.negative => Colors.red.shade700,
       null => context.theme.colorScheme.outline,
     };
     final normalized = factor == 1
@@ -948,302 +708,31 @@ class _DynamicAttributeRatioBar extends StatelessWidget {
   }
 }
 
-class _AttributeDetailTabPane extends StatefulWidget {
-  const _AttributeDetailTabPane({
-    required this.typeId,
-    required this.attributeId,
-    required this.attribute,
-    required this.unit,
-    required this.staticValue,
-    required this.current,
-    required this.fit,
-    required this.emulated,
-  });
-
-  final int typeId;
-  final int attributeId;
-  final DogmaAttribute? attribute;
-  final DogmaUnit? unit;
-  final double? staticValue;
-  final native.Attribute? current;
-  final FitStorage? fit;
-  final native.Ship? emulated;
-
-  @override
-  State<_AttributeDetailTabPane> createState() => _AttributeDetailTabPaneState();
-}
-
-class _AttributeDetailTabPaneState extends State<_AttributeDetailTabPane>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: _attributeDetailTabCount, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      TabBar(
-        controller: _tabController,
-        labelPadding: EdgeInsets.zero,
-        tabs: [
-          Tab(text: context.l10n.itemDetailAttributeOverview),
-          Tab(text: context.l10n.itemDetailEffectChain),
-        ],
-      ),
-      Expanded(
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            _AttributeOverviewContent(
-              typeId: widget.typeId,
-              attributeId: widget.attributeId,
-              attribute: widget.attribute,
-              unit: widget.unit,
-              staticValue: widget.staticValue,
-              current: widget.current,
-            ),
-            _AttributeEffectChainContent(
-              attribute: widget.attribute,
-              modifiers: widget.current?.trackedModifiers ?? const <native.ModifierTracker>[],
-              fit: widget.fit,
-              emulated: widget.emulated,
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
-class _AttributeOverviewContent extends ConsumerWidget {
-  const _AttributeOverviewContent({
-    required this.typeId,
-    required this.attributeId,
-    required this.attribute,
-    required this.unit,
-    required this.staticValue,
-    required this.current,
-  });
-
-  final int typeId;
-  final int attributeId;
-  final DogmaAttribute? attribute;
-  final DogmaUnit? unit;
-  final double? staticValue;
-  final native.Attribute? current;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      _SectionCard(
-        title: context.l10n.itemDetailAttributeOverview,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(context.l10n.itemDetailAttributeType, style: context.theme.textTheme.labelMedium),
-            const SizedBox(height: 4),
-            TypeNameText(typeId: typeId),
-            if (ref.watch(attributeDebugViewProvider)) ...[
-              const SizedBox(height: 12),
-              Text("Identifier", style: context.theme.textTheme.labelMedium),
-              const SizedBox(height: 4),
-              SelectableText(
-                _attributeDebugIdentifier(attributeId, attribute),
-                style: const TextStyle(fontFamily: "monospace", fontSize: 12),
-              ),
-            ],
-          ],
-        ),
-      ),
-      if (attribute != null && attribute!.description.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        _SectionCard(
-          title: context.l10n.itemDetailDescription,
-          child: DescriptionText(
-            text: attribute!.description,
-            style: context.theme.textTheme.bodyMedium,
-          ),
-        ),
-      ],
-      const SizedBox(height: 12),
-      _SectionCard(
-        title: context.l10n.itemDetailAttributes,
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            _ValueChip(
-              label: context.l10n.itemDetailAttributeBaseValue,
-              value: staticValue == null
-                  ? context.l10n.itemDetailUnavailable
-                  : _formatItemDetailDogmaValue(context, ref, unit, staticValue!),
-            ),
-            if (current?.value != null)
-              _ValueChip(
-                label: context.l10n.itemDetailAttributeCurrentValue,
-                value: _formatItemDetailDogmaValue(context, ref, unit, current!.value!),
-                tone: staticValue == null
-                    ? null
-                    : _attributeDeltaTone(
-                        attribute: attribute,
-                        baseValue: staticValue!,
-                        currentValue: current!.value!,
-                      ),
-              ),
-            if (staticValue != null && current?.value != null && canFormatDogmaUnitDelta(unit))
-              _ValueChip(
-                label: context.l10n.itemDetailAttributeDelta,
-                value: formatDogmaUnitDelta(
-                  context,
-                  ref,
-                  unit,
-                  baseValue: staticValue!,
-                  currentValue: current!.value!,
-                ),
-                tone: _attributeDeltaTone(
-                  attribute: attribute,
-                  baseValue: staticValue!,
-                  currentValue: current!.value!,
-                ),
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
-class _AttributeEffectChainContent extends StatelessWidget {
-  const _AttributeEffectChainContent({
-    required this.modifiers,
-    required this.attribute,
-    required this.fit,
-    required this.emulated,
-  });
-
-  final List<native.ModifierTracker> modifiers;
-  final DogmaAttribute? attribute;
-  final FitStorage? fit;
-  final native.Ship? emulated;
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.symmetric(vertical: 16),
-    children: [
-      if (modifiers.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _SectionCard(
-            title: context.l10n.itemDetailEffectChain,
-            child: Text(context.l10n.itemDetailNoEffectChain),
-          ),
-        )
-      else ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            context.l10n.itemDetailEffectChain,
-            style: context.theme.textTheme.titleMedium,
-          ),
-        ),
-        const SizedBox(height: 8),
-        for (var index = 0; index < modifiers.length; index++) ...[
-          _ModifierTile(
-            modifier: modifiers[index],
-            attribute: attribute,
-            fit: fit,
-            emulated: emulated,
-          ),
-          if (index < modifiers.length - 1) const Divider(height: 1, indent: 16, endIndent: 16),
-        ],
-      ],
-    ],
-  );
-}
-
-class _HeaderCard extends ConsumerWidget {
-  const _HeaderCard({required this.type, required this.fitReference});
-
-  final pb_types.Type type;
-  final ItemDetailFitReference? fitReference;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final metaGroup = ref.watch(
-      repoCollectionProvider.select((c) => c?.getMetaGroup(type.metaGroupId)),
-    );
-    final group = ref.watch(repoCollectionProvider.select((c) => c?.getGroup(type.groupId)));
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            EveIcon(icon: type.icon, overlayIcon: metaGroup?.icon, size: 64),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  LocalizedText(localizationKey: type.typeName, formatter: (value) => value),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (metaGroup != null)
-                        _TagChip(label: _resolveLocalization(ref, metaGroup.metaGroupName) ?? ""),
-                      if (group != null)
-                        _TagChip(label: _resolveLocalization(ref, group.groupName) ?? ""),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ModelEntryBar extends ConsumerWidget {
-  const _ModelEntryBar({required this.typeId});
+class ModelEntryBar extends StatelessWidget {
+  const ModelEntryBar({required this.typeId, super.key});
 
   final int typeId;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  static bool available(WidgetRef ref, int typeId) {
     final service = ref.watch(modelAssetServiceProvider).value;
-    if (service == null) return const SizedBox.shrink();
-    final hasModel = ShipModelVariant.values.any((v) => service.hasShipModel(typeId, v));
-    if (!hasModel) return const SizedBox.shrink();
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        leading: const Icon(Icons.threed_rotation),
-        title: Text(context.l10n.shipModelEntryTitle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => showShipModelPage(context, typeId: typeId),
-      ),
+    return service != null && ShipModelVariant.values.any((v) => service.hasShipModel(typeId, v));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = ListTile(
+      leading: const Icon(Icons.threed_rotation),
+      title: Text(context.l10n.shipModelEntryTitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => showShipModelPage(context, typeId: typeId),
     );
+    if (ItemDetailStyle.of(context) != null) return entry;
+    return Card(clipBehavior: Clip.antiAlias, child: entry);
   }
 }
 
-class _ClassificationCard extends ConsumerWidget {
-  const _ClassificationCard({required this.type});
+class ClassificationCard extends ConsumerWidget {
+  const ClassificationCard({required this.type, super.key});
 
   final pb_types.Type type;
 
@@ -1257,7 +746,7 @@ class _ClassificationCard extends ConsumerWidget {
         ? ref.watch(repoCollectionProvider.select((c) => c?.getMarketGroup(type.marketGroupId)))
         : null;
 
-    return _SectionCard(
+    return SectionCard(
       title: context.l10n.itemDetailClassification,
       child: Column(
         children: [
@@ -1265,18 +754,18 @@ class _ClassificationCard extends ConsumerWidget {
           if (category != null)
             _DataRow(
               label: context.l10n.itemDetailCategory,
-              value: _resolveLocalization(ref, category.categoryName) ?? "${category.categoryId}",
+              value: resolveLocalization(ref, category.categoryName) ?? "${category.categoryId}",
             ),
           if (group != null)
             _DataRow(
               label: context.l10n.itemDetailGroup,
-              value: _resolveLocalization(ref, group.groupName) ?? "${group.groupId}",
+              value: resolveLocalization(ref, group.groupName) ?? "${group.groupId}",
             ),
           if (marketGroup != null)
             _DataRow(
               label: context.l10n.itemDetailMarketGroup,
               value:
-                  _resolveLocalization(ref, marketGroup.marketGroupName) ??
+                  resolveLocalization(ref, marketGroup.marketGroupName) ??
                   "${marketGroup.marketGroupId}",
             ),
         ],
@@ -1285,14 +774,14 @@ class _ClassificationCard extends ConsumerWidget {
   }
 }
 
-class _TraitCard extends ConsumerWidget {
-  const _TraitCard({required this.type, required this.fitReference});
+class TraitCard extends ConsumerWidget {
+  const TraitCard({required this.type, required this.fitReference, super.key});
 
   final pb_types.Type type;
   final ItemDetailFitReference? fitReference;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _SectionCard(
+  Widget build(BuildContext context, WidgetRef ref) => SectionCard(
     title: context.l10n.itemDetailTraits,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1326,8 +815,8 @@ class _TraitCard extends ConsumerWidget {
   );
 }
 
-class _SkillTree extends StatelessWidget {
-  const _SkillTree({required this.type, required this.fitReference});
+class ItemSkillTree extends StatelessWidget {
+  const ItemSkillTree({required this.type, required this.fitReference, super.key});
 
   final pb_types.Type type;
   final ItemDetailFitReference? fitReference;
@@ -1427,8 +916,8 @@ class _SkillTreeNodeState extends ConsumerState<_SkillTreeNode> {
   }
 }
 
-class _SlotSummaryCard extends ConsumerWidget {
-  const _SlotSummaryCard({required this.typeId});
+class SlotSummaryCard extends ConsumerWidget {
+  const SlotSummaryCard({required this.typeId, super.key});
 
   final int typeId;
 
@@ -1463,365 +952,123 @@ class _SlotSummaryCard extends ConsumerWidget {
       }
     }
 
-    return _SectionCard(
+    return SectionCard(
       title: context.l10n.itemDetailFitting,
       child: Column(children: rows),
     );
   }
 }
 
-class _AttributesList extends ConsumerWidget {
-  const _AttributesList({
-    required this.typeId,
-    required this.fitReference,
-    required this.attributes,
-  });
+typedef ModifierDescription = ({
+  String sourceLabel,
+  ModifierValueDisplay headlineDisplay,
+  ModifierValueDisplay sourceDisplay,
+  ModifierValueDisplay transformedDisplay,
+  ModifierValueDisplay appliedDisplay,
+  ValueTone? appliedTone,
+  String detail,
+  bool hasPenalty,
+  bool penaltyChangedValue,
+});
+ModifierDescription describeModifier(
+  BuildContext context,
+  WidgetRef ref,
+  native.ModifierTracker modifier,
+  DogmaAttribute? attribute,
+  FitStorage? fit,
+  native.Ship? emulated,
+) {
+  final sourceLabel = _modifierSourceLabel(context, ref, fit, emulated, modifier.source);
+  final appliedValue = modifier.penalizedValue;
+  final headlineDisplay = _modifierHeadlineValueDisplay(
+    context,
+    modifier.source,
+    modifier.originalValue,
+    appliedValue,
+  );
+  final sourceDisplay = _modifierSourceValueDisplay(
+    context,
+    modifier.source,
+    modifier.originalValue,
+  );
+  final transformedDisplay = _modifierAppliedValueDisplay(
+    context,
+    modifier.source,
+    modifier.normalizedValue,
+  );
+  final appliedDisplay = _modifierAppliedValueDisplay(context, modifier.source, appliedValue);
+  final appliedTone = _modifierValueTone(attribute, modifier.source, appliedValue);
+  final detail = modifier.source.when(
+    effect: (effect) {
+      final attribute = ref.watch(
+        repoCollectionProvider.select((c) => c?.getDogmaAttribute(effect.sourceAttributeId)),
+      );
+      final attributeName =
+          _attributeDisplayName(ref, attribute) ??
+          context.l10n.fallbackAttributeName(attributeId: effect.sourceAttributeId);
+      return "${_effectCategoryLabel(context, effect.sourceCategory)} - ${_effectOperatorLabel(context, effect.operator_)} - $attributeName";
+    },
+    buff: (buffId) => context.l10n.itemDetailBuffSource(buffId: buffId),
+  );
+  final hasPenalty =
+      modifier.source is native.ModifierSource_Effect &&
+      (modifier.source as native.ModifierSource_Effect).field0.penalty;
+  final penaltyChangedValue = modifier.penalizedValue != modifier.normalizedValue;
 
-  final int typeId;
-  final ItemDetailFitReference? fitReference;
-  final List<_InspectableAttribute> attributes;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final attribute in attributes)
-        SizedBox(
-          width: double.infinity,
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            minVerticalPadding: 8,
-            minTileHeight: 0,
-            leading: attribute.attribute == null
-                ? const Icon(Icons.square_outlined, color: Colors.transparent, size: 24)
-                : EveIcon(
-                    icon: attribute.attribute!.icon,
-                    fallbackIcon: const Icon(
-                      Icons.square_outlined,
-                      color: Colors.transparent,
-                      size: 24,
-                    ),
-                  ),
-            title: Text(attribute.displayName),
-            subtitle: attribute.debugSubtitle == null
-                ? null
-                : Text(
-                    attribute.debugSubtitle!,
-                    style: const TextStyle(fontFamily: "monospace", fontSize: 11),
-                  ),
-            trailing: Text(
-              _formatItemDetailDogmaValue(
-                context,
-                ref,
-                attribute.unit,
-                attribute.currentValue ?? attribute.staticValue,
-              ),
-              textAlign: TextAlign.end,
-              style: context.theme.textTheme.bodyLarge?.copyWith(
-                color: _toneColor(
-                  context,
-                  attribute.currentValue == null
-                      ? null
-                      : _attributeDeltaTone(
-                          attribute: attribute.attribute,
-                          baseValue: attribute.staticValue,
-                          currentValue: attribute.currentValue!,
-                        ),
-                ),
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            onLongPress: () => showAttributeDetailPage(
-              context,
-              typeId: typeId,
-              attributeId: attribute.attributeId,
-              fitReference: fitReference,
-            ),
-          ),
-        ),
-    ],
+  return (
+    sourceLabel: sourceLabel,
+    headlineDisplay: headlineDisplay,
+    sourceDisplay: sourceDisplay,
+    transformedDisplay: transformedDisplay,
+    appliedDisplay: appliedDisplay,
+    appliedTone: appliedTone,
+    detail: detail,
+    hasPenalty: hasPenalty,
+    penaltyChangedValue: penaltyChangedValue,
   );
 }
 
-class _ModifierTile extends ConsumerStatefulWidget {
-  const _ModifierTile({
-    required this.modifier,
-    required this.attribute,
-    required this.fit,
-    required this.emulated,
+/// Layout hooks for sections shared by the info, dynamic and spool tabs.
+class ItemDetailStyle extends InheritedWidget {
+  const ItemDetailStyle({
+    required this.section,
+    required this.row,
+    required super.child,
+    super.key,
   });
+  final Widget Function(String title, Widget child) section;
+  final Widget Function(String label, String value) row;
 
-  final native.ModifierTracker modifier;
-  final DogmaAttribute? attribute;
-  final FitStorage? fit;
-  final native.Ship? emulated;
+  static ItemDetailStyle? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ItemDetailStyle>();
 
   @override
-  ConsumerState<_ModifierTile> createState() => _ModifierTileState();
+  bool updateShouldNotify(ItemDetailStyle oldWidget) =>
+      section != oldWidget.section || row != oldWidget.row;
 }
 
-class _ModifierTileState extends ConsumerState<_ModifierTile> {
-  late bool _expanded;
-
-  @override
-  void initState() {
-    super.initState();
-    _expanded = false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final modifier = widget.modifier;
-    final sourceLabel = _modifierSourceLabel(
-      context,
-      ref,
-      widget.fit,
-      widget.emulated,
-      modifier.source,
-    );
-    final appliedValue = modifier.penalizedValue;
-    final headlineDisplay = _modifierHeadlineValueDisplay(
-      context,
-      modifier.source,
-      modifier.originalValue,
-      appliedValue,
-    );
-    final sourceDisplay = _modifierSourceValueDisplay(
-      context,
-      modifier.source,
-      modifier.originalValue,
-    );
-    final transformedDisplay = _modifierAppliedValueDisplay(
-      context,
-      modifier.source,
-      modifier.normalizedValue,
-    );
-    final appliedDisplay = _modifierAppliedValueDisplay(context, modifier.source, appliedValue);
-    final appliedTone = _modifierValueTone(widget.attribute, modifier.source, appliedValue);
-    final detail = modifier.source.when(
-      effect: (effect) {
-        final attribute = ref.watch(
-          repoCollectionProvider.select((c) => c?.getDogmaAttribute(effect.sourceAttributeId)),
-        );
-        final attributeName =
-            _attributeDisplayName(ref, attribute) ??
-            context.l10n.fallbackAttributeName(attributeId: effect.sourceAttributeId);
-        return "${_effectCategoryLabel(context, effect.sourceCategory)} - ${_effectOperatorLabel(context, effect.operator_)} - $attributeName";
-      },
-      buff: (buffId) => context.l10n.itemDetailBuffSource(buffId: buffId),
-    );
-    final hasPenalty =
-        modifier.source is native.ModifierSource_Effect &&
-        (modifier.source as native.ModifierSource_Effect).field0.penalty;
-    final penaltyChangedValue = modifier.penalizedValue != modifier.normalizedValue;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => setState(() => _expanded = !_expanded),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  SizedBox(
-                    width: 24,
-                    child: IconButton(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      onPressed: () => setState(() => _expanded = !_expanded),
-                      icon: Icon(_expanded ? Icons.expand_more : Icons.chevron_right, size: 18),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(sourceLabel, style: context.theme.textTheme.titleSmall),
-                            if (hasPenalty)
-                              _InlineStatusChip(
-                                label: context.l10n.itemDetailPenalty,
-                                tone: _ValueTone.negative,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          detail,
-                          maxLines: _expanded ? null : 1,
-                          overflow: _expanded ? null : TextOverflow.ellipsis,
-                          style: context.theme.textTheme.bodySmall?.copyWith(
-                            color: context.theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        headlineDisplay.primary,
-                        style: context.theme.textTheme.bodyLarge?.copyWith(
-                          color: _toneColor(context, appliedTone),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        headlineDisplay.secondary ?? context.l10n.itemDetailApplied,
-                        style: context.theme.textTheme.labelSmall,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              if (_expanded) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    _EffectSummaryChip(
-                      label: context.l10n.itemDetailModifierValueSource,
-                      value: sourceDisplay.primary,
-                      caption: sourceDisplay.secondary,
-                    ),
-                    _EffectSummaryChip(
-                      label: context.l10n.itemDetailModifierValueTransformed,
-                      value: transformedDisplay.primary,
-                      caption: transformedDisplay.secondary,
-                    ),
-                    _EffectSummaryChip(
-                      label: hasPenalty
-                          ? context.l10n.itemDetailModifierValueAppliedAfterPenalty
-                          : context.l10n.itemDetailApplied,
-                      value: appliedDisplay.primary,
-                      caption: appliedDisplay.secondary,
-                      tone: appliedTone,
-                    ),
-                  ],
-                ),
-                if (hasPenalty && penaltyChangedValue) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    context.l10n.itemDetailModifierStackingPenaltyHint,
-                    style: context.theme.textTheme.bodySmall?.copyWith(
-                      color: context.theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (appliedDisplay.explanation != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    appliedDisplay.explanation!,
-                    style: context.theme.textTheme.bodySmall?.copyWith(
-                      color: context.theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InlineStatusChip extends StatelessWidget {
-  const _InlineStatusChip({required this.label, required this.tone});
-
-  final String label;
-  final _ValueTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _toneColor(context, tone);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: _toneBackground(context, tone),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Text(
-        label,
-        style: context.theme.textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _EffectSummaryChip extends StatelessWidget {
-  const _EffectSummaryChip({required this.label, required this.value, this.caption, this.tone});
-
-  final String label;
-  final String value;
-  final String? caption;
-  final _ValueTone? tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _toneColor(context, tone);
-    return Container(
-      constraints: const BoxConstraints(minWidth: 120),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: _toneBackground(context, tone),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: tone == null
-              ? context.theme.colorScheme.outlineVariant
-              : color.withValues(alpha: 0.35),
-        ),
-      ),
-      child: _EffectValueText(label: label, value: value, caption: caption, tone: tone),
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.title, required this.child});
+class SectionCard extends StatelessWidget {
+  const SectionCard({required this.title, required this.child, super.key});
 
   final String title;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: context.theme.textTheme.titleMedium),
-          const SizedBox(height: 12),
-          child,
-        ],
-      ),
-    ),
-  );
-}
-
-class _TagChip extends StatelessWidget {
-  const _TagChip({required this.label});
-
-  final String label;
-
-  @override
   Widget build(BuildContext context) =>
-      Chip(label: Text(label), visualDensity: VisualDensity.compact);
+      ItemDetailStyle.of(context)?.section(title, child) ??
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: context.theme.textTheme.titleMedium),
+              const SizedBox(height: 12),
+              child,
+            ],
+          ),
+        ),
+      );
 }
 
 class _DataRow extends StatelessWidget {
@@ -1831,95 +1078,18 @@ class _DataRow extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 140, child: Text(label, style: context.theme.textTheme.labelLarge)),
-        Expanded(child: Text(value)),
-      ],
-    ),
-  );
-}
-
-class _ValueChip extends StatelessWidget {
-  const _ValueChip({required this.label, required this.value, this.tone});
-
-  final String label;
-  final String value;
-  final _ValueTone? tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _toneColor(context, tone);
-    final background = _toneBackground(context, tone);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: tone == null
-              ? context.theme.colorScheme.outlineVariant
-              : color.withValues(alpha: 0.4),
+  Widget build(BuildContext context) =>
+      ItemDetailStyle.of(context)?.row(label, value) ??
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 140, child: Text(label, style: context.theme.textTheme.labelLarge)),
+            Expanded(child: Text(value)),
+          ],
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, style: context.theme.textTheme.labelSmall),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: context.theme.textTheme.bodyMedium?.copyWith(
-              color: color,
-              fontWeight: tone == null ? FontWeight.w500 : FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EffectValueText extends StatelessWidget {
-  const _EffectValueText({required this.label, required this.value, this.caption, this.tone});
-
-  final String label;
-  final String value;
-  final String? caption;
-  final _ValueTone? tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _toneColor(context, tone);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: context.theme.textTheme.labelSmall),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: context.theme.textTheme.bodyMedium?.copyWith(
-            color: tone == null ? null : color,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        if (caption != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            caption!,
-            style: context.theme.textTheme.labelMedium?.copyWith(
-              color: tone == null ? context.theme.colorScheme.onSurfaceVariant : color,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
+      );
 }
 
 class _LevelPips extends StatelessWidget {
@@ -1951,8 +1121,8 @@ class _LevelPips extends StatelessWidget {
   );
 }
 
-class _InspectableAttribute {
-  const _InspectableAttribute({
+class InspectableAttribute {
+  const InspectableAttribute({
     required this.attributeId,
     required this.attribute,
     required this.displayName,
@@ -1987,18 +1157,15 @@ class _DynamicEditorContext {
   final pb_dynamic.DynamicMutator dynamicMutator;
 }
 
-class _ModifierValueDisplay {
-  const _ModifierValueDisplay({required this.primary, this.secondary, this.explanation});
+class ModifierValueDisplay {
+  const ModifierValueDisplay({required this.primary, this.secondary, this.explanation});
 
   final String primary;
   final String? secondary;
   final String? explanation;
 }
 
-enum _ValueTone { positive, negative }
-
-int _itemDetailTabCount({required bool hasDynamicEditor, required bool hasSpoolEditor}) =>
-    _baseItemDetailTabCount + (hasDynamicEditor ? 1 : 0) + (hasSpoolEditor ? 1 : 0);
+enum ValueTone { positive, negative }
 
 _DynamicEditorContext? _resolveDynamicEditor(
   WidgetRef ref,
@@ -2182,10 +1349,9 @@ class _SpoolTabContentState extends ConsumerState<_SpoolTabContent> {
   Widget build(BuildContext context) {
     final spool = _resolveSpool();
     if (spool == null) {
-      return ListView(
-        padding: const EdgeInsets.all(16),
+      return _EditorBody(
         children: [
-          _SectionCard(
+          SectionCard(
             title: context.l10n.itemDetailTabSpool,
             child: Text(context.l10n.itemDetailSpoolUnavailable),
           ),
@@ -2195,10 +1361,9 @@ class _SpoolTabContentState extends ConsumerState<_SpoolTabContent> {
 
     final shownTurns = (_dragValue ?? spool.turns.toDouble()).round();
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return _EditorBody(
       children: [
-        _SectionCard(
+        SectionCard(
           title: context.l10n.itemDetailTabSpool,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2304,7 +1469,7 @@ String _formatDynamicValue(double value) {
   return value.toStringAsFixed(3);
 }
 
-String? _resolveLocalization(WidgetRef ref, LocalizationID? localization) {
+String? resolveLocalization(WidgetRef ref, LocalizationID? localization) {
   if (localization == null) return null;
   final locale = ref.watch(localeProvider).name;
   return watchLocalizedName(ref, id: localization.id, locale: locale);
@@ -2312,7 +1477,7 @@ String? _resolveLocalization(WidgetRef ref, LocalizationID? localization) {
 
 String? _attributeLocalizedName(WidgetRef ref, DogmaAttribute? attribute) {
   if (attribute == null || !attribute.hasDisplayName()) return null;
-  final localized = _resolveLocalization(ref, attribute.displayName);
+  final localized = resolveLocalization(ref, attribute.displayName);
   if (localized?.trim().isNotEmpty ?? false) return localized;
   return null;
 }
@@ -2325,12 +1490,12 @@ String? _attributeDisplayName(WidgetRef ref, DogmaAttribute? attribute) {
   return null;
 }
 
-String _attributeDebugIdentifier(int attributeId, DogmaAttribute? attribute) {
+String attributeDebugIdentifier(int attributeId, DogmaAttribute? attribute) {
   final name = attribute?.name.trim() ?? "";
   return name.isEmpty ? "∷[$attributeId]" : "∷$name[$attributeId]";
 }
 
-String _formatItemDetailDogmaValue(
+String formatItemDetailDogmaValue(
   BuildContext context,
   WidgetRef ref,
   DogmaUnit? unit,
@@ -2348,7 +1513,7 @@ String _formatItemDetailDogmaValue(
 String? _resolveGroupName(WidgetRef ref, int groupId) {
   final group = ref.watch(repoCollectionProvider.select((c) => c?.getGroup(groupId)));
   if (group == null) return null;
-  return _resolveLocalization(ref, group.groupName);
+  return resolveLocalization(ref, group.groupName);
 }
 
 String? _resolveAttributeName(WidgetRef ref, int attributeId) {
@@ -2358,7 +1523,7 @@ String? _resolveAttributeName(WidgetRef ref, int attributeId) {
   return _attributeDisplayName(ref, attribute);
 }
 
-_ValueTone? _attributeDeltaTone({
+ValueTone? attributeDeltaTone({
   required DogmaAttribute? attribute,
   required double baseValue,
   required double currentValue,
@@ -2370,20 +1535,20 @@ _ValueTone? _attributeDeltaTone({
   final highIsGood = attribute?.highIsGood ?? true;
   final positiveIsGood = highIsGood;
   if (delta > 0) {
-    return positiveIsGood ? _ValueTone.positive : _ValueTone.negative;
+    return positiveIsGood ? ValueTone.positive : ValueTone.negative;
   }
-  return positiveIsGood ? _ValueTone.negative : _ValueTone.positive;
+  return positiveIsGood ? ValueTone.negative : ValueTone.positive;
 }
 
-Color _toneColor(BuildContext context, _ValueTone? tone) => switch (tone) {
-  _ValueTone.positive => Colors.green.shade700,
-  _ValueTone.negative => Colors.red.shade700,
+Color toneColor(BuildContext context, ValueTone? tone) => switch (tone) {
+  ValueTone.positive => Colors.green.shade700,
+  ValueTone.negative => Colors.red.shade700,
   null => context.theme.colorScheme.onSurface,
 };
 
-Color _toneBackground(BuildContext context, _ValueTone? tone) => switch (tone) {
-  _ValueTone.positive => Colors.green.withValues(alpha: 0.08),
-  _ValueTone.negative => Colors.red.withValues(alpha: 0.08),
+Color toneBackground(BuildContext context, ValueTone? tone) => switch (tone) {
+  ValueTone.positive => Colors.green.withValues(alpha: 0.08),
+  ValueTone.negative => Colors.red.withValues(alpha: 0.08),
   null => context.theme.colorScheme.surfaceContainerHighest,
 };
 
@@ -2395,7 +1560,7 @@ double? _staticAttributeValue(pb_types.Type? type, int attributeId) {
   return null;
 }
 
-bool _hasSlotSummary(WidgetRef ref, int typeId) {
+bool hasSlotSummary(WidgetRef ref, int typeId) {
   final ship = ref.watch(repoCollectionProvider.select((c) => c?.getShip(typeId)));
   final subsystem = ref.watch(repoCollectionProvider.select((c) => c?.getSubsystem(typeId)));
   final slots = ref.watch(repoCollectionProvider.select((c) => c?.slots));
@@ -2454,7 +1619,7 @@ T? _firstWhereOrNull<T>(Iterable<T> values, bool Function(T value) predicate) {
   return null;
 }
 
-List<_InspectableAttribute> _collectInspectableAttributes(
+List<InspectableAttribute> _collectInspectableAttributes(
   AppLocalizations l10n,
   WidgetRef ref,
   pb_types.Type type,
@@ -2471,7 +1636,7 @@ List<_InspectableAttribute> _collectInspectableAttributes(
         ..removeWhere((attributeId) => attributeId < 0);
 
   final debugView = ref.watch(attributeDebugViewProvider);
-  final attributes = <_InspectableAttribute>[];
+  final attributes = <InspectableAttribute>[];
   for (final attributeId in allIds) {
     final metadata = ref.watch(
       repoCollectionProvider.select((c) => c?.getDogmaAttribute(attributeId)),
@@ -2494,7 +1659,7 @@ List<_InspectableAttribute> _collectInspectableAttributes(
     final String displayName;
     String? debugSubtitle;
     if (debugView) {
-      final identifier = _attributeDebugIdentifier(attributeId, metadata);
+      final identifier = attributeDebugIdentifier(attributeId, metadata);
       if (localizedName != null) {
         displayName = localizedName;
         debugSubtitle = identifier;
@@ -2507,7 +1672,7 @@ List<_InspectableAttribute> _collectInspectableAttributes(
           l10n.fallbackAttributeName(attributeId: attributeId);
     }
     attributes.add(
-      _InspectableAttribute(
+      InspectableAttribute(
         attributeId: attributeId,
         attribute: metadata,
         displayName: displayName,
@@ -2551,78 +1716,78 @@ String _formatSignedCompactNumber(double value) {
   return "$prefix${_formatCompactNumber(value)}";
 }
 
-_ModifierValueDisplay _modifierHeadlineValueDisplay(
+ModifierValueDisplay _modifierHeadlineValueDisplay(
   BuildContext context,
   native.ModifierSource source,
   double originalValue,
   double appliedValue,
 ) => source.when(
   effect: (effect) => switch (effect.operator_) {
-    native.EffectOperator.preMul || native.EffectOperator.postMul => _ModifierValueDisplay(
+    native.EffectOperator.preMul || native.EffectOperator.postMul => ModifierValueDisplay(
       primary: "×${_formatCompactNumber(originalValue)}",
       secondary: _effectivePercentLabel(context, appliedValue * 100),
       explanation: _percentShiftExplanation(context, appliedValue * 100),
     ),
-    native.EffectOperator.preDiv || native.EffectOperator.postDiv => _ModifierValueDisplay(
+    native.EffectOperator.preDiv || native.EffectOperator.postDiv => ModifierValueDisplay(
       primary: "÷${_formatCompactNumber(originalValue)}",
       secondary: _effectivePercentLabel(context, appliedValue * 100),
       explanation: _divisionPercentShiftExplanation(context, appliedValue * 100),
     ),
-    native.EffectOperator.postPercent => _ModifierValueDisplay(
+    native.EffectOperator.postPercent => ModifierValueDisplay(
       primary: "${_formatSignedCompactNumber(originalValue)}%",
       explanation: _percentBonusExplanation(context, originalValue),
     ),
-    native.EffectOperator.preAssign || native.EffectOperator.postAssign => _ModifierValueDisplay(
+    native.EffectOperator.preAssign || native.EffectOperator.postAssign => ModifierValueDisplay(
       primary: "=${_formatCompactNumber(originalValue)}",
       explanation: context.l10n.itemDetailModifierSetAttribute(
         value: _formatCompactNumber(originalValue),
       ),
     ),
-    native.EffectOperator.modAdd => _ModifierValueDisplay(
+    native.EffectOperator.modAdd => ModifierValueDisplay(
       primary: "+${_formatCompactNumber(originalValue)}",
       explanation: context.l10n.itemDetailModifierAddsAttribute(
         value: _formatCompactNumber(originalValue),
       ),
     ),
-    native.EffectOperator.modSub => _ModifierValueDisplay(
+    native.EffectOperator.modSub => ModifierValueDisplay(
       primary: "-${_formatCompactNumber(originalValue)}",
       explanation: context.l10n.itemDetailModifierSubtractsAttribute(
         value: _formatCompactNumber(originalValue),
       ),
     ),
   },
-  buff: (_) => _ModifierValueDisplay(primary: _formatSignedCompactNumber(appliedValue)),
+  buff: (_) => ModifierValueDisplay(primary: _formatSignedCompactNumber(appliedValue)),
 );
 
-_ModifierValueDisplay _modifierSourceValueDisplay(
+ModifierValueDisplay _modifierSourceValueDisplay(
   BuildContext context,
   native.ModifierSource source,
   double originalValue,
 ) => source.when(
   effect: (effect) => switch (effect.operator_) {
-    native.EffectOperator.preMul || native.EffectOperator.postMul => _ModifierValueDisplay(
+    native.EffectOperator.preMul || native.EffectOperator.postMul => ModifierValueDisplay(
       primary: "×${_formatCompactNumber(originalValue)}",
     ),
-    native.EffectOperator.preDiv || native.EffectOperator.postDiv => _ModifierValueDisplay(
+    native.EffectOperator.preDiv || native.EffectOperator.postDiv => ModifierValueDisplay(
       primary: "÷${_formatCompactNumber(originalValue)}",
     ),
-    native.EffectOperator.postPercent => _ModifierValueDisplay(
+    native.EffectOperator.postPercent => ModifierValueDisplay(
       primary: "${_formatSignedCompactNumber(originalValue)}%",
     ),
-    native.EffectOperator.preAssign || native.EffectOperator.postAssign => _ModifierValueDisplay(
+    native.EffectOperator.preAssign || native.EffectOperator.postAssign => ModifierValueDisplay(
       primary: "=${_formatCompactNumber(originalValue)}",
     ),
-    native.EffectOperator.modAdd => _ModifierValueDisplay(
+    native.EffectOperator.modAdd => ModifierValueDisplay(
       primary: "+${_formatCompactNumber(originalValue)}",
     ),
-    native.EffectOperator.modSub => _ModifierValueDisplay(
+    native.EffectOperator.modSub => ModifierValueDisplay(
       primary: "-${_formatCompactNumber(originalValue)}",
     ),
   },
-  buff: (_) => _ModifierValueDisplay(primary: _formatSignedCompactNumber(originalValue)),
+  buff: (_) => ModifierValueDisplay(primary: _formatSignedCompactNumber(originalValue)),
 );
 
-_ModifierValueDisplay _modifierAppliedValueDisplay(
+ModifierValueDisplay _modifierAppliedValueDisplay(
   BuildContext context,
   native.ModifierSource source,
   double value,
@@ -2632,15 +1797,15 @@ _ModifierValueDisplay _modifierAppliedValueDisplay(
     native.EffectOperator.postMul => _factorStageValueDisplay(context, value),
     native.EffectOperator.preDiv ||
     native.EffectOperator.postDiv => _dividerStageValueDisplay(context, value),
-    native.EffectOperator.postPercent => _ModifierValueDisplay(
+    native.EffectOperator.postPercent => ModifierValueDisplay(
       primary: "${_formatSignedCompactNumber(value * 100)}%",
       explanation: _percentBonusExplanation(context, value * 100),
     ),
-    native.EffectOperator.preAssign || native.EffectOperator.postAssign => _ModifierValueDisplay(
+    native.EffectOperator.preAssign || native.EffectOperator.postAssign => ModifierValueDisplay(
       primary: "=${_formatCompactNumber(value)}",
       explanation: context.l10n.itemDetailModifierSetAttribute(value: _formatCompactNumber(value)),
     ),
-    native.EffectOperator.modAdd || native.EffectOperator.modSub => _ModifierValueDisplay(
+    native.EffectOperator.modAdd || native.EffectOperator.modSub => ModifierValueDisplay(
       primary: _formatSignedCompactNumber(value),
       explanation: value >= 0
           ? context.l10n.itemDetailModifierAddsAttribute(value: _formatCompactNumber(value))
@@ -2649,23 +1814,23 @@ _ModifierValueDisplay _modifierAppliedValueDisplay(
             ),
     ),
   },
-  buff: (_) => _ModifierValueDisplay(primary: _formatSignedCompactNumber(value)),
+  buff: (_) => ModifierValueDisplay(primary: _formatSignedCompactNumber(value)),
 );
 
-_ModifierValueDisplay _factorStageValueDisplay(BuildContext context, double value) {
+ModifierValueDisplay _factorStageValueDisplay(BuildContext context, double value) {
   final factor = 1.0 + value;
   final effectivePercent = value * 100;
-  return _ModifierValueDisplay(
+  return ModifierValueDisplay(
     primary: "${_formatSignedCompactNumber(effectivePercent)}%",
     secondary: "×${_formatCompactNumber(factor)}",
     explanation: _percentShiftExplanation(context, effectivePercent),
   );
 }
 
-_ModifierValueDisplay _dividerStageValueDisplay(BuildContext context, double value) {
+ModifierValueDisplay _dividerStageValueDisplay(BuildContext context, double value) {
   final divisor = value <= -1 ? null : 1.0 / (1.0 + value);
   final effectivePercent = value * 100;
-  return _ModifierValueDisplay(
+  return ModifierValueDisplay(
     primary: "${_formatSignedCompactNumber(effectivePercent)}%",
     secondary: divisor == null ? null : "÷${_formatCompactNumber(divisor)}",
     explanation: _divisionPercentShiftExplanation(context, effectivePercent),
@@ -2695,7 +1860,7 @@ String _percentBonusExplanation(BuildContext context, double percentValue) => pe
         value: _formatCompactNumber(percentValue.abs()),
       );
 
-_ValueTone? _modifierValueTone(
+ValueTone? _modifierValueTone(
   DogmaAttribute? inspectedAttribute,
   native.ModifierSource source,
   double value,
@@ -2716,9 +1881,9 @@ _ValueTone? _modifierValueTone(
   if (delta == null || delta == 0) return null;
   final highIsGood = inspectedAttribute?.highIsGood ?? true;
   if (delta > 0) {
-    return highIsGood ? _ValueTone.positive : _ValueTone.negative;
+    return highIsGood ? ValueTone.positive : ValueTone.negative;
   }
-  return highIsGood ? _ValueTone.negative : _ValueTone.positive;
+  return highIsGood ? ValueTone.negative : ValueTone.positive;
 }
 
 String _effectOperatorLabel(BuildContext context, native.EffectOperator operator) =>
@@ -2756,19 +1921,19 @@ String _traitSectionSkillLabel(WidgetRef ref, BuildContext context, int skillTyp
 }
 
 String _traitEntryMarkup(WidgetRef ref, BuildContext context, pb_types.Type_TraitEntry entry) {
-  final text = _resolveLocalization(ref, entry.text) ?? "LOC[${entry.text.id}]";
+  final text = resolveLocalization(ref, entry.text) ?? "LOC[${entry.text.id}]";
   if (!entry.hasBonus()) return text;
 
   final unit = entry.hasUnitId()
       ? ref.watch(repoCollectionProvider.select((c) => c?.getDogmaUnit(entry.unitId)))
       : null;
-  return "${_formatItemDetailDogmaValue(context, ref, unit, entry.bonus)} $text";
+  return "${formatItemDetailDogmaValue(context, ref, unit, entry.bonus)} $text";
 }
 
 String? _resolveTypeName(WidgetRef ref, int typeId) {
   final type = ref.watch(repoCollectionProvider.select((c) => c?.getType(typeId)));
   if (type == null) return null;
-  return _resolveLocalization(ref, type.typeName);
+  return resolveLocalization(ref, type.typeName);
 }
 
 String _modifierSourceLabel(
@@ -2847,3 +2012,45 @@ String _effectCategoryLabel(BuildContext context, native.EffectCategory category
       native.EffectCategory.dungeon => context.l10n.itemDetailEffectCategoryDungeon,
       native.EffectCategory.system => context.l10n.itemDetailEffectCategorySystem,
     };
+
+class ItemValueChip extends StatelessWidget {
+  const ItemValueChip({required this.label, required this.value, super.key, this.tone});
+
+  final String label;
+  final String value;
+  final ValueTone? tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = toneColor(context, tone);
+    final background = toneBackground(context, tone);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: tone == null
+              ? context.theme.colorScheme.outlineVariant
+              : color.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: context.theme.textTheme.labelSmall),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: context.theme.textTheme.bodyMedium?.copyWith(
+              color: color,
+              fontWeight: tone == null ? FontWeight.w500 : FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

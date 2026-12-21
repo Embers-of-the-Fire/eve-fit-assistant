@@ -1,4 +1,44 @@
+import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:flutter/material.dart";
+
+/// Centers Console content using the shared wide-layout content rule.
+///
+/// Wide layouts use 90% of the available width, capped at [maxWidth]. Compact
+/// layouts remain full-width. [padding] is applied inside the width constraint.
+class ConsoleContentFrame extends StatelessWidget {
+  const ConsoleContentFrame({
+    required this.child,
+    this.maxWidth = EfaTokens.contentMaxWidth,
+    this.padding = EdgeInsets.zero,
+    super.key,
+  });
+
+  final Widget child;
+  final double maxWidth;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = EfaTokens.of(context);
+    Widget content = Padding(padding: padding, child: child);
+    if (tokens.wide) {
+      content = ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: content,
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.wide
+              ? MediaQuery.sizeOf(context).width * (1 - EfaTokens.contentWidthFactor) / 2
+              : 0,
+        ),
+        child: content,
+      ),
+    );
+  }
+}
 
 class Layout extends StatelessWidget {
   const Layout({
