@@ -25,15 +25,22 @@ class ConsoleContentFrame extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: tokens.wide ? maxWidth : double.infinity),
       child: Padding(padding: padding, child: child),
     );
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.wide
-              ? MediaQuery.sizeOf(context).width * (1 - EfaTokens.contentWidthFactor) / 2
-              : 0,
-        ),
-        child: content,
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Inactive routes can retain their previous constraints for one resize
+        // frame. Keep their old full-window sizing while they are invisible.
+        final width = ModalRoute.isCurrentOf(context) == false
+            ? MediaQuery.sizeOf(context).width
+            : constraints.maxWidth;
+        return Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.wide ? width * (1 - EfaTokens.contentWidthFactor) / 2 : 0,
+            ),
+            child: content,
+          ),
+        );
+      },
     );
   }
 }
@@ -71,12 +78,6 @@ class ViewportWorkspace extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               child: returnLabel ?? const SizedBox.shrink(),
-            )
-          : icon != null && returnLabel != null
-          ? DefaultTextStyle.merge(
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              child: returnLabel!,
             )
           : Tooltip(message: title, child: Text(title)),
       actions: t.wide ? null : actions,
@@ -129,51 +130,6 @@ class ViewportWorkspace extends StatelessWidget {
                   ),
                   SizedBox(height: gap),
                 ],
-                if (!t.wide && icon != null)
-                  Padding(
-                    key: const ValueKey("workspace-compact-identity"),
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: short ? 8 : 12),
-                    child: Row(
-                      spacing: 16,
-                      children: [
-                        icon!,
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Semantics(
-                                header: true,
-                                child: Tooltip(
-                                  message: title,
-                                  child: Text(
-                                    title,
-                                    style: short
-                                        ? Theme.of(context).textTheme.titleLarge
-                                        : Theme.of(context).textTheme.headlineSmall,
-                                    maxLines: short ? 1 : 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ),
-                              if (!short && supporting != null) ...[
-                                const SizedBox(height: 2),
-                                DefaultTextStyle(
-                                  style:
-                                      Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                      ) ??
-                                      const TextStyle(),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  child: supporting!,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 if (!inline && toolbar != null)
                   Padding(
                     padding: t.wide

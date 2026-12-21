@@ -127,6 +127,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ManualSearchSheet), findsOneWidget);
   });
+  testWidgets("Wide manual sizes its content from the space beside the drawer", (tester) async {
+    await _pump(tester, width: 900);
+    final heading = find.byWidgetPredicate(
+      (widget) => widget is Text && widget.data == "User Manual" && widget.style?.fontSize == 28,
+    );
+    expect(heading, findsOneWidget);
+    expect(tester.getSize(find.byType(ManualDirectory)).width, closeTo(616.5, .01));
+    expect(
+      tester.getCenter(find.byType(TextField)).dy,
+      tester.getCenter(heading).dy,
+      reason: "Search stays beside the heading when the available content width permits it",
+    );
+  });
   testWidgets("Compact search survives resize, opens an article and returns to results", (
     tester,
   ) async {

@@ -428,13 +428,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TabBar), findsNothing);
     expect(find.widgetWithText(AppBar, "Armor Plate"), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey("workspace-compact-identity")),
-        matching: find.text("Armor Plate"),
-      ),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey("workspace-compact-identity")), findsNothing);
     expect(find.text("1004"), findsOneWidget);
   });
 
@@ -451,17 +445,12 @@ void main() {
     );
 
     final compactIdentity = find.byKey(const ValueKey("workspace-compact-identity"));
-    expect(find.widgetWithText(AppBar, "Item Database"), findsOneWidget);
-    expect(compactIdentity, findsOneWidget);
-    expect(find.descendant(of: compactIdentity, matching: find.text("Rifter")), findsOneWidget);
-    expect(
-      find.descendant(
-        of: compactIdentity,
-        matching: find.text("Ship · Frigate · Minmatar · Tech I"),
-      ),
-      findsOneWidget,
-    );
-    expect(find.descendant(of: compactIdentity, matching: find.byType(EveIcon)), findsOneWidget);
+    expect(find.widgetWithText(AppBar, "Rifter"), findsOneWidget);
+    expect(find.widgetWithText(AppBar, "Item Database"), findsNothing);
+    expect(compactIdentity, findsNothing);
+    expect(find.text("Rifter"), findsOneWidget);
+    expect(find.text("Ship · Frigate · Minmatar · Tech I"), findsNothing);
+    expect(find.byType(EveIcon), findsNothing);
     expect(
       find.descendant(of: find.byType(Inspector), matching: find.byType(EveIcon)),
       findsNothing,
@@ -498,6 +487,7 @@ void main() {
     await tester.pumpAndSettle();
     final wideTabs = tester.widget<TabBar>(find.byType(TabBar));
     expect(wideTabs.isScrollable, isFalse);
+    expect(find.byType(EveIcon), findsOneWidget);
     expect(wideTabs.tabAlignment, TabAlignment.fill);
     expect(wideTabs.dividerColor, isNotNull);
     expect(
@@ -817,7 +807,8 @@ void main() {
     expect(find.byType(ItemDetailPage), findsOneWidget);
     expect(find.byType(MultipurposeItemDetailPage), findsOneWidget);
     expect(find.descendant(of: find.byType(AppBar), matching: find.byType(EveIcon)), findsNothing);
-    expect(find.widgetWithText(AppBar, "Item Database"), findsOneWidget);
+    expect(find.widgetWithText(AppBar, "Rifter"), findsOneWidget);
+    expect(find.widgetWithText(AppBar, "Item Database"), findsNothing);
     expect(find.text("Rifter"), findsOneWidget);
     expect(
       tester.getCenter(find.text("Lowest sell")).dy,
@@ -831,13 +822,7 @@ void main() {
       find.descendant(of: find.byType(Inspector), matching: find.byType(EveIcon)),
       findsNothing,
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey("workspace-compact-identity")),
-        matching: find.byType(EveIcon),
-      ),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey("workspace-compact-identity")), findsNothing);
     expect(find.byType(TabBar), findsOneWidget);
     await tester.tap(find.text("Attributes"));
     await tester.pumpAndSettle();
