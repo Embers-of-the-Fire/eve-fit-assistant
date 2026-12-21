@@ -5,6 +5,8 @@ Reusable across more than one place, not necessarily across platforms.
 | Read when | File |
 | --- | --- |
 | Multipurpose app design tokens and adaptive layout | [efa-tokens.md](./efa-tokens.md) |
+| Page identity, actions, scrolling and resizing | [page-composition.md](./page-composition.md) |
+| Choosing an Explorer, Inspector, Workbench or Document | [page-archetypes.md](./page-archetypes.md) |
 | Overall feel of a new surface | [identity.md](./identity.md) |
 | Color mood, emphasis, semantic color | [color.md](../../color.md) |
 | Shape, corners, surfaces, density | [shape.md](./shape.md) |

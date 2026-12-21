@@ -114,6 +114,26 @@ Align wide page headings and outer panel borders with `layout.content`. Use
 `panel.padding` inside panels rather than adding another horizontal inset around the
 page body.
 
+### Page composition defaults
+
+Use these starting values for [Explorers and Inspectors](./page-archetypes.md).
+Adjust them to fit the content, language and text scale. The 900 logical pixel
+window breakpoint still determines the app layout. A rail changing to tabs
+within a wide page does not switch the app to compact styling.
+
+| Role | Compact | Wide |
+| --- | --- | --- |
+| Object identity | One app bar title | 56 square icon when available, `type.page` name and `type.support` context |
+| Explorer scope | Selector or drill-down | 264 wide tree beside flexible results |
+| Inspector overview | First tab or leading section | 32% of the frame; examination takes the remainder after `space.panelGap` |
+| Inspector perspectives | Material tabs | 146 wide rail inside examination; use tabs when constrained |
+
+The rail is part of the examination width. Try horizontal tabs below 1100
+logical pixels of window width, or sooner if the available panel width cannot
+fit both the labels and the data. This is a fit check, not another app breakpoint.
+
+### Surface treatments
+
 - **Wide tool group:** one `surface.panel` with a subtle outline. Use `type.group` in
   `accent.primary`; place `type.row` over `type.support` beside a `surface.icon`
   well. Make the whole row actionable. Avoid a separate card for every tool.
