@@ -3,19 +3,24 @@ import "package:eve_fit_assistant/components/dialog/announcement_dialog.dart";
 import "package:eve_fit_assistant/features/app_update/app_update_gate.dart";
 import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
 import "package:eve_fit_assistant/pages/manual/feedback_page.dart";
+import "package:eve_fit_assistant/pages/report/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/announcements/feed_page.dart";
 import "package:eve_fit_assistant/presentations/legacy/manual/browser_page.dart";
 import "package:eve_fit_assistant/presentations/legacy/manual/feedback.dart";
 import "package:eve_fit_assistant/presentations/legacy/manual/node_page.dart";
 import "package:eve_fit_assistant/presentations/legacy/market/page.dart";
+import "package:eve_fit_assistant/presentations/legacy/report/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/shell.dart";
 import "package:eve_fit_assistant/presentations/legacy/type_database/page.dart";
+import "package:eve_fit_assistant/presentations/legacy/version/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/dialog.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/feed_page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/manual/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/report/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/shell.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/version/page.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -60,6 +65,38 @@ class TypeDatabasePage extends ConsumerWidget {
         AppPresentation.legacy => const LegacyTypeDatabasePage(),
         AppPresentation.multipurpose => const MultipurposeTypeDatabasePage(),
       };
+}
+
+@RoutePage()
+class VersionPage extends ConsumerWidget {
+  const VersionPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+        AppPresentation.legacy => const LegacyVersionPage(),
+        AppPresentation.multipurpose => const MultipurposeVersionPage(),
+      };
+}
+
+@RoutePage()
+class ReportFeedbackPage extends ConsumerWidget {
+  const ReportFeedbackPage({super.key, this.initialTab = 0, this.dialog});
+
+  final int initialTab;
+
+  /// Pre-attached chat dialog transcript (markdown) for in-dialog AI feedback.
+  final String? dialog;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ReportFeedbackForm(
+    initialTab: initialTab,
+    dialog: dialog,
+    builder: switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+      AppPresentation.legacy => buildLegacyReportFeedback,
+      AppPresentation.multipurpose => buildMultipurposeReportFeedback,
+    },
+  );
 }
 
 @RoutePage()

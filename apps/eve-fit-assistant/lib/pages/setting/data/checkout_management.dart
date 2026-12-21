@@ -6,13 +6,16 @@ import "package:efa_error/efa_error.dart";
 import "package:efa_proto/generation_resources.pb.dart";
 import "package:efa_proto/server_index.pb.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
+import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/error/error_details.dart";
 import "package:eve_fit_assistant/components/layout.dart";
+import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/features/remote_content/channel.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/setting/data/data_update_dialog.dart";
+import "package:eve_fit_assistant/storage/repo/batch_data_update_status.dart";
 import "package:eve_fit_assistant/storage/repo/checkout_provisioner.dart";
 import "package:eve_fit_assistant/storage/repo/data_update_status.dart";
 import "package:eve_fit_assistant/storage/repo/hash.dart";
@@ -28,6 +31,16 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:fpdart/fpdart.dart";
 import "package:intl/intl.dart";
 
+part "checkout_workspace.dart";
+
+typedef _CheckoutItem = ({
+  String id,
+  CheckoutRegistryEntry entry,
+  String displayName,
+  bool isActive,
+  bool updateAvailable,
+});
+
 @RoutePage(name: "CheckoutManagementRoute")
 class CheckoutManagementPage extends ConsumerStatefulWidget {
   const CheckoutManagementPage({super.key});
@@ -37,11 +50,23 @@ class CheckoutManagementPage extends ConsumerStatefulWidget {
 }
 
 class _CheckoutManagementPageState extends ConsumerState<CheckoutManagementPage> {
+  final _searchController = TextEditingController();
+  String _searchQuery = "";
+  String? _selectedCheckoutId;
+  bool _compactDetailOpen = false;
+
   String get _activeChannel => ref.read(appSettingServiceProvider).remoteContent.channel;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final t = EfaTokens.of(context);
     ref.watch(activeCheckoutWatchProvider);
     final registry = ref.read(checkoutRegistryServiceProvider).readRegistry();
     final checkouts = registry.match(
@@ -49,308 +74,136 @@ class _CheckoutManagementPageState extends ConsumerState<CheckoutManagementPage>
       (r) => r.checkouts,
     );
     final activeId = registry.flatMap((r) => Option.fromNullable(r.activeCheckoutId)).toNullable();
+    final availableUpdateIds = switch (ref.watch(batchDataUpdateControllerProvider)) {
+      BatchDataUpdateStatusAvailable(:final newGenerationHashes) =>
+        newGenerationHashes.keys.toSet(),
+      _ => const <String>{},
+    };
+    final items = [
+      for (final entry in checkouts.entries)
+        (
+          id: entry.key,
+          entry: entry.value,
+          displayName: _displayCheckoutName(context, entry.value),
+          isActive: entry.key == activeId,
+          updateAvailable: availableUpdateIds.contains(entry.key),
+        ),
+    ];
+    final selectedId = items.isEmpty ? null : _resolveSelectedCheckout(items);
+    final selectedItem = selectedId == null
+        ? null
+        : items.firstWhere((item) => item.id == selectedId);
+    final compactDetail = !t.wide && _compactDetailOpen && selectedItem != null;
 
-    return Layout(
-      title: l10n.checkoutManagementPageTitle,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openCreateCheckoutSheet,
-        icon: const Icon(Icons.inventory_2_outlined),
-        label: Text(l10n.checkoutManageDataButton),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      child: checkouts.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.inventory_2_outlined, size: 64, color: Theme.of(context).hintColor),
-                    const SizedBox(height: 16),
-                    Text(l10n.checkoutNoCheckoutsTitle, textAlign: TextAlign.center),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.checkoutNoCheckoutsHint,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13),
-                    ),
-                  ],
-                ),
+    return PopScope(
+      canPop: !compactDetail,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !compactDetail) return;
+        setState(() => _compactDetailOpen = false);
+      },
+      child: Layout(
+        title: compactDetail ? selectedItem.displayName : l10n.checkoutManagementPageTitle,
+        leading: compactDetail
+            ? BackButton(onPressed: () => setState(() => _compactDetailOpen = false))
+            : null,
+        floatingActionButton: !t.wide && !_compactDetailOpen
+            ? FloatingActionButton.extended(
+                onPressed: _openCreateCheckoutSheet,
+                icon: const Icon(Icons.add),
+                label: Text(l10n.checkoutCreateButton),
+              )
+            : null,
+        child: items.isEmpty
+            ? _buildEmptyState(showCreate: t.wide)
+            : t.wide
+            ? _WideCheckoutWorkspace(
+                items: items,
+                selected: selectedItem!,
+                searchController: _searchController,
+                searchQuery: _searchQuery,
+                onSearchChanged: (value) => setState(() => _searchQuery = value),
+                onSelected: _selectCheckout,
+                onCreate: _openCreateCheckoutSheet,
+                onActivate: _activateCheckout,
+                onUpdate: _updateCheckout,
+                onHistory: _openHistory,
+                onDelete: _deleteCheckout,
+              )
+            : compactDetail
+            ? _CheckoutDetailsView(
+                key: ValueKey("compact-details-${selectedItem.id}"),
+                item: selectedItem,
+                isOnlyActive: items.length <= 1 && selectedItem.isActive,
+                compact: true,
+                onActivate: _activateCheckout,
+                onUpdate: _updateCheckout,
+                onHistory: _openHistory,
+                onDelete: _deleteCheckout,
+              )
+            : _CompactCheckoutList(
+                items: items,
+                selectedId: selectedId,
+                onSelected: (id) => _selectCheckout(id, openDetails: true),
               ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(0, 8, 0, 80),
-              itemCount: checkouts.length,
-              itemBuilder: (context, index) {
-                final entry = checkouts.entries.elementAt(index);
-                return _checkoutCard(entry.key, entry.value, activeId);
-              },
-            ),
+      ),
     );
   }
 
-  // ── Checkout Card ────────────────────────────────────────────────────────────
+  String _resolveSelectedCheckout(List<_CheckoutItem> items) {
+    final requested = _selectedCheckoutId;
+    if (requested != null && items.any((item) => item.id == requested)) return requested;
+    for (final item in items) {
+      if (item.isActive) return item.id;
+    }
+    return items.first.id;
+  }
 
-  Widget _checkoutCard(String checkoutId, CheckoutRegistryEntry entry, String? activeId) {
+  void _selectCheckout(String checkoutId, {bool openDetails = false}) {
+    setState(() {
+      _selectedCheckoutId = checkoutId;
+      if (openDetails) _compactDetailOpen = true;
+    });
+  }
+
+  Widget _buildEmptyState({required bool showCreate}) {
     final l10n = context.l10n;
-    final isActive = checkoutId == activeId;
-    final displayName = _displayName(entry);
-    final isOnlyActive = checkouts.length <= 1 && isActive;
-
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
+    final theme = context.theme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            _activeIndicator(isActive, checkoutId, displayName),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    displayName,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                  ),
-                  _chip(entry.channel),
-                  _chip("${l10n.checkoutFieldUpdatedAt}: ${_formatTime(entry.createdAt)}"),
-                ],
+            Icon(Icons.inventory_2_outlined, size: 48, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(height: 16),
+            Text(
+              l10n.checkoutNoCheckoutsTitle,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.checkoutNoCheckoutsHint,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            IconButton(
-              tooltip: l10n.checkoutUpdateButton,
-              icon: const Icon(Icons.update_outlined),
-              onPressed: () => _updateCheckout(checkoutId),
-            ),
-            IconButton(
-              tooltip: l10n.checkoutHistoryButton,
-              icon: const Icon(Icons.history),
-              onPressed: () => _openHistory(checkoutId),
-            ),
-            IconButton(
-              tooltip: l10n.checkoutInfoButton,
-              icon: const Icon(Icons.info_outline),
-              onPressed: () => _showInfoSheet(checkoutId, entry, isActive),
-            ),
-            IconButton(
-              tooltip: l10n.checkoutDelete,
-              icon: Icon(
-                Icons.delete_outline,
-                color: isActive && !isOnlyActive ? Colors.red : null,
+            if (showCreate) ...[
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _openCreateCheckoutSheet,
+                icon: const Icon(Icons.add),
+                label: Text(l10n.checkoutCreateButton),
               ),
-              onPressed: isOnlyActive
-                  ? null
-                  : () => _deleteCheckout(checkoutId, displayName, isActive),
-            ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _activeIndicator(bool isActive, String checkoutId, String displayName) {
-    final theme = Theme.of(context);
-    final circle = Container(
-      width: 30,
-      height: 30,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: isActive ? theme.colorScheme.primary : Colors.transparent,
-        border: Border.all(color: isActive ? theme.colorScheme.primary : theme.hintColor, width: 2),
-      ),
-      child: isActive ? Icon(Icons.check, size: 18, color: theme.colorScheme.onPrimary) : null,
-    );
-    if (isActive) return circle;
-    return InkWell(
-      borderRadius: BorderRadius.circular(15),
-      onTap: () => _activateCheckout(checkoutId, displayName),
-      child: circle,
-    );
-  }
-
-  Widget _chip(String label) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: theme.hintColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(label, style: TextStyle(fontSize: 11, color: theme.hintColor)),
-    );
-  }
-
-  String _formatTime(String iso) {
-    final dt = DateTime.tryParse(iso);
-    if (dt == null) return iso;
-    return DateFormat("yyyy-MM-dd HH:mm").format(dt.toLocal());
-  }
-
-  Future<void> _showInfoSheet(String checkoutId, CheckoutRegistryEntry entry, bool isActive) async {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final displayName = _displayName(entry);
-    final assetStore = ref.read(assetStoreProvider);
-    final ri = await assetStore.readResourceIndex(entry.resourceSnapshotHash);
-    if (!mounted) return;
-    final fileCount = ri.match(() => -1, (r) => r.entries.length);
-    final totalSize = ri.match(
-      () => -1,
-      (r) => r.entries.fold<int>(0, (sum, e) => sum + e.size.toInt()),
-    );
-    // Count blobs actually present on disk (batched), not the download
-    // policy: FORCE entries whose downloads failed are not downloaded, and
-    // NON_FORCE entries already lazily fetched do occupy disk.
-    final split = await ri.match(() async => null, (r) async {
-      var downloadedCount = 0;
-      var downloadedSize = 0;
-      var onDemandCount = 0;
-      var onDemandSize = 0;
-      const batchSize = 64;
-      final entries = r.entries;
-      for (var start = 0; start < entries.length; start += batchSize) {
-        final batch = entries.sublist(start, min(start + batchSize, entries.length));
-        final exists = await Future.wait(
-          batch.map((e) => assetStore.blobExists(RepoHash.hashIdent(e.resourceId), e.contentHash)),
-        );
-        for (var i = 0; i < batch.length; i++) {
-          final size = batch[i].size.toInt();
-          if (exists[i]) {
-            downloadedCount++;
-            downloadedSize += size;
-          } else {
-            onDemandCount++;
-            onDemandSize += size;
-          }
-        }
-      }
-      return (
-        downloadedCount: downloadedCount,
-        downloadedSize: downloadedSize,
-        onDemandCount: onDemandCount,
-        onDemandSize: onDemandSize,
-      );
-    });
-    if (!mounted) return;
-
-    unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        useSafeArea: true,
-        showDragHandle: true,
-        builder: (_) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: Text(displayName, style: theme.textTheme.titleLarge)),
-                    _statusBadge(isActive),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _checkoutField(l10n.checkoutFieldChannel, entry.channel),
-                _checkoutField(l10n.checkoutFieldServerId, entry.serverId),
-                _checkoutField(
-                  l10n.checkoutFieldSnapshotHash,
-                  _truncate(entry.resourceSnapshotHash),
-                ),
-                _checkoutField(l10n.checkoutFieldUpdatedAt, _formatTime(entry.createdAt)),
-                _checkoutField(
-                  l10n.checkoutFieldFileCount,
-                  fileCount >= 0 ? fileCount.toString() : l10n.checkoutNA,
-                ),
-                _checkoutField(
-                  l10n.checkoutFieldTotalSize,
-                  totalSize >= 0 ? _formatSize(totalSize) : l10n.checkoutNA,
-                ),
-                if (split != null) ...[
-                  _checkoutField(
-                    l10n.storageDownloadedLabel,
-                    l10n.storageDownloadedValue(
-                      count: split.downloadedCount,
-                      size: _formatSize(split.downloadedSize),
-                    ),
-                  ),
-                  _checkoutField(
-                    l10n.storageOnDemandLabel,
-                    l10n.storageOnDemandValue(
-                      count: split.onDemandCount,
-                      size: _formatSize(split.onDemandSize),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.history, size: 18),
-                    label: Text(l10n.checkoutHistoryButton),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      _openHistory(checkoutId);
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _statusBadge(bool isActive) {
-    final l10n = context.l10n;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: isActive
-            ? Colors.green.shade100
-            : Theme.of(context).hintColor.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        isActive ? l10n.checkoutStatusActive : l10n.checkoutStatusInactive,
-        style: TextStyle(
-          color: isActive ? Colors.green.shade800 : Theme.of(context).hintColor,
-          fontSize: 11,
-        ),
-      ),
-    );
-  }
-
-  Widget _checkoutField(String label, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 3),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 80,
-          child: Text(label, style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
-        ),
-        Expanded(
-          child: Text(value, style: const TextStyle(fontFamily: "monospace", fontSize: 12)),
-        ),
-      ],
-    ),
-  );
-
   // ── Operations ───────────────────────────────────────────────────────────────
-
-  IMap<String, CheckoutRegistryEntry> get checkouts {
-    final registry = ref.read(checkoutRegistryServiceProvider).readRegistry();
-    return registry.match(
-      () => const IMap<String, CheckoutRegistryEntry>.empty(),
-      (r) => r.checkouts,
-    );
-  }
 
   Future<void> _activateCheckout(String checkoutId, String displayName) async {
     final l10n = context.l10n;
@@ -400,7 +253,11 @@ class _CheckoutManagementPageState extends ConsumerState<CheckoutManagementPage>
     );
   }
 
-  Future<void> _deleteCheckout(String checkoutId, String displayName, bool isActive) async {
+  Future<void> _deleteCheckout(
+    String checkoutId,
+    String displayName, {
+    required bool isActive,
+  }) async {
     final l10n = context.l10n;
     final confirmed = await showConfirmDialog(
       context,
@@ -415,6 +272,12 @@ class _CheckoutManagementPageState extends ConsumerState<CheckoutManagementPage>
 
     try {
       await ref.read(repoServiceProvider).deleteCheckout(checkoutId);
+      if (mounted && _selectedCheckoutId == checkoutId) {
+        setState(() {
+          _selectedCheckoutId = null;
+          _compactDetailOpen = false;
+        });
+      }
       if (mounted) {
         try {
           await ref.read(repoStateProvider.notifier).initialize();
@@ -467,22 +330,6 @@ class _CheckoutManagementPageState extends ConsumerState<CheckoutManagementPage>
         ),
       ),
     );
-  }
-
-  // ── Helpers ──────────────────────────────────────────────────────────────────
-
-  String _displayName(CheckoutRegistryEntry entry) {
-    final nameMap = entry.name.unlock;
-    final locale = Localizations.localeOf(context).languageCode;
-    return nameMap[locale] ?? nameMap["en"] ?? entry.serverId;
-  }
-
-  String _truncate(String hash) => hash.length > 12 ? "${hash.substring(0, 12)}..." : hash;
-
-  String _formatSize(int bytes) {
-    if (bytes < 1024) return "$bytes B";
-    if (bytes < 1024 * 1024) return "${(bytes / 1024).toStringAsFixed(1)} KB";
-    return "${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB";
   }
 }
 

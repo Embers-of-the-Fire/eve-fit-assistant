@@ -24,15 +24,14 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:package_info_plus/package_info_plus.dart";
 
-@RoutePage()
-class VersionPage extends ConsumerStatefulWidget {
-  const VersionPage({super.key});
+class LegacyVersionPage extends ConsumerStatefulWidget {
+  const LegacyVersionPage({super.key});
 
   @override
-  ConsumerState<VersionPage> createState() => _VersionPageState();
+  ConsumerState<LegacyVersionPage> createState() => _LegacyVersionPageState();
 }
 
-class _VersionPageState extends ConsumerState<VersionPage> {
+class _LegacyVersionPageState extends ConsumerState<LegacyVersionPage> {
   late final Future<PackageInfo> _packageInfoFuture;
   int _versionTapCount = 0;
   Timer? _versionTapResetTimer;

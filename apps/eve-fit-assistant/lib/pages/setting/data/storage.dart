@@ -185,7 +185,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
 
             // ── Storage Operations ────────────────────────────────────────────
             ConfigListTile.title(l10n.storageOperationsTitle),
-            ConfigListTile.custom(_buildOperationProgress()),
+            if (_isOperationRunning) ConfigListTile.custom(_buildOperationProgress()),
             ConfigListTile.item(
               icon: Icon(Icons.verified_outlined, color: context.theme.colorScheme.primary),
               title: l10n.storageVerifyButton,
@@ -198,7 +198,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
                   : null,
               onTap: _isOperationRunning ? null : _runVerify,
             ),
-            ConfigListTile.custom(_buildVerifyResults()),
+            if (_verifyResult?.isNotEmpty ?? false) ConfigListTile.custom(_buildVerifyResults()),
             ConfigListTile.item(
               icon: Icon(
                 Icons.cleaning_services_outlined,
@@ -318,11 +318,20 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
           child: Text(
             label,
             style: context.theme.textTheme.bodyMedium?.copyWith(
-              color: context.theme.colorScheme.outline,
+              color: context.theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ),
-        Expanded(child: Text(value, style: context.theme.textTheme.bodyMedium)),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: context.theme.textTheme.bodyMedium?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
       ],
     ),
   );
