@@ -51,7 +51,7 @@ class _ReadingListState extends State<ReadingList> {
     _anchor = null;
     if (pixels < 0) return;
     for (var row = list.firstChild; row != null; row = list.childAfter(row)) {
-      if (list.childScrollOffset(row)! >= pixels) {
+      if (list.childScrollOffset(row)! + row.size.height > pixels) {
         _anchor = list.indexOf(row);
         break;
       }

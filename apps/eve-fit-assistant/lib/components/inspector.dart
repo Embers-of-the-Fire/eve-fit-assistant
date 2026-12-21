@@ -1,6 +1,7 @@
 import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:flutter/material.dart";
+import "package:flutter/rendering.dart";
 
 /// Content without a viewport. This lets a single examination and its
 /// overview share one scroll owner on compact screens, including lazy lists.
@@ -34,11 +35,26 @@ class _InspectorState extends State<Inspector> {
   Object? _examination;
   double _drag = 0;
   final _mountedSections = <Object, GlobalKey>{};
+  final _sectionControllers = <Object, ScrollController>{};
+  final _readingOffsets = <Object, double>{};
+  final _combinedController = ScrollController();
+  Object? _readingSection;
+  bool? _combinedLayout;
 
   @override
   void initState() {
     super.initState();
     _selected = _examination = widget.initialView;
+    _combinedController.addListener(_rememberCombinedOffset);
+  }
+
+  @override
+  void dispose() {
+    _combinedController.dispose();
+    for (final controller in _sectionControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
   }
 
   @override
@@ -46,8 +62,10 @@ class _InspectorState extends State<Inspector> {
     super.didUpdateWidget(oldWidget);
     final ids = {for (final view in widget.perspectives) view.id, ?widget.overview?.id};
     _mountedSections.removeWhere((id, _) => !ids.contains(id));
+    _readingOffsets.removeWhere((id, _) => !ids.contains(id));
     if (!ids.contains(_selected)) _selected = null;
     if (!ids.contains(_examination)) _examination = null;
+    if (!ids.contains(_readingSection)) _readingSection = null;
   }
 
   void _select(InspectorSection section) {
@@ -64,8 +82,60 @@ class _InspectorState extends State<Inspector> {
     child: section.sliver,
   );
 
+  ScrollController _sectionController(Object id) => _sectionControllers.putIfAbsent(id, () {
+    final controller = ScrollController();
+    controller.addListener(() {
+      if (!controller.hasClients) return;
+      _readingSection = id;
+      _readingOffsets[id] = controller.position.pixels;
+    });
+    return controller;
+  });
+
+  double? _precedingScrollExtent(Object id) {
+    final render = _mountedSections[id]?.currentContext?.findRenderObject();
+    return render is RenderSliver ? render.constraints.precedingScrollExtent : null;
+  }
+
+  void _rememberCombinedOffset() {
+    if (!_combinedController.hasClients) return;
+    final position = _combinedController.position;
+    if (!position.hasContentDimensions) return;
+    Object? current;
+    var preceding = 0.0;
+    for (final section in [?widget.overview, ...widget.perspectives]) {
+      final start = _precedingScrollExtent(section.id);
+      if (start == null || start > position.pixels) continue;
+      current = section.id;
+      preceding = start;
+    }
+    if (current == null) return;
+    _readingSection = current;
+    _readingOffsets[current] = position.pixels - preceding;
+  }
+
+  void _restoreCombinedOffset(Object? id, Map<Object, double> offsets) {
+    if (id == null || !_combinedController.hasClients) return;
+    final position = _combinedController.position;
+    final preceding = _precedingScrollExtent(id);
+    if (!position.hasContentDimensions || preceding == null) return;
+    final target = (preceding + (offsets[id] ?? 0)).clamp(0.0, position.maxScrollExtent);
+    if ((position.pixels - target).abs() > 1) position.jumpTo(target);
+  }
+
+  void _restoreSectionOffsets(Map<Object, double> offsets) {
+    for (final entry in _sectionControllers.entries) {
+      final controller = entry.value;
+      if (!controller.hasClients || !controller.position.hasContentDimensions) continue;
+      final position = controller.position;
+      final target = (offsets[entry.key] ?? 0).clamp(0.0, position.maxScrollExtent);
+      if ((position.pixels - target).abs() > 1) position.jumpTo(target);
+    }
+  }
+
   Widget _body(InspectorSection section) => CustomScrollView(
     key: PageStorageKey(section.id),
+    controller: _sectionController(section.id),
     primary: false,
     slivers: [_content(section)],
   );
@@ -90,10 +160,26 @@ class _InspectorState extends State<Inspector> {
     if (!all.any((view) => view.id == _selected)) {
       _selected = t.wide ? active?.id ?? overview?.id : all.first.id;
     }
+    final combined = !t.wide && views.length <= 1;
+    final previousCombined = _combinedLayout;
+    _combinedLayout = combined;
+    if (previousCombined != null && previousCombined != combined) {
+      final readingSection = _readingSection ?? overview?.id ?? active?.id;
+      final offsets = Map<Object, double>.of(_readingOffsets);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _combinedLayout != combined) return;
+        if (combined) {
+          _restoreCombinedOffset(readingSection, offsets);
+        } else {
+          _restoreSectionOffsets(offsets);
+        }
+      });
+    }
     if (!t.wide) {
       if (views.length > 1) return _switcher(all, _selected!);
       return CustomScrollView(
         key: const PageStorageKey("inspector-reading"),
+        controller: _combinedController,
         primary: false,
         slivers: [
           for (final section in all) ...[
