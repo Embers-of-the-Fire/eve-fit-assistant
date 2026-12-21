@@ -1,27 +1,37 @@
 @TestOn("vm")
 library;
 
+import "dart:async";
+import "dart:io";
+
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/release_index.pb.dart";
 import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart"
     show unreadAnnouncementCountProvider;
 import "package:eve_fit_assistant/pages/view.dart" show VersionPage;
 import "package:eve_fit_assistant/presentations/legacy/version/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/version/page.dart";
+import "package:eve_fit_assistant/storage/repo/errors.dart";
 import "package:eve_fit_assistant/storage/repo/models/models.dart" show CheckoutRegistryEntry;
 import "package:eve_fit_assistant/storage/repo/models/remote_app_release.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart"
-    show activeCheckoutProvider, appReleaseCheckStatusProvider;
+    show activeCheckoutProvider, appReleaseCheckStatusProvider, repoServiceProvider;
 import "package:eve_fit_assistant/storage/repo/release_sync.dart";
+import "package:eve_fit_assistant/storage/repo/service.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:fpdart/fpdart.dart";
+import "package:mocktail/mocktail.dart";
 import "package:package_info_plus/package_info_plus.dart";
+
+class _MockRepoService extends Mock implements RepoService {}
 
 class _Settings extends AppSettingService {
   _Settings(this.mode);
@@ -50,6 +60,7 @@ Future<void> _pump(
   String language = "en",
   double scale = 1,
   ReleaseCheckStatus status = const ReleaseCheckUpToDate(),
+  RepoService? repoService,
 }) async {
   tester.view
     ..devicePixelRatio = 1
@@ -63,6 +74,7 @@ Future<void> _pump(
         activeCheckoutProvider.overrideWithValue(Some(_activeCheckout)),
         unreadAnnouncementCountProvider.overrideWithValue(2),
         appReleaseCheckStatusProvider.overrideWith((_) => status),
+        if (repoService != null) repoServiceProvider.overrideWith((_) => repoService),
       ],
       child: MaterialApp(
         theme: ThemeData(
@@ -90,6 +102,8 @@ Future<void> _resize(WidgetTester tester, double width) async {
 
 void main() {
   setUpAll(() {
+    final directory = Directory.systemTemp.createTempSync("efa_version_test_log_");
+    GlobalLogger.init(directory.path, enableDebugLog: false);
     PackageInfo.setMockInitialValues(
       appName: "EVE Fit Assistant",
       packageName: "dev.efa_tech.eve_fit_assistant",
@@ -168,12 +182,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets("update check busy and failure states survive layout switches", (tester) async {
+    final syncCompleter = Completer<Either<RepoFailure, Unit>>();
+    final repoService = _MockRepoService();
+    when(
+      () => repoService.syncChannelGeneration(any()),
+    ).thenAnswer((_) => syncCompleter.future);
+    await _pump(tester, width: 360, repoService: repoService);
+
+    await tester.tap(find.text("Check"));
+    await tester.pump();
+    expect(find.text("Checking for updates…"), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pump();
+    expect(find.text("Checking for updates…"), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    verify(() => repoService.syncChannelGeneration("stable")).called(1);
+
+    syncCompleter.complete(
+      Left(RepoFailure(error: Errors.networkUnavailable(), canRetry: true)),
+    );
+    await tester.pump();
+    await tester.pump();
+    final message = formatInlineError(Errors.networkUnavailable(), locale: "en");
+    expect(find.text(message), findsOneWidget);
+    expect(find.text("Retry"), findsOneWidget);
+
+    await _resize(tester, 360);
+    expect(find.text(message), findsOneWidget);
+    expect(find.text("Retry"), findsOneWidget);
+    expect(find.text("You're on the latest version"), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets("scaled Chinese supports developer unlock in compact layout", (tester) async {
     await _pump(tester, width: 360, language: "zh", scale: 1.3);
 
     expect(find.text("版本信息"), findsOneWidget);
     expect(find.text("应用信息"), findsOneWidget);
     expect(find.text("宁静"), findsOneWidget);
+    expect(find.text("Developer Settings"), findsNothing);
     expect(find.text("开发者设置"), findsNothing);
 
     for (var index = 0; index < 5; index++) {
@@ -186,13 +236,14 @@ void main() {
     await tester.tap(find.text("确认"));
     await tester.pumpAndSettle();
 
-    expect(find.text("开发者设置"), findsOneWidget);
-    expect(find.text("诊断与实验性工具"), findsOneWidget);
+    expect(find.text("Developer Settings"), findsOneWidget);
+    expect(find.text("Diagnostics and experimental tools"), findsOneWidget);
+    expect(find.text("开发者设置"), findsNothing);
     expect(tester.takeException(), isNull);
 
     await _resize(tester, 1200);
-    final developerLabel = tester.getRect(find.text("开发者"));
-    final developerTile = tester.getRect(find.widgetWithText(ListTile, "开发者设置"));
+    final developerLabel = tester.getRect(find.text("DEVELOPER"));
+    final developerTile = tester.getRect(find.widgetWithText(ListTile, "Developer Settings"));
     expect(developerTile.top - developerLabel.bottom, greaterThanOrEqualTo(5.99));
     expect(tester.takeException(), isNull);
   });

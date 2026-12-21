@@ -42,6 +42,8 @@ class _MultipurposeVersionPageState extends ConsumerState<MultipurposeVersionPag
   late final Future<PackageInfo> _packageInfoFuture;
   int _versionTapCount = 0;
   Timer? _versionTapResetTimer;
+  bool _checking = false;
+  ErrorInfo? _checkError;
 
   @override
   void initState() {
@@ -148,7 +150,13 @@ class _MultipurposeVersionPageState extends ConsumerState<MultipurposeVersionPag
                         ),
                         const SizedBox(height: 24),
                       ],
-                      _ReleaseOverview(info: info, loading: loading),
+                      _ReleaseOverview(
+                        info: info,
+                        loading: loading,
+                        checking: _checking,
+                        checkError: _checkError,
+                        onCheck: _checkForUpdates,
+                      ),
                       const SizedBox(height: 16),
                       if (tokens.wide)
                         Row(
@@ -181,6 +189,20 @@ class _MultipurposeVersionPageState extends ConsumerState<MultipurposeVersionPag
         },
       ),
     );
+  }
+
+  Future<void> _checkForUpdates() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _checkError = null;
+    });
+    final failure = await checkAppReleaseUpdates(ref);
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _checkError = failure;
+    });
   }
 
   String _activeCheckoutLabel(BuildContext context, CheckoutRegistryEntry? entry) {
@@ -220,19 +242,33 @@ class _MultipurposeVersionPageState extends ConsumerState<MultipurposeVersionPag
 }
 
 class _ReleaseOverview extends StatelessWidget {
-  const _ReleaseOverview({required this.info, required this.loading});
+  const _ReleaseOverview({
+    required this.info,
+    required this.loading,
+    required this.checking,
+    required this.onCheck,
+    this.checkError,
+  });
 
   final PackageInfo? info;
   final bool loading;
+  final bool checking;
+  final ErrorInfo? checkError;
+  final Future<void> Function() onCheck;
 
   @override
   Widget build(BuildContext context) {
     final tokens = EfaTokens.of(context);
     final identity = _AppIdentity(info: info, loading: loading);
+    final updateControl = _AppUpdateControl(
+      checking: checking,
+      checkError: checkError,
+      onCheck: onCheck,
+    );
     if (!tokens.wide) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [identity, if (!kIsWeb) const _AppUpdateControl()],
+        children: [identity, if (!kIsWeb) updateControl],
       );
     }
     return ConsolePanel(
@@ -244,7 +280,7 @@ class _ReleaseOverview extends StatelessWidget {
                 children: [
                   Expanded(child: identity),
                   VerticalDivider(width: 1, thickness: 1, color: tokens.border),
-                  const Expanded(child: _AppUpdateControl()),
+                  Expanded(child: updateControl),
                 ],
               ),
             ),
@@ -316,32 +352,14 @@ class _AppIdentity extends StatelessWidget {
   }
 }
 
-class _AppUpdateControl extends ConsumerStatefulWidget {
-  const _AppUpdateControl();
+class _AppUpdateControl extends ConsumerWidget {
+  const _AppUpdateControl({required this.checking, required this.onCheck, this.checkError});
 
-  @override
-  ConsumerState<_AppUpdateControl> createState() => _AppUpdateControlState();
-}
+  final bool checking;
+  final ErrorInfo? checkError;
+  final Future<void> Function() onCheck;
 
-class _AppUpdateControlState extends ConsumerState<_AppUpdateControl> {
-  bool _checking = false;
-  ErrorInfo? _checkError;
-
-  Future<void> _check() async {
-    if (_checking) return;
-    setState(() {
-      _checking = true;
-      _checkError = null;
-    });
-    final failure = await checkAppReleaseUpdates(ref);
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      _checkError = failure;
-    });
-  }
-
-  Future<void> _openUpdate(ReleaseCheckUpdateAvailable status) async {
+  Future<void> _openUpdate(BuildContext context, ReleaseCheckUpdateAvailable status) async {
     await showDialog<void>(
       context: context,
       builder: (context) => AppReleaseUpdateDialog(release: status.release),
@@ -349,14 +367,14 @@ class _AppUpdateControlState extends ConsumerState<_AppUpdateControl> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = EfaTokens.of(context);
     final l10n = context.l10n;
     final statusAsync = ref.watch(appReleaseCheckStatusProvider);
     final status = statusAsync.value;
-    final busy = _checking || statusAsync.isLoading;
+    final busy = checking || statusAsync.isLoading;
     final failure =
-        _checkError ?? (statusAsync.hasError ? appUpdateCheckError(statusAsync.error!) : null);
+        checkError ?? (statusAsync.hasError ? appUpdateCheckError(statusAsync.error!) : null);
     final hasError = failure != null;
     final availableStatus = !hasError && status is ReleaseCheckUpdateAvailable ? status : null;
     final available = availableStatus != null;
@@ -402,9 +420,9 @@ class _AppUpdateControlState extends ConsumerState<_AppUpdateControl> {
         : Text(actionLabel);
     void onPressed() {
       if (availableStatus != null) {
-        unawaited(_openUpdate(availableStatus));
+        unawaited(_openUpdate(context, availableStatus));
       } else {
-        unawaited(_check());
+        unawaited(onCheck());
       }
     }
 
@@ -674,11 +692,11 @@ class _DeveloperPanel extends StatelessWidget {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionLabel(context.l10n.versionPageDeveloperSection),
+        const _SectionLabel("Developer"),
         if (tokens.wide) const SizedBox(height: 6),
         _ActionTile(
-          title: context.l10n.versionPageDeveloperSettingsTitle,
-          hint: context.l10n.versionPageDeveloperSettingsHint,
+          title: "Developer Settings",
+          hint: "Diagnostics and experimental tools",
           icon: Icons.developer_mode,
           onTap: () => unawaited(context.router.push(const DeveloperSettingsRoute())),
         ),

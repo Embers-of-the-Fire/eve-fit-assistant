@@ -2582,8 +2582,6 @@
   "versionPageSupportSection": "支持与发布",
   "versionPageReleaseNotesHint": "应用更新与公告",
   "versionPageSponsorshipHint": "支持 EFA 的持续开发",
-  "versionPageDeveloperSection": "开发者",
-  "versionPageDeveloperSettingsHint": "诊断与实验性工具",
   "versionPageViewUpdate": "查看更新",
   "versionPageUpdateAvailable": "v{version} 已发布",
   "versionPageNotApplicable": "无",
