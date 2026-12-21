@@ -9,6 +9,8 @@ before editing a subtree (more local instructions take precedence over this file
 - `packages/eve-fit-os/` is a Git submodule with independent history and versioning; do not
   create commits or leave unrelated parent-repository changes inside it.
 - `CLAUDE.md` is a symlink to this file.
+- To prevent accidental commits, agents must leave temporary files only in Git-ignored
+  directories. Before finishing, remove any temporary files you created elsewhere in the repo.
 - `docs/temp` is ignored by git. **DO NOT** reference files there or any other
   git-untracked location; every reference must point to a valid anchor in the git repo.
 - Follow [docs/dev/engineering-conventions.md](docs/dev/engineering-conventions.md) for
