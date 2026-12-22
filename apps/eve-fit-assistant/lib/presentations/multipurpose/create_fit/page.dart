@@ -1,55 +1,26 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
-import "package:efa_constant/eve.dart" show EveConstCategoryId, EveConstMarketGroupId;
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
-import "package:eve_fit_assistant/components/list/eve_select_list.dart";
-import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/pages/router.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/create_fit/selector.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/rows.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
-import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:eve_fit_assistant/utils/datetime.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-class MultipurposeFitCreationPage extends ConsumerWidget {
+class MultipurposeFitCreationPage extends StatelessWidget {
   const MultipurposeFitCreationPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final loc = context.l10n;
-    final tokens = EfaTokens.of(context);
-    final useCategories = ref.watch(
-      appSettingServiceProvider.select(
-        (setting) => setting.shipSelectListDisplayVariant == TypeListDisplayVariant.category,
-      ),
-    );
-    final selector = EveSelectList(
-      enableSearch: true,
-      root: useCategories
-          ? const EveSelectListRoot.category(categoryId: EveConstCategoryId.ship)
-          : const EveSelectListRoot.marketGroup(marketGroupId: EveConstMarketGroupId.ship),
-      shallPopToSelect: (node) => node is EveSelectListRootType,
-      onSelect: (node) => switch (node) {
-        EveSelectListRootType(:final typeId) => unawaited(
-          context.router.push(FitCreationDetailsRoute(shipId: typeId)),
-        ),
-        _ => null,
-      },
-    );
-    return ViewportWorkspace(
-      title: loc.fitCreationPageTitle,
-      returnLabel: Text(loc.frontPageTitleFitting),
-      child: tokens.wide ? ConsolePanel(child: selector) : selector,
-    );
-  }
+  Widget build(BuildContext context) => const ShipFitCreationSelector();
 }
 
 class MultipurposeFitCreationDetailsPage extends ConsumerStatefulWidget {

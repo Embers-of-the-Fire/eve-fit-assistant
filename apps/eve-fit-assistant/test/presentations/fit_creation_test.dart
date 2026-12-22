@@ -17,6 +17,7 @@ import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
 import "package:eve_fit_assistant/pages/router.dart";
+import "package:eve_fit_assistant/presentations/legacy/create_fit/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/create_fit/page.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
@@ -40,6 +41,8 @@ const _names = {
   703: "Ships",
   704: "Frigates",
   705: "Destroyers",
+  706: "Cruisers",
+  707: "Maller",
 };
 
 class _FakeLocalizationDbService extends Fake implements LocalizationDbService {
@@ -102,6 +105,7 @@ void main() {
         marketGroupId: 5,
         parentGroupId: 4,
         marketGroupName: LocalizationID(id: 704),
+        groups: [7],
         types: [587],
       )
       ..marketGroups[6] = MarketGroup(
@@ -109,6 +113,12 @@ void main() {
         parentGroupId: 4,
         marketGroupName: LocalizationID(id: 705),
         types: [597],
+      )
+      ..marketGroups[7] = MarketGroup(
+        marketGroupId: 7,
+        parentGroupId: 5,
+        marketGroupName: LocalizationID(id: 706),
+        types: [609],
       )
       ..types[587] = pb.Type(
         typeId: 587,
@@ -131,6 +141,14 @@ void main() {
         typeName: LocalizationID(id: 702),
         groupId: 25,
         marketGroupId: 4,
+        metaGroupId: 1,
+        published: true,
+      )
+      ..types[609] = pb.Type(
+        typeId: 609,
+        typeName: LocalizationID(id: 707),
+        groupId: 25,
+        marketGroupId: 7,
         metaGroupId: 1,
         published: true,
       );
@@ -189,12 +207,29 @@ void main() {
     tester,
   ) async {
     await pumpPage(tester, const Size(1280, 800));
-    expect(find.byType(MarketGroupListTile), findsNWidgets(2));
-    expect(find.text("Frigates"), findsOneWidget);
-    expect(find.text("Destroyers"), findsOneWidget);
-    expect(find.byType(TypeListTile), findsOneWidget);
+    expect(find.byKey(const ValueKey("fit-creation-market-group-5")), findsOneWidget);
+    expect(find.byKey(const ValueKey("fit-creation-market-group-6")), findsOneWidget);
+    expect(find.text("Frigates"), findsNWidgets(2));
+    expect(find.text("Destroyers"), findsNWidgets(2));
+    expect(find.byKey(const ValueKey("fit-creation-type-608")), findsOneWidget);
     expect(find.text("Amarr Shuttle"), findsOneWidget);
-    expect(find.byType(ConsolePanel), findsOneWidget);
+    expect(find.byKey(const ValueKey("fit-creation-sidebar")), findsOneWidget);
+    expect(find.byType(ConsolePanel), findsNWidgets(2));
+    for (final key in [
+      const ValueKey("fit-creation-market-group-5"),
+      const ValueKey("fit-creation-type-608"),
+    ]) {
+      final row = find.byKey(key);
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.descendant(of: row, matching: find.byType(DecoratedBox)).first,
+                  )
+                  .decoration
+              as BoxDecoration;
+      final border = decoration.border as Border?;
+      expect(border?.bottom.color, EfaTokens.of(tester.element(row)).border);
+    }
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(MultipurposeFitCreationPage)),
@@ -206,7 +241,7 @@ void main() {
 
     select(TypeListDisplayVariant.category);
     await tester.pumpAndSettle();
-    expect(find.byType(GroupListTile), findsOneWidget);
+    expect(find.byKey(const ValueKey("fit-creation-group-25")), findsOneWidget);
     expect(find.byType(MarketGroupListTile), findsNothing);
 
     tester.view.physicalSize = const Size(390, 844);
@@ -236,12 +271,19 @@ void main() {
         router: router,
         fitRegistry: FitRegistry(fits: IMap()),
       );
-      await tester.tap(find.byType(MarketGroupListTile).first);
+      final wide = size.width >= 900;
+      final group = wide
+          ? find.byKey(const ValueKey("fit-creation-market-group-5"))
+          : find.byType(MarketGroupListTile).first;
+      final rifter = wide
+          ? find.byKey(const ValueKey("fit-creation-type-587"))
+          : find.byType(TypeListTile);
+      await tester.tap(group);
       await tester.pumpAndSettle();
-      expect(find.byType(TypeListTile), findsOneWidget);
+      expect(rifter, findsOneWidget);
       expect(find.text("Rifter"), findsOneWidget);
 
-      await tester.tap(find.byType(TypeListTile));
+      await tester.tap(rifter);
       await tester.pumpAndSettle();
       expect(router.current.name, FitCreationDetailsRoute.name);
       expect(find.byType(MultipurposeFitCreationDetailsPage), findsOneWidget);
@@ -250,11 +292,128 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(router.current.name, FitCreationRoute.name);
-      expect(find.byType(TypeListTile), findsOneWidget);
+      expect(rifter, findsOneWidget);
       expect(find.text("Rifter"), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  testWidgets("wide sidebar activation expands and selects like the item database", (tester) async {
+    await pumpPage(tester, const Size(1280, 800));
+    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsNothing);
+    expect(find.text("Amarr Shuttle"), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-5")));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsOneWidget);
+    expect(find.text("Rifter"), findsOneWidget);
+    expect(find.text("Amarr Shuttle"), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-5")));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsNothing);
+    expect(find.text("Rifter"), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-5")));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-7")));
+    await tester.pumpAndSettle();
+    expect(find.text("Maller"), findsOneWidget);
+    expect(find.text("Amarr Shuttle"), findsNothing);
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("fit-creation-sidebar")), findsNothing);
+    expect(find.text("Maller"), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("fit-creation-sidebar")), findsOneWidget);
+    expect(find.text("Maller"), findsOneWidget);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MultipurposeFitCreationPage)),
+      listen: false,
+    );
+    container
+        .read(appSettingServiceProvider.notifier)
+        .update(
+          (setting) =>
+              setting.copyWith(shipSelectListDisplayVariant: TypeListDisplayVariant.category),
+        );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("fit-creation-tree-group-25")), findsOneWidget);
+    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsNothing);
+    expect(find.text("Maller"), findsNothing);
+    expect(find.byKey(const ValueKey("fit-creation-group-25")), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-group-25")));
+    await tester.pumpAndSettle();
+    expect(find.text("Rifter"), findsOneWidget);
+    expect(find.text("Maller"), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("wide search and compact reflow preserve query, scope, and details navigation", (
+    tester,
+  ) async {
+    final router = AppRouter();
+    addTearDown(router.dispose);
+    router.routeInfoProvider(
+      initialRouteInformation: RouteInformation(uri: Uri.parse("/workspace/create-fit")),
+    );
+    await pumpPage(
+      tester,
+      const Size(1280, 800),
+      router: router,
+      fitRegistry: FitRegistry(fits: IMap()),
+    );
+    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-5")));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), "Rifter");
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("fit-creation-search-type-587")), findsOneWidget);
+    expect(find.text("Maller"), findsNothing);
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, "Rifter");
+    expect(find.byType(TypeListTile), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(TypeListTile), matching: find.text("Rifter")),
+      findsOneWidget,
+    );
+    await tester.tap(find.byType(TypeListTile));
+    await tester.pumpAndSettle();
+    expect(router.current.name, FitCreationDetailsRoute.name);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, "Rifter");
+    expect(find.byKey(const ValueKey("fit-creation-search-type-587")), findsOneWidget);
+
+    await tester.tap(find.byTooltip("Clear search"));
+    await tester.pumpAndSettle();
+    expect(find.text("Rifter"), findsOneWidget);
+    expect(find.byKey(const ValueKey("fit-creation-market-group-7")), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("legacy creation keeps its original full-width selector", (tester) async {
+    await pumpPage(tester, const Size(1280, 800), home: const LegacyFitCreationPage());
+    expect(find.byKey(const ValueKey("fit-creation-sidebar")), findsNothing);
+    expect(find.byType(ConsolePanel), findsNothing);
+    expect(find.byType(MarketGroupListTile), findsNWidgets(2));
+    expect(find.byType(TypeListTile), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets("fit naming remains separate from fit editing and validates its name", (
