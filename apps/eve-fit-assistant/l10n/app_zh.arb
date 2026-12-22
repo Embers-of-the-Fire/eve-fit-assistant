@@ -806,8 +806,8 @@
       }
     }
   },
-  "fitIssueConflictItem": "主动装备冲突。",
-  "fitIssueConflictItemDetails": "物品组 {groupName} 中启用了多个受限制装备。",
+  "fitIssueConflictItem": "装备分组冲突。",
+  "fitIssueConflictItemDetails": "物品组 {groupName} 中的装备数量或启用状态超出限制。",
   "@fitIssueConflictItemDetails": {
     "placeholders": {
       "groupName": {
