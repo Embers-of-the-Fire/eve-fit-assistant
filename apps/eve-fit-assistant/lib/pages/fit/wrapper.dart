@@ -1103,7 +1103,7 @@ class FitWrapper {
       final type = collection.getType(originTypeId);
       if (type == null) return fit;
 
-      var remaining = _fillLimitForSlot(fit, slotIdent, originTypeId, type, collection);
+      var remaining = _fillLimitForSlot(fit, slotIdent, source, originTypeId, type, collection);
       if (remaining <= 0) return fit;
 
       final slots = getSlotList(fit, slotIdent);
@@ -1122,16 +1122,43 @@ class FitWrapper {
     },
   );
 
+  double? _effectiveMaxGroupFitted(
+    FitStorage fit,
+    SlotIdentifier slotIdent,
+    FitModuleItem source,
+    pb_types.Type type,
+  ) {
+    final nativeSlotType = _nativeSlotTypeForIdentifier(slotIdent);
+    final emulated = ref.read(nativeEmulatedShipProvider(fitId));
+    final emulatedShipTypeId = switch (emulated?.hull.itemId) {
+      native_storage.ItemID_Item(:final field0) => field0,
+      _ => null,
+    };
+    if (nativeSlotType != null && emulatedShipTypeId == fit.body.shipTypeId) {
+      for (final item in emulated?.modules ?? const <native.Item>[]) {
+        if (item.slot.slotType != nativeSlotType ||
+            item.slot.index != slotIdent.asIndexed ||
+            !_nativeItemIdMatches(item.itemId, source.itemId)) {
+          continue;
+        }
+        final attribute = item.attributes[EveConstAttrID.maxGroupFitted];
+        if (attribute != null) return attribute.value ?? attribute.baseValue;
+      }
+    }
+    return _staticDogmaAttributeValue(type, EveConstAttrID.maxGroupFitted);
+  }
+
   int _fillLimitForSlot(
     FitStorage fit,
     SlotIdentifier slotIdent,
+    FitModuleItem source,
     int originTypeId,
     pb_types.Type type,
     RepoCollectionService collection,
   ) {
     var limit = 1 << 30;
 
-    final maxGroupFitted = _staticDogmaAttributeValue(type, EveConstAttrID.maxGroupFitted);
+    final maxGroupFitted = _effectiveMaxGroupFitted(fit, slotIdent, source, type);
     if (maxGroupFitted != null) {
       final fitted = _countGroupFitted(fit, type.groupId, collection);
       limit = math.min(limit, math.max(0, maxGroupFitted.round() - fitted));
@@ -1159,6 +1186,7 @@ class FitWrapper {
       fit.body.slots.medium,
       fit.body.slots.low,
       fit.body.slots.rig,
+      fit.body.slots.subsystem,
       fit.body.slots.service,
     ];
     for (final slots in slotGroups) {
@@ -2386,6 +2414,24 @@ class FitWrapper {
     return fit.copyWith(body: fit.body.copyWith(slots: updatedSlots));
   }
 }
+
+native.OutSlotType? _nativeSlotTypeForIdentifier(SlotIdentifier slotIdent) => switch (slotIdent) {
+  SlotIdentifierHigh() => const native.OutSlotType.high(),
+  SlotIdentifierMedium() => const native.OutSlotType.medium(),
+  SlotIdentifierLow() => const native.OutSlotType.low(),
+  SlotIdentifierRig() => const native.OutSlotType.rig(),
+  SlotIdentifierSubsystem() => const native.OutSlotType.subSystem(),
+  SlotIdentifierService() => const native.OutSlotType.service(),
+  _ => null,
+};
+
+bool _nativeItemIdMatches(native_storage.ItemID nativeId, FitStorageItemId storageId) =>
+    switch (nativeId) {
+      native_storage.ItemID_Item(:final field0) =>
+        storageId is FitStorageItemIdItem && storageId.id == field0,
+      native_storage.ItemID_Dynamic(:final field0) =>
+        storageId is FitStorageItemIdDynamic && storageId.dynamicId == field0,
+    };
 
 double? _staticDogmaAttributeValue(pb_types.Type type, int attributeId) {
   for (final attribute in type.dogmaAttributes) {
