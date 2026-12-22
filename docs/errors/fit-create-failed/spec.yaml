@@ -1,0 +1,10 @@
+id: 22022
+tag: fit.create-failed
+severity: error
+content:
+  en:
+    title: Fit could not be created
+    short: The new fit could not be created. Check the active data checkout and storage access, then try again.
+  zh:
+    title: 无法创建配置
+    short: 无法创建新配置。请检查当前数据检出和存储访问权限，然后重试。

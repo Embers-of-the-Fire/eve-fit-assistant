@@ -34,6 +34,7 @@ class SelectList<R> extends ConsumerStatefulWidget {
     this.listBuilder,
     super.key,
     this.initialChild,
+    this.initialPath,
     this.onRootChanged,
     this.validator,
     this.shallSelect,
@@ -46,6 +47,11 @@ class SelectList<R> extends ConsumerStatefulWidget {
 
   /// Open this child on mount, keeping [root] as the first breadcrumb.
   final R? initialChild;
+
+  /// Open an existing ancestry path on mount. The path must start with [root].
+  /// When omitted, [initialChild] retains its original two-level behavior.
+  final List<R>? initialPath;
+
   final ValueChanged<R>? onRootChanged;
 
   /// Fetch children for a given node. Must return synchronously.
@@ -93,6 +99,12 @@ class _SelectListState<R> extends ConsumerState<SelectList<R>> {
 
   void _resetRoot() {
     _history.clear();
+    final path = widget.initialPath;
+    if (path != null && path.isNotEmpty && path.first == widget.root) {
+      _history.addAll(path.take(path.length - 1));
+      _currentRoot = path.last;
+      return;
+    }
     if (widget.initialChild != null) _history.add(widget.root);
     _currentRoot = widget.initialChild ?? widget.root;
   }

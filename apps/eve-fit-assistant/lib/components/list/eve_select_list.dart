@@ -38,12 +38,16 @@ class EveSelectList extends ConsumerStatefulWidget {
   const EveSelectList({
     required this.root,
     this.initialChild,
+    this.initialPath,
     this.onRootChanged,
     super.key,
     this.validator = _defaultToTrue,
     this.shallPopToSelect = _defaultToFalse,
     this.enableMetaFilter = false,
     this.enableSearch = false,
+    this.searchController,
+    this.initialSearchHits,
+    this.onSearchResults,
     this.typeSubtitle,
     this.listBuilder,
     this.onSelect,
@@ -51,6 +55,7 @@ class EveSelectList extends ConsumerStatefulWidget {
 
   final EveSelectListRoot root;
   final EveSelectListRoot? initialChild;
+  final List<EveSelectListRoot>? initialPath;
   final ValueChanged<EveSelectListRoot>? onRootChanged;
   final bool Function(EveSelectListRoot) validator;
   final bool Function(EveSelectListRoot) shallPopToSelect;
@@ -60,6 +65,12 @@ class EveSelectList extends ConsumerStatefulWidget {
   /// replaced by a flat result list restricted to [root], [validator], and
   /// the active meta filter.
   final bool enableSearch;
+
+  /// Optional externally owned search state for adaptive picker layouts.
+  final TextEditingController? searchController;
+  final List<int>? initialSearchHits;
+  final ValueChanged<List<int>?>? onSearchResults;
+
   final Widget Function(int typeId)? typeSubtitle;
   final SelectListBuilder? listBuilder;
   final void Function(EveSelectListRoot)? onSelect;
@@ -73,6 +84,12 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
 
   /// Active search hits; `null` while the search field is empty (browse mode).
   List<int>? _searchHits;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchHits = widget.initialSearchHits;
+  }
 
   Widget _displayNode(EveSelectListRoot node) => node.when(
     category: (categoryId) => CategoryNameText(categoryId: categoryId),
@@ -162,7 +179,11 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
             padding: const .fromLTRB(16, 8, 16, 4),
             child: EveTypeSearchField(
               searcher: LocalizationTypeSearcher.fromRef(ref).search,
-              onResults: (hits) => setState(() => _searchHits = hits),
+              controller: widget.searchController,
+              onResults: (hits) {
+                setState(() => _searchHits = hits);
+                widget.onSearchResults?.call(hits);
+              },
             ),
           ),
         if (widget.enableMetaFilter)
@@ -176,6 +197,7 @@ class _EveSelectListState extends ConsumerState<EveSelectList> {
                   root: widget.root,
                   listBuilder: widget.listBuilder,
                   initialChild: widget.initialChild,
+                  initialPath: widget.initialPath,
                   onRootChanged: widget.onRootChanged,
                   fetchChildren: fetchChildren,
                   validator: widget.validator,

@@ -606,6 +606,9 @@
   "versionPageUpdateManualDownloadHint": "您也可以手动下载此更新。",
   "@@@_FIT_CREATION_PAGE": {},
   "fitCreationPageTitle": "创建新配置",
+  "fitCreationPageShips": "舰船",
+  "fitCreationPageFitName": "配置名称",
+  "fitCreationPageExistingFits": "已有配置",
   "fitCreationPageDialogHint": "新配置 {count}",
   "@fitCreationPageDialogHint": {
     "placeholders": {
