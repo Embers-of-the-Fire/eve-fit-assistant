@@ -1,15 +1,18 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:efa_error/efa_error.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/create_fit/selector.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/rows.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
+import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:eve_fit_assistant/utils/datetime.dart";
@@ -39,6 +42,16 @@ class _MultipurposeFitCreationDetailsPageState
   final _form = GlobalKey<FormState>();
   var _initialized = false;
   var _creating = false;
+  ErrorInfo? _creationError;
+
+  int _nextUnusedFitCount(Iterable<FitMetadata> fits) {
+    final existingNames = fits.map((fit) => fit.name).toSet();
+    var count = fits.length + 1;
+    while (existingNames.contains(context.l10n.fitCreationPageDialogHint(count: count))) {
+      count += 1;
+    }
+    return count;
+  }
 
   @override
   void didChangeDependencies() {
@@ -46,7 +59,7 @@ class _MultipurposeFitCreationDetailsPageState
     if (_initialized) return;
     _nameController = TextEditingController(
       text: context.l10n.fitCreationPageDialogHint(
-        count: ref.read(fitsForShipProvider(widget.shipId)).length + 1,
+        count: _nextUnusedFitCount(ref.read(fitsForShipProvider(widget.shipId))),
       ),
     );
     _initialized = true;
@@ -60,13 +73,23 @@ class _MultipurposeFitCreationDetailsPageState
 
   Future<void> _createFit() async {
     if (_creating || !(_form.currentState?.validate() ?? false)) return;
-    setState(() => _creating = true);
+    setState(() {
+      _creating = true;
+      _creationError = null;
+    });
     try {
       final (metadata, _) = await ref
           .read(fitManagerProvider.notifier)
           .newFit(widget.shipId, _nameController.text);
       if (!mounted) return;
       unawaited(context.router.popToRootAndPush(FitRoute(fitId: metadata.fitId)));
+    } on Object catch (errorValue, stackTrace) {
+      error("Failed to create fit", error: errorValue, stackTrace: stackTrace);
+      if (mounted) {
+        setState(() {
+          _creationError = errorValue is ErrorInfo ? errorValue : Errors.fitCreateFailed();
+        });
+      }
     } finally {
       if (mounted) setState(() => _creating = false);
     }
@@ -124,9 +147,11 @@ class _MultipurposeFitCreationDetailsPageState
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
-            onPressed: () {
-              unawaited(context.router.push(PlatformShipRoute(shipTypeId: widget.shipId)));
-            },
+            onPressed: _creating
+                ? null
+                : () {
+                    unawaited(context.router.push(PlatformShipRoute(shipTypeId: widget.shipId)));
+                  },
             child: Text(loc.fitCreationPageDialogOpenInPlatform),
           ),
         ),
@@ -170,6 +195,24 @@ class _MultipurposeFitCreationDetailsPageState
                   ),
                 ],
               ),
+              if (_creationError case final creationError?) ...[
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.error_outline, size: 20, color: context.theme.colorScheme.error),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        formatInlineError(creationError, locale: context.locale.languageCode),
+                        style: context.theme.textTheme.bodySmall?.copyWith(
+                          color: context.theme.colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

@@ -86,7 +86,7 @@ class FitCreationPage extends ConsumerWidget {
 
 @RoutePage()
 class FitCreationDetailsPage extends ConsumerWidget {
-  const FitCreationDetailsPage({required this.shipId, super.key});
+  const FitCreationDetailsPage({@PathParam("shipId") required this.shipId, super.key});
 
   final int shipId;
 

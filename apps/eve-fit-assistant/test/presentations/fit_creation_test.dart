@@ -1,8 +1,10 @@
 @TestOn("vm")
 library;
 
+import "dart:async";
 import "dart:io";
 
+import "package:efa_error/efa_error.dart";
 import "package:efa_proto/categories.pb.dart";
 import "package:efa_proto/collections.pb.dart";
 import "package:efa_proto/groups.pb.dart";
@@ -13,6 +15,7 @@ import "package:efa_proto/utils.pb.dart";
 import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
+import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
@@ -82,7 +85,23 @@ class _TestAppSettingService extends AppSettingService {
   void update(AppSetting Function(AppSetting) updater) => state = updater(state);
 }
 
+class _PendingFitManager extends FitManager {
+  final pendingNewFit = Completer<(FitMetadata, FitStorage)>();
+
+  @override
+  Future<DateTime> build() async => DateTime.fromMillisecondsSinceEpoch(0);
+
+  @override
+  Future<(FitMetadata, FitStorage)> newFit(int shipId, String name, {String? description}) =>
+      pendingNewFit.future;
+}
+
 void main() {
+  setUpAll(() {
+    final logDir = Directory.systemTemp.createTempSync("efa_fit_creation_log_");
+    GlobalLogger.init(logDir.path, enableDebugLog: false);
+  });
+
   late Directory temp;
   late RepoCollectionService collection;
   late LocalizationDbService localization;
@@ -166,6 +185,7 @@ void main() {
     Size size, {
     Widget home = const MultipurposeFitCreationPage(),
     FitRegistry? fitRegistry,
+    FitManager? fitManager,
     AppRouter? router,
   }) async {
     tester.view
@@ -184,6 +204,7 @@ void main() {
           localizationDbServiceProvider.overrideWith((_) async => localization),
           dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
           if (fitRegistry != null) fitRegistryManagerProvider.overrideWithValue(fitRegistry),
+          if (fitManager != null) fitManagerProvider.overrideWith(() => fitManager),
         ],
         child: router == null
             ? MaterialApp(
@@ -297,6 +318,44 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  testWidgets("details route restores the ship from a direct link", (tester) async {
+    final router = AppRouter();
+    addTearDown(router.dispose);
+    router.routeInfoProvider(
+      initialRouteInformation: RouteInformation(uri: Uri.parse("/workspace/create-fit/587")),
+    );
+    await pumpPage(
+      tester,
+      const Size(390, 844),
+      router: router,
+      fitRegistry: FitRegistry(fits: IMap()),
+    );
+
+    expect(router.current.name, FitCreationDetailsRoute.name);
+    expect(find.byType(MultipurposeFitCreationDetailsPage), findsOneWidget);
+    expect(find.text("Rifter"), findsOneWidget);
+    expect(tester.widget<TextFormField>(find.byType(TextFormField)).controller?.text, "New Fit 1");
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("compact drilldown keeps the selected sidebar branch visible on wide", (
+    tester,
+  ) async {
+    await pumpPage(tester, const Size(390, 844));
+    await tester.tap(find.byType(MarketGroupListTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MarketGroupListTile));
+    await tester.pumpAndSettle();
+    expect(find.text("Maller"), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsOneWidget);
+    expect(find.text("Maller"), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets("wide sidebar activation expands and selects like the item database", (tester) async {
@@ -457,6 +516,50 @@ void main() {
     final panel = find.byType(ConsolePanel);
     expect(tester.getTopLeft(pageTitle).dx, tester.getTopLeft(panel).dx);
     expect(tester.getSize(panel).width, EfaTokens.contentMaxWidth);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("suggested fit name skips existing names for the ship", (tester) async {
+    const existing = FitMetadata(
+      fitId: "existing",
+      shipTypeId: 587,
+      name: "New Fit 2",
+      lastModified: 0,
+      description: "",
+      checkoutRef: CheckoutRef(checkoutId: "test", serverId: "test"),
+    );
+    await pumpPage(
+      tester,
+      const Size(390, 844),
+      home: const MultipurposeFitCreationDetailsPage(shipId: 587),
+      fitRegistry: FitRegistry(fits: IMap({"existing": existing})),
+    );
+
+    expect(tester.widget<TextFormField>(find.byType(TextFormField)).controller?.text, "New Fit 3");
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("creation locks navigation and reports storage failures inline", (tester) async {
+    final fitManager = _PendingFitManager();
+    await pumpPage(
+      tester,
+      const Size(390, 844),
+      home: const MultipurposeFitCreationDetailsPage(shipId: 587),
+      fitRegistry: FitRegistry(fits: IMap()),
+      fitManager: fitManager,
+    );
+
+    await tester.tap(find.text("Create Fit"));
+    await tester.pump();
+    TextButton openInPlatformButton() =>
+        tester.widget<TextButton>(find.widgetWithText(TextButton, "Open in Platform"));
+    expect(openInPlatformButton().onPressed, isNull);
+
+    fitManager.pendingNewFit.completeError(StateError("storage unavailable"));
+    await tester.pumpAndSettle();
+
+    expect(openInPlatformButton().onPressed, isNotNull);
+    expect(find.text(formatInlineError(Errors.fitCreateFailed(), locale: "en")), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

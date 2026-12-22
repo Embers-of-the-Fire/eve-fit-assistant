@@ -69,7 +69,11 @@ class _ShipFitCreationSelectorState extends ConsumerState<ShipFitCreationSelecto
   void _onCompactRootChanged(EveSelectListRoot node) {
     final data = _data;
     if (data == null) return;
-    setState(() => _history = data.pathTo(node) ?? [data.root]);
+    final path = data.pathTo(node) ?? [data.root];
+    setState(() {
+      _history = path;
+      _expandedNodes.addAll(path.take(path.length - 1));
+    });
   }
 
   void _selectScope(EveSelectListRoot node, {bool descend = false}) {
