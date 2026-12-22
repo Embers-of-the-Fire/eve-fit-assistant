@@ -19,9 +19,8 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 part "dialog.dart";
 
-@RoutePage()
-class FitCreationPage extends ConsumerWidget {
-  const FitCreationPage({super.key});
+class LegacyFitCreationPage extends ConsumerWidget {
+  const LegacyFitCreationPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Layout(

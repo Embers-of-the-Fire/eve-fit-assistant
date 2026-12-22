@@ -6,6 +6,7 @@ import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/pages/manual/feedback_page.dart";
 import "package:eve_fit_assistant/pages/report/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/announcements/feed_page.dart";
+import "package:eve_fit_assistant/presentations/legacy/create_fit/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/manual/browser_page.dart";
 import "package:eve_fit_assistant/presentations/legacy/manual/feedback.dart";
@@ -17,6 +18,7 @@ import "package:eve_fit_assistant/presentations/legacy/type_database/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/version/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/dialog.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/announcements/feed_page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/create_fit/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/manual/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
@@ -67,6 +69,32 @@ class MarketCenterPage extends ConsumerWidget {
       switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
         AppPresentation.legacy => const LegacyMarketCenterPage(),
         AppPresentation.multipurpose => const MultipurposeMarketCenterPage(),
+      };
+}
+
+@RoutePage()
+class FitCreationPage extends ConsumerWidget {
+  const FitCreationPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+        AppPresentation.legacy => const LegacyFitCreationPage(),
+        AppPresentation.multipurpose => const MultipurposeFitCreationPage(),
+      };
+}
+
+@RoutePage()
+class FitCreationDetailsPage extends ConsumerWidget {
+  const FitCreationDetailsPage({required this.shipId, super.key});
+
+  final int shipId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(appSettingServiceProvider.select((s) => s.presentation))) {
+        AppPresentation.legacy => const LegacyFitCreationPage(),
+        AppPresentation.multipurpose => MultipurposeFitCreationDetailsPage(shipId: shipId),
       };
 }
 
