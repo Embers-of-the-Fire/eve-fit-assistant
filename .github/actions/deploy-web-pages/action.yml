@@ -81,7 +81,7 @@ runs:
       with:
         apiToken: ${{ inputs.api-token }}
         accountId: ${{ inputs.account-id }}
-        wranglerVersion: "4.168.0"
+        wranglerVersion: "4.177.0"
         # The repo root carries a pnpm lockfile, which the action would
         # auto-detect and use to install wrangler; pnpm is not preinstalled
         # on the runner and npm suffices for a global wrangler install.
@@ -90,7 +90,7 @@ runs:
 
     - name: Comment deployment URL (branch preview)
       if: inputs.comment == 'true' && github.event_name == 'pull_request' && inputs.branch != ''
-      uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
       with:
         header: ${{ inputs.comment-header }}
         message: |
@@ -106,7 +106,7 @@ runs:
 
     - name: Comment deployment URL (production deploy)
       if: inputs.comment == 'true' && github.event_name == 'pull_request' && inputs.branch == ''
-      uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
       with:
         header: ${{ inputs.comment-header }}
         message: |
