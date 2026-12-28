@@ -22,7 +22,7 @@
     },
     "devDependencies": {
         "@astrojs/check": "^0.9.10",
-        "@astrojs/cloudflare": "^14.2.1",
+        "@astrojs/cloudflare": "^15.0.0",
         "@astrojs/svelte": "^9.0.1",
         "@cloudflare/workers-types": "^5.20261203.1",
         "@tailwindcss/vite": "^4.3.3",
