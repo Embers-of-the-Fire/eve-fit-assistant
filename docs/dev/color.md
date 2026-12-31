@@ -39,16 +39,18 @@ represent the project to the outside world.
 
 ### Workload family — "Console" (cyan-blue / teal)
 
-For **workload platforms** — surfaces where users do actual work: dense data, tools,
-dashboards, interactive content. One consistent console look across all of them.
+For **workload platforms** where pilots use tools, compare data and discuss fits.
+“Console” names this color family. The multipurpose app uses Material 3 for
+components and layout at every window size.
 
 - **Used by:** the app (all native/web targets) and the discussion platform
   (`site/platform`, which also hosts the fit-share landing page). New workload surfaces
   must adopt this family rather than inventing a new one.
-- **Mood:** functional terminal; information-dense, restrained glow, borders over shadows.
+- **Mood:** calm, readable and information-dense. Let ships, maps and charts supply
+  visual interest. The discussion site's own borders and typography stay site-specific.
 - **Base values** — the Material 3 tonal-spot dark scheme derives from seed `#0a1a2a`.
-  The Flutter app overrides selected roles globally using the
-  [Console token mapping](#multipurpose-console-tokens) below.
+  For the multipurpose app, distinguish the [design target](#multipurpose-material-3-target)
+  from the [current Flutter overrides](#multipurpose-console-tokens).
   The legacy named constants (`primaryBlue` `#30b2e6`, `deepBlue` `#0c1213`,
   `terminalText` `#e0f4ff`, …) still exist in `lib/constant/colors.dart` but are not what
   the app renders with; do not use them for new surfaces.
@@ -69,13 +71,46 @@ dashboards, interactive content. One consistent console look across all of them.
 | `onSurface` | `#e1e2e8` | primary text |
 | `onSurfaceVariant` | `#c3c7cf` | secondary text |
 
+### Multipurpose Material 3 target
+
+Design references for the [multipurpose app](./style/global/efa-tokens.md).
+Keep the same role meanings in Workspace and inner pages. Use shared theme
+roles for standard widgets; these pairs guide the theme, not local widget
+overrides. The dark scheme is the primary reference.
+
+| Role | Dark | Light | Use |
+| --- | --- | --- | --- |
+| Canvas | `#101419` | `#eef3fb` | Background, desktop header and rail |
+| Pane | `#1a1f25` | `#ffffff` | Main reading and working surfaces |
+| Raised container | `#242b33` | `#eff3f9` | Search, pin captions, metric strips and composer |
+| Highest container | `#303842` | `#e2e8f2` | Tracks and nested controls |
+| On surface | `#e5e9ef` | `#171d25` | Titles, values and body |
+| On surface variant | `#b4bfcf` | `#485669` | Secondary labels and inactive navigation |
+| Muted text | `#9ba8b9` | `#566476` | Timestamps, units and metadata |
+| Primary | `#a3ccff` | `#1d609f` | Filled actions, active tabs and focus |
+| On primary | `#003258` | `#ffffff` | Text and icons on primary fills |
+| Selection container | `#2b425b` | `#d5e6ff` | Selected rail destination, row or filter |
+| On selection | `#d7e9ff` | `#0b345b` | Text and icons on selected fills |
+| Divider | `#353e49` | `#dce2ec` | Decorative separation within lists and tables |
+| Positive foreground | `#82d9bb` | `#106c56` | Favorable outcome with a label |
+
+Separate adjacent panes with a gutter and a change of tone. Keep dividers
+subtle. For required control boundaries and keyboard focus use a contrasting
+outline. Apply Material state layers for hover and press without obscuring
+selection. Verify the actual foreground/background pair, especially text over
+artwork, status symbols, chart labels and disabled controls.
+
+Workspace activity may use muted, tool-specific icon backgrounds. The glyph
+and label identify the tool even in monochrome. Reserve status colors for
+status. A map's security key and a resistance chart's damage types retain
+their domain meanings. Include labels, values or a legend.
+
 ### Multipurpose Console tokens
 
-The [EFA design tokens](./style/global/efa-tokens.md) supply the Flutter app's global
-Material theme for both layouts, including pushed routes and dialogs. Prefer theme
-roles for standard widgets. Use [EfaTokens](../../apps/eve-fit-assistant/lib/components/efa_tokens.dart)
-for specialized roles such as icon wells, control borders and hover fills. The table
-lists the closest Material equivalents; specialized roles need not match them exactly.
+Current implementation reference for maintaining existing Flutter screens.
+[EfaTokens](../../apps/eve-fit-assistant/lib/components/efa_tokens.dart) supplies
+these dark values and their light counterparts. The right column gives the
+closest Material equivalents. Use the target above when planning a redesign.
 
 | Semantic token | Dark reference | Theme role or derivation |
 | --- | --- | --- |
@@ -116,15 +151,14 @@ covered by the rules below; concrete values live in the family tables above.
 
 - **Pick by role.** Choose colors by role (primary accent, surface, border, text hierarchy,
   semantic status), not by appearance; keep each role consistent across a surface.
-- **Low-noise backgrounds.** Backgrounds and surfaces stay in the near-black blue/gray
-  family (the app's dark surface tokens, the site's `eve-bg`/`eve-surface`). Surfaces layer
-  in small, subtle lightness steps — never large jumps, never pure black-on-black ambiguity.
+- **Low-noise backgrounds.** Use small steps between surface tones. Keep the
+  blue-gray character in dark and light schemes.
 - **Restrained glow.** Glow, shimmer, and neon effects are accents, not ambience. A screen
   should have at most one or two glowing elements at a time.
 - **Contrast over decoration.** Text must remain readable against its surface; dim and
   muted text exist for hierarchy, not for hiding required information.
-- **Borders instead of shadows in the dark.** Dark surfaces separate through subtle
-  borders and small lightness steps, not heavy elevation shadows.
+- **Elevation.** In the app, use tonal separation for resting panes and reserve
+  shadows for overlapping surfaces such as menus. Site panels may use subtle borders.
 
 ## Rules
 

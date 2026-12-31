@@ -1,100 +1,71 @@
 # Page archetypes
 
-Choose by the user's main task, not by the number of columns. Apply
-[page composition](./page-composition.md) to every pattern.
+Pick a layout by asking what the pilot needs to keep in view. An Explorer
+can contain an Inspector. Either can use a supporting pane. The names describe
+tasks; the [desktop shell](./desktop.md) and [scroll rules](./page-composition.md)
+apply throughout.
 
-| Task | Pattern | What stays in view on wide layouts |
+| Task | Starting layout | What stays accessible |
 | --- | --- | --- |
-| Find or choose an object | [Explorer](#explorer) | Scope and result controls |
-| Understand one object | [Inspector](#inspector) | Identity, overview and active perspective |
-| Manipulate interacting parts | [Workbench](#workbench) | Working state and feedback |
-| Read in sequence | [Document](#document) | Reading and return navigation |
+| Resume work or scan updates | [Feed](#feed) | Scope and the next actionable item |
+| Choose and inspect an object | [Explorer](#explorer) with list-detail | Results and selected object |
+| Understand one object | [Inspector](#inspector) | Identity, reference facts and active view |
+| Manipulate related parts | [Workbench](#workbench) with a supporting pane | Work and its consequences |
+| Read in sequence | [Document](#document) | Reading position and return path |
+
+## Feed
+
+Give the feed one reading order and one main scroll position. A short grid
+can precede a list when they serve different purposes: user-selected pins
+and chronological activity in [Workspace](../func/app/workspace.md). In
+Community, keep optional help links beside the discussion stream when useful.
+Move the links behind an action before narrowing the posts too far.
 
 ## Explorer
 
-**Scope → results → action.** The scope says which collection the user is
-browsing. It can be a category tree, a market group or a restricted set of
-eligible items. Selecting a branch changes the results, not the tool identity.
+**Scope → results → selection.** A category, market group or eligibility
+rule limits the collection. Selecting a row can show a detail, return a
+choice to a caller or open a related tool.
 
 ```text
-Wide                                      Compact
-Tool                        Search        Back   Tool
-+-----------+ +----------------------+    Search
-| Scope     | | Path            Sort |    Scope / path    Sort
-|-----------| | Filters              |    Filters
-| Tree    ↕ | |----------------------|    --------------------
-|           | | Results            ↕ |    Results            ↕
-+-----------+ +----------------------+
+Room for list and detail             Constrained
+Collection        Selected object    Collection  →  Selected object
+Filters           Summary            Filters        Back to results
+Rows              Tabs               Rows           Summary and tabs
 ```
 
-- On wide layouts, keep the selected scope visible beside the results.
-  Scrolling the results leaves the tree in place. Expanding a branch and
-  selecting a scope are distinct actions.
-- On compact layouts, replace the tree with a selector or successive lists.
-  Keep the current scope and a way to change it available from results.
-- Search belongs to the tool. Show which scope and filters apply to the
-  displayed rows. Returning from a result restores the originating collection
-  and row, including a search result.
-- The final action varies. The [item database](../func/app/item-database.md)
-  opens an Inspector, market discovery opens orders, and a ship picker passes
-  the chosen hull to fit creation. Selection mode does not need a new layout.
+Give the collection and detail independent scroll positions. A deep tree
+can sit beside the results if it earns its space. When opening a detail,
+collapse the tree to a path and scope selector first. Keep the active filter
+visible and preserve expansion state. A picker can finish on selection.
+See [Item database](../func/app/item-database.md).
 
 ## Inspector
 
-**Identity → overview + examination.** The overview answers “What is this?”
-Examination answers “What do I want to know or adjust?” A perspective is one
-view of the same object. Opening a different object is a navigation step.
+Give the object one identity with its classification and actions. Put the
+facts needed for comparison near the name. Use a compact metric strip when
+appropriate. Let the data below wrap into groups as space permits.
 
-```text
-Wide                                      Constrained wide
-Object identity                           Object identity
-+----------+ +--------+---------------+   +----------+ +------------------+
-| Overview | | Views  | Active view   |   | Overview | | View A | View B  |
-|----------| |        |---------------|   |----------| |------------------|
-| Facts  ↕ | | A      | Content     ↕ |   | Facts  ↕ | | Active content ↕ |
-|          | | B      |               |   |          | |                  |
-+----------+ +--------+---------------+   +----------+ +------------------+
-```
+Use horizontal tabs for multiple views of the same object. Preserve the
+position of each long view. A reference summary can remain beside the
+active view when both need independent reading. A single view needs no tab
+strip. Omit empty regions. On compact screens an overview can become the
+first tab or lead the content.
 
-The rail and active view share **one examination panel** with an internal
-divider. There are two regions, even when three columns are visible. Switching
-views leaves the overview in place. Each long view remembers its own position.
-
-Choose the simplest composition supported by the available content:
-
-| Examination content | Wide | Compact |
-| --- | --- | --- |
-| Multiple perspectives | Overview beside rail and active view; move rail to tabs when constrained | Overview first in the same tab strip as the perspectives |
-| One perspective | Overview beside the content, no rail | Overview followed by content in one scroll surface |
-| None | Overview uses the available frame | Overview alone |
-
-If there is no useful overview, give examination the available width. Omit
-empty regions and redundant one-entry selectors. A meaningful empty state
-such as an effect chain with no tracked modifiers still explains the object.
-
-```text
-Compact: multiple perspectives       Compact: one perspective
-Back   Object                        Back   Object
-Overview | View A | View B           Overview
---------------------------           Facts
-Selected content         ↕           Examination            ↕
-```
-
-Keep the selected perspective by identity as the layout changes. When compact
-Overview becomes a persistent wide region, show the last available examination
-view beside it. Returning to compact restores Overview unless the user chose
-another view. See [item detail](../func/app/item-detail.md) and
-[attribute detail](../func/app/attribute-detail.md).
+Changing from Traits to Attributes keeps the same object. Opening an
+attribute is an inspection with a return path. See
+[Item detail](../func/app/item-detail.md) and
+[Attribute detail](../func/app/attribute-detail.md).
 
 ## Workbench
 
-Use when editing one part changes feedback elsewhere, as in fitting. Keep
-the active work and its consequences available together on wide layouts.
-On compact layouts, switching regions must preserve unfinished work.
-The arrangement depends on the editing task.
+Let the work occupy the flexible area. Attach the feedback needed to make
+the next decision: resource usage while fitting, a jump list beside a map,
+or the attached fit near a message draft. A supporting pane can collapse
+to a selector or open on demand. Keep edits, selection and results intact.
 
 ## Document
 
-Use when reading order carries meaning, as in a manual or release notes.
-Keep one continuous scroll surface at both sizes. On wide layouts, constrain
-the reading width rather than splitting the text into independent panes.
+Use a continuous reading surface for manuals and release notes. Center and
+limit the text width. Add a table of contents when it aids navigation. Keep
+the return path and current section available on smaller windows.

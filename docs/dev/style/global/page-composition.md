@@ -15,26 +15,26 @@ content belongs to. Place actions beside the thing they affect.
 
 | Scope | Anchor | Actions |
 | --- | --- | --- |
-| Application | Destination or return path | Switch tools, go back |
-| Page | Tool name or object identity | Search the tool, act on the whole object |
-| Region | Current scope, selected perspective or collection heading | Filter or sort results, switch perspectives |
+| Application | Rail and destination header | Switch tools, search the active scope |
+| Collection | Heading, path and result count | Create, import, filter or sort |
+| Object | Name, classification and return path | Act on the object or follow a related link |
+| View | Current tab or section | Switch perspectives, adjust this view |
 | Content | Row label, value and unit | Inspect that value or act on that row |
 
-On a wide pushed page, the top bar can identify the return destination while
-the page heading names the current object. For example, **Rifter** is the way
-back from **Maximum velocity**. Do not repeat the same title in both places.
-On compact screens, use the app bar for the current title and its leading
-control for Back. Keep supporting context subordinate to the title.
+In the [desktop shell](./desktop.md), **Item database** remains the destination
+while **Rifter** identifies the selected object. For **Maximum velocity**, show
+the return path to Rifter in the inspection area. On compact screens, use the
+app bar for the current title and its leading control for Back. Give each
+heading one place; avoid echoing it at the top of the body.
 
 ## Assign scrolling to the work
 
-Wide tools use the space left by the shell, insets and page heading. Bound the
-workspace to that space as the window changes size. Never assume a particular
-screen height.
+Bound the workspace to the space left by the shell and insets as the window
+changes size. This example shows list-detail; each task can use a different
+arrangement.
 
 ```text
-Return path
-Page identity                                Page actions
+Destination                Scoped search     App actions
 +-------------------+  +--------------------------------+
 | Context heading   |  | Region heading         Controls |
 |-------------------|  |--------------------------------|
@@ -61,7 +61,7 @@ Page identity                                Page actions
 Wide layouts show related regions together. Compact layouts expose the same
 task through tabs, selectors or drill-down, with one main vertical scroll
 surface visible at a time. Use the [window layout](./efa-tokens.md#choose-the-layout-first)
-for the visual style and the space inside the page for arranging its regions.
+for navigation and the space inside the page for arranging its regions.
 
 1. Reflow controls before clipping labels or separating values from units.
    On short windows, reduce unused space and condense supporting context

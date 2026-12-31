@@ -18,10 +18,10 @@ Item database                                  [ Search items ]
 
 ## Scope and results
 
-On wide layouts, put search beside the title when space permits. The left
-tree owns category and group navigation. The right panel owns the current
-path, sort controls, meta filters and result rows. Keep the toolbar above
-the scrolling results. Expanding the tree does not replace the current list.
+Use the [desktop header](../../global/desktop.md#header-and-actions) for item
+search. Keep the current path, sort and meta filters above the scrolling
+results. Show a category tree beside results while browsing if it helps.
+Expanding a branch leaves results unchanged until the pilot selects a scope.
 
 On compact layouts, put search below the app bar. Use the category selector
 and drill down through groups in the main list. Keep sort and active filters
@@ -38,7 +38,9 @@ Distinguish two result modes:
 
 ## Opening an item
 
-Opening Rifter leads to [item detail](./item-detail.md). Back restores the
+Selecting Rifter shows [item detail](./item-detail.md) beside the list when
+space permits. Collapse the tree to a path and scope selector first. If only
+the detail fits, keep the way back to results visible. Back restores the
 query, filters, sort, browsing path and position of the originating row.
 Resizing from a tree to drill-down should reveal the same collection, not
 restart at the list of categories. Preserve the expanded branches for the

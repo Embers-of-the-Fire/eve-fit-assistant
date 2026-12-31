@@ -6,7 +6,8 @@ long chain should be able to check the resulting value without losing their
 place in the chain.
 
 ```text
-Back to Rifter
+Item database                          Search items
+Rifter › Attributes
 Maximum velocity
 Rifter · Navigation
 +----------------------+  +--------------------------------------+
@@ -33,8 +34,11 @@ assumptions about an attribute opened from the database.
   say so here; do not infer modifiers from the difference or treat missing
   values as zero.
 
-On wide layouts the two bodies scroll independently. On compact layouts put
-the summary before the chain in one scroll surface under the app bar.
+On desktop keep the shell and open the chain in the inspection area. Keep
+the summary beside the chain when helpful, with independent scrolling if
+both bodies run long. When constrained, pin a short value summary above the
+chain. On compact layouts put the summary before the chain in one scroll
+surface under the app bar.
 
 Opening a modifier shows its calculation, including penalties when relevant.
 Back restores that modifier in the chain. Returning to

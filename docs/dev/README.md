@@ -44,6 +44,7 @@ Counts describe the current repository layout, not deploy targets. Use `git subm
 | [Developer Mode](./developer-mode.md) | App developer-mode access, entry points, providers, and localization restrictions. |
 | [AI Chat](./efa-chat.md) | AI chat architecture across the `efa-chat` Rust crate, FRB bridge, and Dart feature/storage layers. |
 | [Style principles](./style/index.md) | Scoped design principles: global vocabulary and per-place rules for identity, surfaces, motion, typography, voice, bilingual text, and accessibility. |
+| [Desktop shell](./style/global/desktop.md) | Material 3 navigation, pane layout, input and review for the multipurpose app. |
 | [Color](./color.md) | Canonical Brand and Workload color families, concrete tokens, semantic colors, and palette-selection rules. |
 
 Additional material:

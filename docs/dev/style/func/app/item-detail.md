@@ -6,16 +6,15 @@ distinction clear: the pilot can check its slot layout while scrolling through
 attributes or reviewing skill requirements.
 
 ```text
-Back to Item database
-[Icon] Rifter
-       Ship · Frigate · Minmatar · Tech I
-+---------------------+  +------------+---------------------------+
-| Overview            |  | Traits     | Attributes                |
-|---------------------|  | >Attributes|---------------------------|
-| Slots / hardpoints  |  | Skills     | Navigation                |
-| Market quote        |  |            | Maximum velocity  365 m/s |
-| Description       ↕ |  |            | ...                     ↕ |
-+---------------------+  +------------+---------------------------+
+Item database                    Search items
+Ships / Frigates      Sort       [Render] Rifter
+Meta filters                              Minmatar · Frigate · Tech I
+Breacher                         High 3    Mid 3    Low 4    Rig 3
+Burst
+› Rifter                         Traits    Attributes    Skills
+Slasher                                    ──────────
+                                 Navigation                 Fitting
+                                 Max velocity   365 m/s     CPU   130 tf
 ```
 
 ## Content ownership
@@ -35,15 +34,16 @@ Back to Item database
 
 ## Selection and return
 
-On a fresh wide inspection, start with Traits when available, otherwise the
-first available perspective. A requested or restored view takes precedence.
-Keep the overview and its scroll position independent of the active view.
-With one or zero perspectives, follow the simpler Inspector compositions.
+On desktop, use one detail pane with summary facts above horizontal tabs.
+Group attributes into sections such as Navigation, Fitting and Defense. Place
+comparable sections side by side where they fit. Keep the collection in place
+when switching views. On a fresh inspection start with Traits when available,
+otherwise the first available perspective. A requested or restored view takes
+precedence. With one or zero perspectives, omit the tab strip.
 
 On compact screens with multiple perspectives, put Overview first in the
 tab strip. Move the same content there rather than duplicating it in every
-tab. When the rail becomes horizontal on constrained wide screens, Overview
-remains beside the tabs.
+tab.
 
 Selecting an attribute opens [attribute detail](./attribute-detail.md) with
 the same item and fit context. Back returns to Attributes at that row, even

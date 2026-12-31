@@ -1,25 +1,31 @@
 # Style principles
 
-Cross-product styling principles for EVE Fit Assistant — the app (all platforms) and the
-sites (`site/`). These are platform-agnostic: they describe _what_ the design is, not how
-any specific framework implements it. When the app and a site disagree, align the new work
-with the closest existing surface instead of inventing a third look.
+These guides describe the target for new and revised surfaces. Existing screens
+may still follow earlier conventions. A design example illustrates a decision;
+check the app for which features ship and where they are available.
 
-Read this map, then open only the leaf for the surface you are changing. These are
-judgment rules, not hard constraints.
+## Multipurpose app
 
-For the multipurpose app, start with [EFA design tokens](./global/efa-tokens.md).
-Use **Material 3 on compact layouts** and **EFA Console on wide layouts**. Both
-share the same semantic palette. Choose the layout before applying typography,
-shape or density guidance.
+**One Material 3 language across window sizes.** Compact keeps its established
+navigation. Desktop keeps the same destinations, actions and semantic colors
+while making more of the current task visible at once. Workspace and every tool
+share a shell. Pilots choose which work matters to them.
 
-When organizing a multipurpose page, use [page composition](./global/page-composition.md)
-to decide what stays in view and what scrolls. Choose a
-[page archetype](./global/page-archetypes.md) by task, then check the
-[feature guide](./func/index.md#app) for content and navigation decisions.
+1. Read [EFA design tokens](./global/efa-tokens.md) for component roles and
+   layout defaults. [Color System](../color.md) owns the palettes.
+2. For desktop, read [Desktop shell](./global/desktop.md) for navigation, search,
+   resizing, input and links to the official Material guidance.
+3. Choose a [page archetype](./global/page-archetypes.md) by task. Use
+   [page composition](./global/page-composition.md) to assign headings, actions
+   and scrolling. Check the [feature guide](./func/index.md#app) for the page.
 
-- [Global vocabulary](./global/index.md) — reusable across more than one place.
-- [Feature areas](./func/index.md) — one place per leaf.
+The guides give defaults. A departure should solve a specific task constraint,
+such as keeping module names and quantities readable in a narrow pane. Retain
+accessibility, localization, error handling and feature availability.
 
-"Global" does not mean every platform. A global file may be app-only or site-only when
-more than one place on that platform reuses it.
+## Other surfaces
+
+Use the [global vocabulary](./global/index.md) and [feature areas](./func/index.md)
+for the surface in scope. The marketing site, discussion platform and legacy app
+keep their own conventions. Shared assets and domain meanings can travel across
+surfaces; the desktop shell belongs to the multipurpose app.

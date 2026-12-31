@@ -1,12 +1,9 @@
 # Shape and surfaces
 
-- **Slightly rounded, mostly rectangular.** Cards, dialogs, and inputs use small corner
-  radii — soft enough to feel modern, sharp enough to feel technical. Fully circular
-  shapes are reserved for status dots, badges, and progress indicators.
-- **Angular cuts as a signature.** The site's clipped-corner buttons (`eve-angle-cut`)
-  express the "engineered hardware" motif. The equivalent on other platforms is a sharp,
-  chamfered, or minimally-rounded primary action — not a pill button.
-- **Density is a feature.** This is a data tool. Prefer compact spacing and rich
-  information over large empty areas; whitespace is used to group, not to decorate.
-- **Dividers fade.** Hairline dividers that fade toward the edges (gradient dividers) are
-  preferred over hard full-width rules.
+- **Multipurpose app:** follow [surfaces and controls](./efa-tokens.md#surfaces-and-controls).
+  Separate panes by tone and space. Use the largest radius on the outer pane
+  and smaller radii on related groups. Keep rows flat and easy to compare.
+- **Brand site:** keep clipped corners (`eve-angle-cut`), angular actions and
+  fading hairlines where the New Eden identity calls for them.
+- **All surfaces:** use whitespace to show relationships. Reserve outlines for
+  boundaries that need emphasis, including keyboard focus and control edges.

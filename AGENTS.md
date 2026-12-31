@@ -38,7 +38,12 @@ before editing a subtree (more local instructions take precedence over this file
 - Before changing a user-facing surface, start at
   [docs/dev/style/index.md](docs/dev/style/index.md). These are judgment rules, not hard
   constraints.
-- Match the nearest existing surface before inventing a new pattern.
+- For the multipurpose app, follow the [app guide](apps/eve-fit-assistant/AGENTS.md).
+  Material 3 covers compact and desktop layouts. Keep the desktop shell visible in
+  tools and keep Workspace neutral across tools.
+- Reuse the nearest pattern that fits the target design. Older screens can still
+  reflect an earlier design. Keep site branding and legacy app behavior scoped to
+  their own surfaces.
 
 ## Error Output
 

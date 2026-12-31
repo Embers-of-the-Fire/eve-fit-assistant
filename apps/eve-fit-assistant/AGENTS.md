@@ -16,10 +16,20 @@ Scope: the Flutter application, its Rust FRB bridge (`rust/`), the `efa-chat` Ru
 
 ## UI Presentation Ownership
 
-- Before designing or reviewing multipurpose UI, read the
-  [EFA design tokens](../../docs/dev/style/global/efa-tokens.md) after the style index.
-  Compact screens inherit Material 3 component styles; use Console typography and
-  bordered panels on wide layouts. Share semantic colors and actions across both.
+- For multipurpose UI, start at the [style index](../../docs/dev/style/index.md),
+  then read [EFA design tokens](../../docs/dev/style/global/efa-tokens.md) and the
+  relevant [feature guide](../../docs/dev/style/func/index.md#app). Use Material 3
+  on both layouts. Preserve the established compact navigation and gestures.
+- On desktop, follow the [desktop shell](../../docs/dev/style/global/desktop.md).
+  Keep navigation, tool identity and scoped search stable across destinations.
+  Adapt panes to their contents. The current Console frame, fixed splits and
+  mobile route pushes do not prescribe the desktop layout.
+- [Workspace](../../docs/dev/style/func/app/workspace.md) belongs to all tools.
+  Respect availability gates across navigation, search, pins and activity. Keep
+  fit creation and import in Fitting.
+- Review desktop changes with [the desktop checklist](../../docs/dev/style/global/desktop.md#review).
+  Design examples describe target behavior. Keep feature, routing and storage
+  changes within the requested scope.
 - Build new UI features in `lib/presentations/multipurpose/` by default. Keep
   `lib/presentations/legacy/` stable for existing users and compatibility fixes.
 - Share a page only while both layouts need the same behavior. **At the first
