@@ -1,10 +1,16 @@
+import "dart:async";
+
 import "package:auto_route/auto_route.dart";
 import "package:efa_error/efa_error.dart";
 import "package:efa_platform_client/efa_platform_client.dart";
 import "package:eve_fit_assistant/components/error/app_error_view.dart";
+import "package:eve_fit_assistant/features/workspace/activity.dart";
 import "package:eve_fit_assistant/pages/router.dart";
+import "package:eve_fit_assistant/storage/workspace/manager.dart";
+import "package:eve_fit_assistant/storage/workspace/models.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:intl/intl.dart";
 
 /// Formats an ISO-8601 timestamp from the platform API as a localized date,
@@ -30,7 +36,16 @@ class PlatformPostCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       color: colorScheme.surfaceContainer,
       child: InkWell(
-        onTap: () => context.router.push(PlatformPostRoute(postId: post.postId)),
+        onTap: () {
+          recordWorkspaceOpen(
+            context,
+            ProviderScope.containerOf(context).read(workspaceManagerProvider.notifier),
+            WorkspaceCommunityTarget(post.postId),
+            title: post.fitName,
+            subtitle: post.shipName,
+          );
+          unawaited(context.router.push(PlatformPostRoute(postId: post.postId)));
+        },
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),

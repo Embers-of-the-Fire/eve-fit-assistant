@@ -9,16 +9,49 @@ import "package:eve_fit_assistant/features/market_price/state/market_order_servi
 import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
 import "package:eve_fit_assistant/features/market_price/ui/market_order_format.dart";
 import "package:eve_fit_assistant/features/market_price/ui/market_quote.dart";
+import "package:eve_fit_assistant/features/workspace/activity.dart";
 import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/type_icon.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
+import "package:eve_fit_assistant/storage/repo/localization_db.dart";
+import "package:eve_fit_assistant/storage/setting/setting.dart" show localeProvider;
+import "package:eve_fit_assistant/storage/workspace/manager.dart";
+import "package:eve_fit_assistant/storage/workspace/models.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-Future<void> showMultipurposeMarketOrders(BuildContext context, int typeId) => Navigator.of(
-  context,
-).push(MaterialPageRoute<void>(builder: (_) => MultipurposeMarketOrderPage(typeId: typeId)));
+Future<void> showMultipurposeMarketOrders(
+  BuildContext context,
+  int typeId, {
+  WorkspaceOrderSide side = WorkspaceOrderSide.sell,
+}) {
+  final container = ProviderScope.containerOf(context);
+  final collection = container.read(repoCollectionProvider);
+  final type = collection?.getType(typeId);
+  final server = container.read(marketPriceServerProvider).asData?.value;
+  if (type != null && server != null) {
+    final itemName =
+        container
+            .read(localizationDbServiceProvider)
+            .value
+            ?.localizedNameCached(type.typeName.id, container.read(localeProvider).name) ??
+        context.l10n.fallbackTypeName(typeId: typeId);
+    recordWorkspaceOpen(
+      context,
+      container.read(workspaceManagerProvider.notifier),
+      WorkspaceMarketTarget(typeId: typeId, regionId: MarketServer.regionId, side: side),
+      title: switch (side) {
+        WorkspaceOrderSide.sell => context.l10n.workspaceMarketSellOrders(item: itemName),
+        WorkspaceOrderSide.buy => context.l10n.workspaceMarketBuyOrders(item: itemName),
+      },
+      subtitle: marketCaption(context, server),
+    );
+  }
+  return Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => MultipurposeMarketOrderPage(typeId: typeId)));
+}
 
 class MultipurposeMarketOrderPage extends ConsumerWidget {
   const MultipurposeMarketOrderPage({required this.typeId, super.key});

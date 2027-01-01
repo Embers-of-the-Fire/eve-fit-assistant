@@ -208,7 +208,7 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(
       path: "/platform/post/:postId",
-      page: PlatformPostRoute.page,
+      page: _desktop(PlatformPostRoute.page, section: "community"),
       usesPathAsKey: true,
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
@@ -257,10 +257,13 @@ class AppRouter extends RootStackRouter {
         ),
       },
     ),
-    AutoRoute(path: "/fitting/current", page: FitRoute.page),
+    AutoRoute(
+      path: "/fitting/current",
+      page: _desktop(FitRoute.page, tool: WorkspaceTool.fitting),
+    ),
     AutoRoute(
       path: "/chat",
-      page: ChatRoute.page,
+      page: _desktop(ChatRoute.page, tool: WorkspaceTool.assistant),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "AI chat",

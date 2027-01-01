@@ -6,16 +6,24 @@ import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/navigation/app_bottom_navigation_bar.dart";
 import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
+import "package:eve_fit_assistant/features/chat/chat_controller.dart";
+import "package:eve_fit_assistant/features/workspace/scope.dart";
 import "package:eve_fit_assistant/pages/ai/page.dart";
+import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/setting/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/fitting/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/market/orders_page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/starmap/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/workspace/catalog.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/workspace/desktop_page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/workspace/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/workspace/target_view.dart";
+import "package:eve_fit_assistant/storage/workspace/manager.dart";
+import "package:eve_fit_assistant/storage/workspace/models.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/foundation.dart" show kIsWeb;
 import "package:flutter/material.dart";
@@ -37,6 +45,8 @@ class _MultipurposeShellState extends ConsumerState<MultipurposeShell> {
   final _recent = <String>[];
   final _visited = <String>{};
   final _workspaceKey = GlobalKey();
+  WorkspaceRouteTarget? _mapRoute;
+  var _mapRouteRevision = 0;
   LocalHistoryEntry? _history;
 
   // Let a tool's own PopScope (e.g. market groups) handle Back first. Only
@@ -120,6 +130,75 @@ class _MultipurposeShellState extends ConsumerState<MultipurposeShell> {
     if (_recent.length > 3) _recent.removeLast();
   });
 
+  void _recordWorkspaceActivity(WorkspaceTargetDetails details) {
+    unawaited(
+      ref
+          .read(workspaceManagerProvider.notifier)
+          .recordOpen(details.target, title: details.title, subtitle: details.subtitle),
+    );
+  }
+
+  void _openWorkspaceTarget(WorkspaceTarget target, String title, String? subtitle) {
+    unawaited(_resumeWorkspaceTarget(target, title, subtitle));
+  }
+
+  Future<void> _resumeWorkspaceTarget(
+    WorkspaceTarget target,
+    String title,
+    String? subtitle,
+  ) async {
+    final details = workspaceTargetDetails(
+      context,
+      ref,
+      target,
+      titleFallback: title,
+      subtitleFallback: subtitle,
+    );
+    if (!details.available) return;
+    switch (target) {
+      case WorkspaceToolTarget(:final tool):
+        _recordWorkspaceActivity(details);
+        if (tool == WorkspaceArea.community) {
+          await context.router.push(const PlatformFeedRoute());
+        } else {
+          final destination = WorkspaceTool.values.firstWhere(
+            (entry) => workspaceAreaForTool(entry) == tool,
+          );
+          _navigate(destination.name);
+        }
+      case WorkspaceFitTarget(:final fitId):
+        _navigate("fitting");
+        _recordWorkspaceActivity(details);
+        await context.router.push(FitRoute(fitId: fitId));
+      case WorkspaceItemTarget(:final typeId):
+        _navigate("items");
+        await showItemDetailPage(context, typeId: typeId);
+      case WorkspaceMarketTarget(:final typeId, :final side):
+        _navigate("market");
+        await showMultipurposeMarketOrders(context, typeId, side: side);
+      case WorkspaceRouteTarget():
+        setState(() {
+          _mapRoute = target;
+          _mapRouteRevision++;
+        });
+        _recordWorkspaceActivity(details);
+        _navigate("map");
+      case WorkspaceConversationTarget(:final conversationId):
+        await ref.read(chatControllerProvider.notifier).openConversation(conversationId);
+        if (!mounted || ref.read(chatControllerProvider).conversation?.id != conversationId) return;
+        _navigate("assistant");
+        _recordWorkspaceActivity(details);
+        await context.router.push(const ChatRoute());
+      case WorkspaceCommunityTarget(:final postId):
+        _recordWorkspaceActivity(details);
+        if (postId == null) {
+          await context.router.push(const PlatformFeedRoute());
+        } else {
+          await context.router.push(PlatformPostRoute(postId: postId));
+        }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final loc = context.l10n;
@@ -129,10 +208,13 @@ class _MultipurposeShellState extends ConsumerState<MultipurposeShell> {
       context,
       ref,
       onOpen: (tool) {
-        _remember(tool.route.routeName);
         if (t.wide) {
+          final target = WorkspaceToolTarget(workspaceAreaForTool(tool));
+          final details = workspaceTargetDetails(context, ref, target, titleFallback: tool.name);
+          _recordWorkspaceActivity(details);
           _navigate(tool.name);
         } else {
+          _remember(tool.route.routeName);
           unawaited(context.router.push(tool.route));
         }
       },
@@ -140,7 +222,9 @@ class _MultipurposeShellState extends ConsumerState<MultipurposeShell> {
     final available = {
       for (final entry in tools.values.expand((group) => group)) entry.tool!: entry,
     };
-    final workspace = MultipurposeWorkspacePage(key: _workspaceKey, tools: tools, recent: _recent);
+    final workspace = t.wide
+        ? MultipurposeDesktopWorkspacePage(tools: tools, onOpen: _openWorkspaceTarget)
+        : MultipurposeWorkspacePage(key: _workspaceKey, tools: tools, recent: _recent);
     final entries = {
       "home": WorkspaceEntry(loc.workspaceHome, Icons.dashboard_rounded, _back),
       for (final tool in WorkspaceTool.values) tool.name: ?available[tool],
@@ -175,7 +259,7 @@ class _MultipurposeShellState extends ConsumerState<MultipurposeShell> {
         WorkspaceTool.fitting => const FittingWorkspacePage(),
         WorkspaceTool.items => const MultipurposeTypeDatabasePage(),
         WorkspaceTool.market => const MultipurposeMarketCenterPage(),
-        WorkspaceTool.map => const StarMapPage(),
+        WorkspaceTool.map => StarMapPage(initialRoute: _mapRoute, routeRevision: _mapRouteRevision),
         WorkspaceTool.assistant =>
           t.wide ? DesktopPane(title: loc.aiHubTitle, child: const AiHub()) : const AiPage(),
         null when id == "home" => workspace,
@@ -187,39 +271,42 @@ class _MultipurposeShellState extends ConsumerState<MultipurposeShell> {
       };
     }
 
-    return Scaffold(
-      backgroundColor: t.wide ? Theme.of(context).colorScheme.surface : null,
-      body: SafeArea(
-        child: Row(
-          children: [
-            if (t.wide)
-              DesktopNavigation(
-                destinations: entries.values.toList(),
-                selected: entries.keys.toList().indexOf(active),
-              ),
-            Expanded(
-              key: const ValueKey("destinations"),
-              // Key the outermost widget so adding/removing a gated tool
-              // doesn't move other destinations into new state slots.
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  for (final id in entries.keys)
-                    if (_visited.contains(id) && (t.wide || active == id))
-                      Visibility(
-                        key: ValueKey(id),
-                        visible: active == id,
-                        maintainState: true,
-                        child: DestinationScope(
-                          active: active == id,
-                          showBack: id != "home" || ModalRoute.isFirstOf(context) == false,
-                          child: content(id),
+    return WorkspaceFeatureScope(
+      enabled: t.wide,
+      child: Scaffold(
+        backgroundColor: t.wide ? Theme.of(context).colorScheme.surface : null,
+        body: SafeArea(
+          child: Row(
+            children: [
+              if (t.wide)
+                DesktopNavigation(
+                  destinations: entries.values.toList(),
+                  selected: entries.keys.toList().indexOf(active),
+                ),
+              Expanded(
+                key: const ValueKey("destinations"),
+                // Key the outermost widget so adding/removing a gated tool
+                // doesn't move other destinations into new state slots.
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (final id in entries.keys)
+                      if (_visited.contains(id) && (t.wide || active == id))
+                        Visibility(
+                          key: ValueKey(id),
+                          visible: active == id,
+                          maintainState: true,
+                          child: DestinationScope(
+                            active: active == id,
+                            showBack: id != "home" || ModalRoute.isFirstOf(context) == false,
+                            child: content(id),
+                          ),
                         ),
-                      ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

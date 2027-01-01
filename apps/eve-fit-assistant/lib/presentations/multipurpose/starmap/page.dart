@@ -5,22 +5,35 @@ import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/features/starmap/data.dart";
+import "package:eve_fit_assistant/features/workspace/activity.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/starmap/chart.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
+import "package:eve_fit_assistant/storage/workspace/manager.dart";
+import "package:eve_fit_assistant/storage/workspace/models.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 @RoutePage()
 class StarMapPage extends ConsumerWidget {
-  const StarMapPage({super.key});
+  const StarMapPage({this.initialRoute, this.routeRevision = 0, super.key});
+
+  final WorkspaceRouteTarget? initialRoute;
+  final int routeRevision;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final atlas = ref.watch(starAtlasProvider);
     final data = atlas.asData?.value;
-    if (data != null) return _MapView(data, key: ObjectKey(data));
+    if (data != null) {
+      return _MapView(
+        data,
+        key: ObjectKey(data),
+        initialRoute: initialRoute,
+        routeRevision: routeRevision,
+      );
+    }
     final child = atlas.isLoading
         ? const Center(child: CircularProgressIndicator())
         : AppErrorView(
@@ -41,8 +54,10 @@ class StarMapPage extends ConsumerWidget {
 }
 
 class _MapView extends ConsumerStatefulWidget {
-  const _MapView(this.atlas, {super.key});
+  const _MapView(this.atlas, {this.initialRoute, this.routeRevision = 0, super.key});
   final StarAtlas atlas;
+  final WorkspaceRouteTarget? initialRoute;
+  final int routeRevision;
 
   @override
   ConsumerState<_MapView> createState() => _MapViewState();
@@ -60,6 +75,35 @@ class _MapViewState extends ConsumerState<_MapView> {
   final jumpRange = TextEditingController();
   int focusRevision = 0;
   final camera = MapCamera();
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreRoute(widget.initialRoute);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MapView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.routeRevision != widget.routeRevision) {
+      _restoreRoute(widget.initialRoute);
+    }
+  }
+
+  void _restoreRoute(WorkspaceRouteTarget? target) {
+    if (target == null) return;
+    final from = atlas.systems[target.originId];
+    final to = atlas.systems[target.destinationId];
+    if (from == null || to == null) return;
+    final jumps = atlas.gateJumps(from.id, to.id);
+    if (jumps == null) return;
+    origin = from;
+    destination = to;
+    gateJumps = jumps;
+    selected = from.id;
+    space = MapSpace.primary(from.regionId);
+    focusRevision++;
+  }
 
   @override
   void dispose() {
@@ -377,6 +421,18 @@ class _MapViewState extends ConsumerState<_MapView> {
       origin = from;
       destination = to;
       gateJumps = from == null || to == null ? null : atlas.gateJumps(from.id, to.id);
+      final jumps = gateJumps;
+      if (from != null && to != null && jumps != null) {
+        recordWorkspaceOpen(
+          context,
+          ref.read(workspaceManagerProvider.notifier),
+          WorkspaceRouteTarget(originId: from.id, destinationId: to.id),
+          title: "${atlas.names[from.id]} → ${atlas.names[to.id]}",
+          subtitle: jumps == 0
+              ? context.l10n.workspaceRouteNoGate
+              : context.l10n.workspaceRouteSummary(count: jumps),
+        );
+      }
     });
   }
 

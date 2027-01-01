@@ -94,6 +94,12 @@ To properly handle and manage states, the application follows these principles:
 - `NativeFitEngineService` > `NativeFitEngineState`: The backend(native) engine service.
   See [this dart port](../../apps/eve-fit-assistant/lib/storage/fit/service.dart)
   and [this rust source](../../apps/eve-fit-assistant/rust/src/api/server.rs) for more information.
+- `WorkspaceManager` > `WorkspaceSnapshot`: The desktop Workspace's device-local bounded recent
+  activity. Stored as `workspace.json` in the `UserDataDomain.workspace` `DocStore`:
+  native `<appSupport>/runtime/v2/workspace/workspace.json`, web the `efa_workspace` Hive box.
+  Targets are typed IDs and task context, not routes or volatile previews. The manager hydrates
+  asynchronously, serializes atomic writes, rejects future-version overwrites, and resolves
+  availability and missing objects at open time. Compact keeps its separate recent-tool behavior.
 
 ## Storage Systems
 

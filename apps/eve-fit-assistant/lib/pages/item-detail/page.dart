@@ -13,6 +13,7 @@ import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
 import "package:eve_fit_assistant/components/localized_text.dart";
 import "package:eve_fit_assistant/constant/colors.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
+import "package:eve_fit_assistant/features/workspace/activity.dart";
 import "package:eve_fit_assistant/native/api/output.dart" as native;
 import "package:eve_fit_assistant/native/api/storage.dart" as native_storage;
 import "package:eve_fit_assistant/pages/item-detail/dogma_unit_display.dart";
@@ -22,10 +23,13 @@ import "package:eve_fit_assistant/storage/fit/edit_action.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/fit/service.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
+import "package:eve_fit_assistant/storage/repo/localization_db.dart";
 import "package:eve_fit_assistant/storage/repo/model_asset.dart";
 import "package:eve_fit_assistant/storage/repo/providers.dart" show modelAssetServiceProvider;
 import "package:eve_fit_assistant/storage/setting/setting.dart"
     show attributeDebugViewProvider, localeProvider;
+import "package:eve_fit_assistant/storage/workspace/manager.dart";
+import "package:eve_fit_assistant/storage/workspace/models.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:eve_fit_assistant/utils/precursor_turret.dart";
 import "package:eve_fit_assistant/utils/skill.dart";
@@ -87,6 +91,23 @@ Future<void> showItemDetailPage(
   ItemDetailFitReference? fitReference,
 }) {
   final origin = context.findAncestorWidgetOfExactType<Layout>()?.title;
+  final container = ProviderScope.containerOf(context);
+  final type = container.read(repoCollectionProvider)?.getType(typeId);
+  if (type != null) {
+    final title =
+        container
+            .read(localizationDbServiceProvider)
+            .value
+            ?.localizedNameCached(type.typeName.id, container.read(localeProvider).name) ??
+        context.l10n.fallbackTypeName(typeId: typeId);
+    recordWorkspaceOpen(
+      context,
+      container.read(workspaceManagerProvider.notifier),
+      WorkspaceItemTarget(typeId),
+      title: title,
+      subtitle: origin,
+    );
+  }
   return Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (context) =>

@@ -29,6 +29,7 @@ import "package:eve_fit_assistant/storage/fs/user_store.dart";
 import "package:eve_fit_assistant/storage/path_migration.dart";
 import "package:eve_fit_assistant/storage/persistence/startup_repair.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
+import "package:eve_fit_assistant/storage/workspace/manager.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 import "package:flutter/widgets.dart";
@@ -198,6 +199,7 @@ void initWithRef(WidgetRef ref) {
   ref
     ..read(fitManagerProvider)
     ..read(nativeFitEngineServiceProvider)
+    ..read(workspaceManagerProvider)
     // Eagerly instantiate the platform session: its cold-start rotation
     // rotates the stored session once per app start (startup refresh).
     ..read(platformSessionProvider);

@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:auto_route/auto_route.dart";
 import "package:eve_fit_assistant/components/dialog/confirm_dialog.dart";
 import "package:eve_fit_assistant/components/icon/eve_icon.dart";
@@ -7,6 +9,7 @@ import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/features/fit_io/export_dialog.dart";
 import "package:eve_fit_assistant/features/fit_io/share_dialog.dart";
 import "package:eve_fit_assistant/features/fit_io/share_operation.dart";
+import "package:eve_fit_assistant/features/workspace/activity.dart";
 import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/storage/fit/compatibility.dart";
@@ -14,6 +17,8 @@ import "package:eve_fit_assistant/storage/fit/compatibility_notice.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
+import "package:eve_fit_assistant/storage/workspace/manager.dart";
+import "package:eve_fit_assistant/storage/workspace/models.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:eve_fit_assistant/utils/datetime.dart";
 import "package:flutter/material.dart";
@@ -191,7 +196,17 @@ class _FitListTile extends ConsumerWidget {
               Text(lastModified),
             ],
           ),
-          onTap: () => context.router.push(FitRoute(fitId: metadata.fitId)),
+          onTap: () {
+            final shipName = typeInfo == null ? null : resolveLocalization(ref, typeInfo.typeName);
+            recordWorkspaceOpen(
+              context,
+              ref.read(workspaceManagerProvider.notifier),
+              WorkspaceFitTarget(metadata.fitId),
+              title: metadata.name,
+              subtitle: shipName,
+            );
+            unawaited(context.router.push(FitRoute(fitId: metadata.fitId)));
+          },
           onLongPress: () => showItemDetailPage(context, typeId: metadata.shipTypeId),
         ),
       ),

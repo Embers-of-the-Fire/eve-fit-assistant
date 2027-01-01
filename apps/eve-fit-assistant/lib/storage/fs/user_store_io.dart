@@ -11,4 +11,5 @@ DocStore createUserDocStore(UserDataDomain domain) => FileDocStore(switch (domai
   UserDataDomain.characters => PathProvider.charactersPath,
   UserDataDomain.settings => PathProvider.settingsPath,
   UserDataDomain.chat => PathProvider.chatPath,
+  UserDataDomain.workspace => PathProvider.workspacePath,
 });

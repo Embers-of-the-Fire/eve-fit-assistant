@@ -7,9 +7,12 @@ import "package:eve_fit_assistant/features/ai_gate/ai_gate.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate_controller.dart";
 import "package:eve_fit_assistant/features/ai_gate/ai_gate_state.dart";
 import "package:eve_fit_assistant/features/chat/chat_controller.dart";
+import "package:eve_fit_assistant/features/workspace/activity.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/storage/chat/models.dart";
 import "package:eve_fit_assistant/storage/chat/service.dart";
+import "package:eve_fit_assistant/storage/workspace/manager.dart";
+import "package:eve_fit_assistant/storage/workspace/models.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -88,6 +91,13 @@ class _ConversationTile extends ConsumerWidget {
       trailing: conversation.model.isEmpty ? null : Text(conversation.model),
       onTap: () {
         unawaited(ref.read(chatControllerProvider.notifier).openConversation(conversation.id));
+        recordWorkspaceOpen(
+          context,
+          ref.read(workspaceManagerProvider.notifier),
+          WorkspaceConversationTarget(conversation.id),
+          title: conversation.title,
+          subtitle: conversation.model.isEmpty ? null : conversation.model,
+        );
         final router = context.router;
         // History can be pushed from the AI hub as well as from the chat page;
         // only pop when a chat page is actually underneath.

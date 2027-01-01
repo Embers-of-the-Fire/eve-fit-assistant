@@ -646,16 +646,14 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await switchTo(Icons.dashboard_rounded);
-    expect(find.byIcon(Icons.history), findsNWidgets(3));
-    expect(
-      tester.getTopLeft(find.text(loc.workspaceMarketHint)).dx,
-      greaterThan(tester.getTopLeft(find.text(loc.workspaceFittingHint)).dx),
-    );
+    expect(find.text(loc.workspaceRecentActivity), findsOneWidget);
     await tester.enterText(find.byType(TextField), "fitting");
     await tester.pumpAndSettle();
+    expect(find.text(loc.workspaceNoMatchingActivity), findsOneWidget);
     expect(find.text(loc.workspaceMarketHint), findsNothing);
-    await tester.tap(find.text(loc.workspaceFittingHint));
+    await tester.tap(find.byIcon(Icons.clear));
     await tester.pumpAndSettle();
+    await switchTo(Icons.precision_manufacturing_outlined);
     expect(find.byType(FitListPage), findsOneWidget);
     expect(find.text(loc.characterBuiltInProfiles), findsOneWidget);
     expect(find.text(loc.fitListEmptyTitle), findsOneWidget);
@@ -665,6 +663,13 @@ void main() {
     final characterPanel = tester.getRect(find.byType(CharacterPage));
     expect(fitPanel.left, greaterThan(tester.getRect(rail).right));
     expect(fitPanel.width, greaterThan(characterPanel.width));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    await tester.enterText(find.byType(TextField), "fitting");
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey("workspace-activity-tool:fitting")));
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, "fitting");

@@ -82,6 +82,42 @@
   "workspaceUniverse": "新伊甸",
   "workspaceRecent": "最近打开",
   "workspaceSearch": "查找工具",
+  "workspaceDesktopSearch": "搜索工作台",
+  "workspaceRecentActivity": "最近活动",
+  "workspaceAllTools": "全部工具",
+  "workspaceNoMatchingActivity": "当前视图中没有最近活动",
+  "workspaceNoMatchingActivityDescription": "请尝试其他工具，或清除工作台搜索。",
+  "workspaceResetFilters": "重置筛选",
+  "workspaceUnavailableDescription": "保存的目标已不可用。",
+  "workspaceRemoveActivity": "从最近活动中移除",
+  "workspaceFilterActivityLabel": "按工具筛选最近活动",
+  "workspaceTimeJustNow": "刚刚",
+  "workspaceTimeMinutesAgo": "{count, plural, =1{1 分钟前} other{{count} 分钟前}}",
+  "@workspaceTimeMinutesAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "workspaceTimeHoursAgo": "{count, plural, =1{1 小时前} other{{count} 小时前}}",
+  "@workspaceTimeHoursAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "workspaceTimeDaysAgo": "{count, plural, other{{count} 天前}}",
+  "workspaceTimeYesterday": "昨天",
+  "@workspaceTimeDaysAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "workspaceMarketSellOrders": "{item}卖单",
+  "@workspaceMarketSellOrders": {
+    "placeholders": { "item": { "type": "String" } }
+  },
+  "workspaceMarketBuyOrders": "{item}买单",
+  "@workspaceMarketBuyOrders": {
+    "placeholders": { "item": { "type": "String" } }
+  },
+  "workspaceRouteNoGate": "无星门路线",
+  "workspaceRouteSummary": "{count, plural, =1{1 跳} other{{count} 跳}}",
+  "@workspaceRouteSummary": {
+    "placeholders": { "count": { "type": "int" } }
+  },
   "desktopExpandNavigation": "展开导航栏",
   "desktopCollapseNavigation": "收起导航栏",
   "desktopTools": "工具",

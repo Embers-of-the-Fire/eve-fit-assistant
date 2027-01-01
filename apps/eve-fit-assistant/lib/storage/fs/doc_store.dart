@@ -6,7 +6,8 @@ enum UserDataDomain {
   fittings("efa_fittings"),
   characters("efa_characters"),
   settings("efa_settings"),
-  chat("efa_chat");
+  chat("efa_chat"),
+  workspace("efa_workspace");
 
   const UserDataDomain(this.boxName);
 
