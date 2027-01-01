@@ -12,6 +12,7 @@ import "package:eve_fit_assistant/components/skeleton.dart";
 import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/pages/type-list/controls.dart";
 import "package:eve_fit_assistant/pages/type-list/type_database_controller.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/browse_data.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/rows.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/sidebar.dart";
@@ -108,33 +109,29 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
   Widget _search(EfaTokens tokens) {
     final loc = context.l10n;
     final compact = !tokens.wide;
-    final radius = BorderRadius.circular(compact ? 28 : EfaTokens.iconRadius);
-    final border = compact
-        ? OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none)
-        : OutlineInputBorder(
-            borderRadius: radius,
-            borderSide: BorderSide(color: tokens.control),
-          );
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(28),
+      borderSide: BorderSide.none,
+    );
     return EveTypeSearchField(
       key: _searchKey,
       controller: _searchController,
       searcher: LocalizationTypeSearcher.fromRef(ref).search,
       style: compact ? null : tokens.body,
       onResults: _controller.setSearchHits,
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: loc.typeSearchHint,
-        hintStyle: compact ? null : tokens.body.copyWith(color: tokens.secondaryText),
-        prefixIcon: const Icon(Icons.search),
-        filled: true,
-        fillColor: compact ? context.theme.colorScheme.surfaceContainerHigh : tokens.panel,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        border: border,
-        enabledBorder: border,
-        focusedBorder: compact
-            ? border
-            : border.copyWith(borderSide: BorderSide(color: tokens.accent)),
-      ),
+      decoration: !compact
+          ? DesktopPane.decoration(context, loc.typeSearchHint)
+          : InputDecoration(
+              isDense: true,
+              hintText: loc.typeSearchHint,
+              prefixIcon: const Icon(Icons.search),
+              filled: true,
+              fillColor: context.theme.colorScheme.surfaceContainerHigh,
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+              border: border,
+              enabledBorder: border,
+              focusedBorder: border,
+            ),
     );
   }
 
@@ -414,45 +411,53 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
       dataReadinessProvider.select((DataReadinessState s) => s is DataReadinessLoading),
     );
     final collection = ref.watch(repoCollectionProvider);
+    final tokens = EfaTokens.of(context);
+    final embedded = tokens.wide && DestinationScope.maybeOf(context) != null;
     if (collection == null) {
-      return Layout(
-        title: context.l10n.typeDatabaseTitle,
-        child: collectionLoading ? const SelectListSkeleton() : const SizedBox.shrink(),
-      );
+      final child = collectionLoading ? const SelectListSkeleton() : const SizedBox.shrink();
+      if (embedded) return DesktopPane(title: context.l10n.typeDatabaseTitle, child: child);
+      return Layout(title: context.l10n.typeDatabaseTitle, child: child);
     }
     _controller.ensureSortNameResolution();
-    final tokens = EfaTokens.of(context);
     final data = _dataFor(collection);
     final group = _controller.isFlatMode ? null : _selectedGroupId;
+    final explorer = Explorer(
+      collection: (
+        _controller.categoryId,
+        group,
+        _controller.searchHits,
+        _controller.sortKey,
+        _controller.direction,
+        _controller.metaFilter,
+      ),
+      scope: TypeDatabaseTreeSidebar(
+        key: ObjectKey(data),
+        data: data,
+        selectedCategoryId: _controller.categoryId,
+        selectedGroupId: group,
+        expandedCategories: Set.unmodifiable(_expandedCategories),
+        onCategorySelect: _selectCategory,
+        onGroupSelect: _selectGroup,
+        onExpansionChanged: _setCategoryExpanded,
+      ),
+      controls: tokens.wide ? _wideToolbar() : _compactToolbar(collection),
+      filters: _metaFilters(tokens),
+      results: tokens.wide
+          ? _buildWideBrowse(data)
+          : Builder(builder: (context) => _buildCompactBrowse(context, collection)),
+    );
+    if (embedded) {
+      return DesktopPane(
+        title: context.l10n.typeDatabaseTitle,
+        search: _search(tokens),
+        child: Padding(padding: const EdgeInsets.all(20), child: explorer),
+      );
+    }
     return ViewportWorkspace(
       title: context.l10n.typeDatabaseTitle,
       returnLabel: Text(context.l10n.workspaceHome),
       toolbar: _search(tokens),
-      child: Explorer(
-        collection: (
-          _controller.categoryId,
-          group,
-          _controller.searchHits,
-          _controller.sortKey,
-          _controller.direction,
-          _controller.metaFilter,
-        ),
-        scope: TypeDatabaseTreeSidebar(
-          key: ObjectKey(data),
-          data: data,
-          selectedCategoryId: _controller.categoryId,
-          selectedGroupId: group,
-          expandedCategories: Set.unmodifiable(_expandedCategories),
-          onCategorySelect: _selectCategory,
-          onGroupSelect: _selectGroup,
-          onExpansionChanged: _setCategoryExpanded,
-        ),
-        controls: tokens.wide ? _wideToolbar() : _compactToolbar(collection),
-        filters: _metaFilters(tokens),
-        results: tokens.wide
-            ? _buildWideBrowse(data)
-            : Builder(builder: (context) => _buildCompactBrowse(context, collection)),
-      ),
+      child: explorer,
     );
   }
 }

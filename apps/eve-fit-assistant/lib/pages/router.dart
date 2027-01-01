@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:auto_route/auto_route.dart";
+import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/features/deeplink/deeplink_meta.dart";
 import "package:eve_fit_assistant/features/manual/repository/manual_feedback_api.dart";
 import "package:eve_fit_assistant/pages/ai/page.dart";
@@ -29,11 +30,34 @@ import "package:eve_fit_assistant/pages/setting/developer-tools/page.dart";
 import "package:eve_fit_assistant/pages/setting/developer/page.dart";
 import "package:eve_fit_assistant/pages/view.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/fitting/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/shell.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/starmap/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/workspace/catalog.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 
 part "router.gr.dart";
+
+/// Keep public paths and generated arguments intact. A direct tool link can
+/// enter the desktop shell even when there's no front route underneath it.
+/// Simple details opt in to the rail and keep their own Back and app bar.
+PageInfo _desktop(PageInfo page, {WorkspaceTool? tool, String section = "settings"}) =>
+    page.copyWith(
+      builder: (data) => Consumer(
+        builder: (context, ref, child) {
+          final mode = ref.watch(appSettingServiceProvider.select((s) => s.presentation));
+          if (mode == AppPresentation.legacy || !EfaTokens.of(context).wide) return child!;
+          return MultipurposeShell(
+            tool: tool?.name ?? section,
+            // The assistant uses its hub directly inside the desktop header.
+            routedPage: page.name == AiRoute.name ? null : child,
+          );
+        },
+        // Move the routed page into or out of the rail without losing its state.
+        child: KeyedSubtree(key: GlobalObjectKey(data), child: page.builder(data)),
+      ),
+    );
 
 @AutoRouterConfig()
 class AppRouter extends RootStackRouter {
@@ -48,20 +72,26 @@ class AppRouter extends RootStackRouter {
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "Workspace",
-          usage: "the main workspace listing the user's fits",
+          usage: "the main workspace and available tools",
         ),
       },
     ),
-    AutoRoute(path: "/workspace/market", page: MarketCenterRoute.page),
-    AutoRoute(path: "/workspace/starmap", page: StarMapRoute.page),
+    AutoRoute(
+      path: "/workspace/market",
+      page: _desktop(MarketCenterRoute.page, tool: WorkspaceTool.market),
+    ),
+    AutoRoute(
+      path: "/workspace/starmap",
+      page: _desktop(StarMapRoute.page, tool: WorkspaceTool.map),
+    ),
     AutoRoute(
       path: "/workspace/fitting",
-      page: FittingWorkspaceRoute.page,
+      page: _desktop(FittingWorkspaceRoute.page, tool: WorkspaceTool.fitting),
       guards: [
         AutoRouteGuard.simple((resolver, router) {
           final allowed = AppSettingService.appSetting.presentation == AppPresentation.multipurpose;
           if (!allowed) {
-            unawaited(router.navigate(const FrontRoute()));
+            unawaited(router.navigate(FrontRoute()));
           }
           resolver.next(allowed);
         }),
@@ -81,7 +111,7 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(
       path: "/types",
-      page: TypeDatabaseRoute.page,
+      page: _desktop(TypeDatabaseRoute.page, tool: WorkspaceTool.items),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "Item database",
@@ -91,7 +121,7 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(
       path: "/setting/app-settings",
-      page: AppSettingsRoute.page,
+      page: _desktop(AppSettingsRoute.page),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "App settings",
@@ -101,7 +131,7 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(
       path: "/ai",
-      page: AiRoute.page,
+      page: _desktop(AiRoute.page, tool: WorkspaceTool.assistant),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "AI assistant",
@@ -111,7 +141,7 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(
       path: "/ai/settings",
-      page: AiChatSettingsRoute.page,
+      page: _desktop(AiChatSettingsRoute.page, tool: WorkspaceTool.assistant),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "AI chat settings",
@@ -119,10 +149,10 @@ class AppRouter extends RootStackRouter {
         ),
       },
     ),
-    AutoRoute(path: "/setting/remote-content", page: RemoteContentSettingsRoute.page),
+    AutoRoute(path: "/setting/remote-content", page: _desktop(RemoteContentSettingsRoute.page)),
     AutoRoute(
       path: "/setting/account",
-      page: AccountRoute.page,
+      page: _desktop(AccountRoute.page),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "Account",
@@ -136,7 +166,7 @@ class AppRouter extends RootStackRouter {
     AutoRoute(path: "/setting/collect-logs", page: CollectLogsRoute.page),
     AutoRoute(
       path: "/setting/data/storage",
-      page: StorageManagement.page,
+      page: _desktop(StorageManagement.page),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "Storage management",
@@ -152,7 +182,7 @@ class AppRouter extends RootStackRouter {
     AutoRoute(path: "/setting/channel-overview", page: ChannelOverviewRoute.page),
     AutoRoute(
       path: "/setting/version",
-      page: VersionRoute.page,
+      page: _desktop(VersionRoute.page),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "Version info",
@@ -162,10 +192,13 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(path: "/setting/report-feedback", page: ReportFeedbackRoute.page),
     AutoRoute(path: "/setting/report-feedback/external", page: ReportExternalLinksRoute.page),
-    AutoRoute(path: "/announcements", page: AnnouncementFeedRoute.page),
+    AutoRoute(
+      path: "/announcements",
+      page: _desktop(AnnouncementFeedRoute.page, section: "community"),
+    ),
     AutoRoute(
       path: "/platform",
-      page: PlatformFeedRoute.page,
+      page: _desktop(PlatformFeedRoute.page, section: "community"),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "Platform",
@@ -237,7 +270,7 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(
       path: "/chat/history",
-      page: ChatHistoryRoute.page,
+      page: _desktop(ChatHistoryRoute.page, tool: WorkspaceTool.assistant),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(
           title: "Chat history",
@@ -249,7 +282,7 @@ class AppRouter extends RootStackRouter {
 }
 
 extension RouterExtensions on StackRouter {
-  Future<void> popToRootAndPush(PageRouteInfo route) => replaceAll([const FrontRoute(), route]);
+  Future<void> popToRootAndPush(PageRouteInfo route) => replaceAll([FrontRoute(), route]);
   Future<void> popToRootAndPushAll(List<PageRouteInfo> routes) =>
-      replaceAll([const FrontRoute(), ...routes]);
+      replaceAll([FrontRoute(), ...routes]);
 }

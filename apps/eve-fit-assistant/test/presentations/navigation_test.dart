@@ -26,8 +26,10 @@ import "package:eve_fit_assistant/pages/fit-list/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
 import "package:eve_fit_assistant/presentations/legacy/market/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/starmap/chart.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/workspace/catalog.dart";
 import "package:eve_fit_assistant/storage/character/manager.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
@@ -40,6 +42,7 @@ import "package:eve_fit_assistant/storage/repo/providers.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:fast_immutable_collections/fast_immutable_collections.dart";
 import "package:flutter/material.dart";
+import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:fpdart/fpdart.dart" show None;
@@ -52,6 +55,199 @@ void main() {
     await AppSettingService.init();
   });
   tearDown(() => temp.deleteSync(recursive: true));
+
+  testWidgets("all eight rail destinations fit, align and animate around one icon column", (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1280, 600);
+    addTearDown(tester.view.reset);
+    void open() {}
+    final destinations = [
+      WorkspaceEntry("Workspace", Icons.dashboard_rounded, open),
+      for (final tool in WorkspaceTool.values)
+        WorkspaceEntry(tool.name, Icons.build_outlined, open, tool: tool),
+      WorkspaceEntry("Community", Icons.groups_rounded, open, count: 1),
+      WorkspaceEntry("Settings", Icons.settings_rounded, open),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale("en"),
+          home: Row(children: [DesktopNavigation(destinations: destinations, selected: 7)]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rail = find.byType(DesktopNavigation);
+    final menu = find.byIcon(Icons.menu_rounded);
+    final icons = find.descendant(of: rail, matching: find.byType(Icon));
+    final entries = find.descendant(of: rail, matching: find.byType(InkWell));
+    void checkLayout() {
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      expect(scroll.position.maxScrollExtent, 0);
+      expect(
+        tester.getRect(rail).bottom - tester.getRect(find.text("Settings")).bottom,
+        greaterThanOrEqualTo(20),
+      );
+      expect(icons, findsNWidgets(9));
+      for (var i = 0; i < 9; i++) {
+        expect(tester.getCenter(icons.at(i)).dx, closeTo(46, .01));
+      }
+      final settings = tester.getRect(entries.last);
+      final community = tester.getRect(entries.at(entries.evaluate().length - 2));
+      expect(settings.top - community.bottom, closeTo(12, .01));
+    }
+
+    checkLayout();
+    expect(find.text("EFA"), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    final expandedWidth = tester.getSize(rail).width;
+    await tester.tap(menu);
+    await tester.pump();
+    await tester.pump(kThemeAnimationDuration ~/ 2);
+    expect(tester.getSize(rail).width, inExclusiveRange(92, expandedWidth));
+    expect(tester.getCenter(menu).dx, tester.getCenter(find.byIcon(Icons.settings_rounded)).dx);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(rail).width, 92);
+    expect(find.text("EFA"), findsNothing);
+    checkLayout();
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.tap(menu);
+    await tester.pump();
+    expect(tester.getSize(rail).width, expandedWidth);
+    checkLayout();
+  });
+
+  testWidgets("desktop links, scoped search and Back survive changes in window size", (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1024, 768);
+    addTearDown(tester.view.reset);
+    final router = AppRouter();
+    addTearDown(router.dispose);
+    router.routeInfoProvider(
+      initialRouteInformation: RouteInformation(uri: Uri.parse("/?tool=items")),
+    );
+    final data = Collection()
+      ..marketGroups[5] = MarketGroup(marketGroupId: 5, groups: [6])
+      ..marketGroups[6] = MarketGroup(marketGroupId: 6, parentGroupId: 5, types: [587])
+      ..types[587] = pb.Type(typeId: 587, marketGroupId: 6, published: true);
+    final container = ProviderContainer.test(
+      overrides: [
+        availableAppReleaseProvider.overrideWith((_) async => const None()),
+        batchDataUpdateControllerProvider.overrideWithValue(const BatchDataUpdateStatus.unknown()),
+        unreadAnnouncementCountProvider.overrideWithValue(0),
+        hasStarMapProvider.overrideWithValue(false),
+        marketPriceServerProvider.overrideWith((_) async => MarketServer.serenity),
+        repoCollectionProvider.overrideWithValue(
+          RepoCollectionService.decodeFromBytes(collectionBytes: data.writeToBuffer()),
+        ),
+        localizationDbServiceProvider.overrideWith((_) async => null),
+        pendingVersionBumpProvider.overrideWithValue(false),
+        dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
+        nativeFitEngineServiceProvider.overrideWithValue(
+          const NativeFitEngineState.notInitialized(),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: ThemeData.dark(),
+          routerConfig: router.config(includePrefixMatches: false),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale("zh"),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rail = find.byType(DesktopNavigation);
+    expect(tester.getSize(rail).width, 92);
+    expect(find.byIcon(Icons.hub_outlined), findsNothing);
+    final field = find.byType(TextField);
+    String query() => tester.widget<TextField>(field).controller!.text;
+    expect(tester.getCenter(field).dy, lessThan(80));
+    await tester.enterText(field, "Rifter");
+    await tester.tap(find.byIcon(Icons.storefront_outlined));
+    await tester.pumpAndSettle();
+    expect(query(), isEmpty);
+    await tester.tap(find.byKey(const ValueKey("market-tree-group-5")));
+    await tester.pumpAndSettle();
+    final childGroup = find.byKey(const ValueKey("market-detail-group-6"));
+    expect(childGroup, findsOneWidget);
+    await tester.tap(find.byIcon(Icons.inventory_2_outlined));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(router.current.queryParams.optString("tool"), isNull);
+    await tester.tap(find.descendant(of: rail, matching: find.byIcon(Icons.storefront_outlined)));
+    await tester.pumpAndSettle();
+    expect(childGroup, findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(router.current.queryParams.optString("tool"), "market");
+    expect(find.byKey(const ValueKey("market-detail-group-5")), findsOneWidget);
+    await tester.enterText(field, "Venture");
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.byIcon(Icons.inventory_2_outlined));
+    await tester.pumpAndSettle();
+    expect(query(), "Rifter");
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(rail).width, greaterThan(200));
+    expect(query(), "Rifter");
+    tester.view.physicalSize = const Size(900, 360);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byIcon(Icons.settings_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.settings_rounded).hitTestable(), findsOneWidget);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(rail, findsNothing);
+    expect(query(), "Rifter");
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomNavigationBar), findsOneWidget);
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpAndSettle();
+    unawaited(router.pushPath("/types"));
+    await tester.pumpAndSettle();
+    expect(rail, findsOneWidget);
+    expect(router.current.name, TypeDatabaseRoute.name);
+    await tester.enterText(field, "Merlin");
+    tester.view.physicalSize = const Size(360, 720);
+    await tester.pumpAndSettle();
+    expect(query(), "Merlin");
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpAndSettle();
+    expect(query(), "Merlin");
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(router.stack.single.name, FrontRoute.name);
+    await router.navigate(FrontRoute(tool: "map"));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DesktopNavigation>(rail).selected, 0);
+    expect(find.byType(StarChart), findsNothing);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(1920, 1080);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(field).width, lessThanOrEqualTo(540));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets("bottom destinations retain their height with a home indicator", (tester) async {
     addTearDown(tester.view.reset);
@@ -431,18 +627,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BottomNavigationBar), findsNothing);
     expect(find.text(loc.workspaceCommunityTitle), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.storefront_outlined).hitTestable());
-    await tester.pumpAndSettle();
-    expect(router.current.name, MarketCenterRoute.name);
+    final rail = find.byType(DesktopNavigation);
+    final railState = tester.element(rail);
+    Future<void> switchTo(IconData icon) async {
+      final entry = find.descendant(of: rail, matching: find.byIcon(icon));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(tester.element(rail), same(railState));
+      expect(router.stack.single.name, FrontRoute.name);
+      expect(find.byType(DesktopPane), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
+    }
+
+    await switchTo(Icons.storefront_outlined);
+    expect(router.current.queryParams.optString("tool"), "market");
+    expect(find.byType(MultipurposeMarketCenterPage), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.dashboard_rounded).hitTestable());
-    await tester.pumpAndSettle();
+    await switchTo(Icons.dashboard_rounded);
     expect(find.byIcon(Icons.history), findsNWidgets(3));
     expect(
       tester.getTopLeft(find.text(loc.workspaceMarketHint)).dx,
       greaterThan(tester.getTopLeft(find.text(loc.workspaceFittingHint)).dx),
     );
+    await tester.enterText(find.byType(TextField), "fitting");
+    await tester.pumpAndSettle();
+    expect(find.text(loc.workspaceMarketHint), findsNothing);
     await tester.tap(find.text(loc.workspaceFittingHint));
     await tester.pumpAndSettle();
     expect(find.byType(FitListPage), findsOneWidget);
@@ -452,12 +663,45 @@ void main() {
     expect(find.byIcon(Icons.file_download_outlined), findsOneWidget);
     final fitPanel = tester.getRect(find.byType(FitListPage));
     final characterPanel = tester.getRect(find.byType(CharacterPage));
-    expect(fitPanel.left, closeTo(1280 - characterPanel.right, 1));
+    expect(fitPanel.left, greaterThan(tester.getRect(rail).right));
     expect(fitPanel.width, greaterThan(characterPanel.width));
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.settings_rounded));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, "fitting");
+    await tester.tap(find.byIcon(Icons.clear));
     await tester.pumpAndSettle();
+    expect(find.text(loc.workspaceMarketHint), findsOneWidget);
+    await switchTo(Icons.hub_outlined);
+    await tester.enterText(find.byType(TextField), "jit");
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Jita"));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("30000142"), findsOneWidget);
+    await switchTo(Icons.dashboard_rounded);
+    unawaited(
+      showDialog<void>(
+        context: tester.element(rail),
+        builder: (_) => const AlertDialog(content: Text("Modal")),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
+    await switchTo(Icons.hub_outlined);
+    expect(find.textContaining("30000142"), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, "Jita");
+    await tester.tap(find.byTooltip(loc.desktopCollapseNavigation));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(rail).width, 92);
+    await switchTo(Icons.settings_rounded);
+    expect(tester.getSize(rail).width, 92);
     expect(find.text(loc.settingTileAppSettingsTitle), findsOneWidget);
     final general = tester.getTopLeft(find.text(loc.appSettingsPageSectionGeneral.toUpperCase()));
     final about = tester.getTopLeft(find.text(loc.settingsAboutGroup.toUpperCase()));
@@ -466,8 +710,14 @@ void main() {
     await tester.tap(find.text(loc.settingTileAppSettingsTitle));
     await tester.pumpAndSettle();
     expect(router.current.name, AppSettingsRoute.name);
+    expect(tester.getSize(rail).width, 92);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(router.current.queryParams.optString("tool"), "settings");
+    await tester.tap(find.text(loc.settingTileAppSettingsTitle));
+    await tester.pumpAndSettle();
+    await switchTo(Icons.hub_outlined);
+    expect(find.textContaining("30000142"), findsOneWidget);
     select(AppPresentation.legacy);
     await tester.pumpAndSettle();
     expect(bar().selectedIndex, 0);

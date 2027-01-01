@@ -1,9 +1,11 @@
 import "package:auto_route/auto_route.dart";
 import "package:efa_error/efa_error.dart";
 import "package:efa_universe/efa_universe.dart";
+import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/error/app_error_view.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/features/starmap/data.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/starmap/chart.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/context.dart";
@@ -18,22 +20,23 @@ class StarMapPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final atlas = ref.watch(starAtlasProvider);
     final data = atlas.asData?.value;
-    return Layout(
-      title: context.l10n.starMap,
-      child: data != null
-          ? _MapView(data, key: ObjectKey(data))
-          : atlas.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : AppErrorView(
-              error: Errors.starMapLoadFailed(),
-              actions: [
-                FilledButton(
-                  onPressed: () => ref.invalidate(starAtlasProvider),
-                  child: Text(context.l10n.fitPageRetryAction),
-                ),
-              ],
-            ),
-    );
+    if (data != null) return _MapView(data, key: ObjectKey(data));
+    final child = atlas.isLoading
+        ? const Center(child: CircularProgressIndicator())
+        : AppErrorView(
+            error: Errors.starMapLoadFailed(),
+            actions: [
+              FilledButton(
+                onPressed: () => ref.invalidate(starAtlasProvider),
+                child: Text(context.l10n.fitPageRetryAction),
+              ),
+            ],
+          );
+    final scope = DestinationScope.maybeOf(context);
+    if (scope != null && EfaTokens.of(context).wide) {
+      return DesktopPane(title: context.l10n.starMap, child: child);
+    }
+    return Layout(title: context.l10n.starMap, child: child);
   }
 }
 
@@ -242,7 +245,9 @@ class _MapViewState extends ConsumerState<_MapView> {
     final l = context.l10n;
     final settings = ref.watch(appSettingServiceProvider);
     final schematic = settings.starMapSchematic;
-    return LayoutBuilder(
+    final scope = DestinationScope.maybeOf(context);
+    final embedded = scope != null && EfaTokens.of(context).wide;
+    final body = LayoutBuilder(
       builder: (context, bounds) {
         final wide = bounds.maxWidth >= 840;
         final chart = Stack(
@@ -295,11 +300,12 @@ class _MapViewState extends ConsumerState<_MapView> {
                     direction: Axis.vertical,
                     textDirection: TextDirection.rtl,
                     children: [
-                      IconButton(
-                        tooltip: l.starMapSearch,
-                        icon: const Icon(Icons.search),
-                        onPressed: search,
-                      ),
+                      if (!embedded)
+                        IconButton(
+                          tooltip: l.starMapSearch,
+                          icon: const Icon(Icons.search),
+                          onPressed: search,
+                        ),
                       IconButton(
                         tooltip: l.starMapSettings,
                         icon: const Icon(Icons.tune),
@@ -344,6 +350,25 @@ class _MapViewState extends ConsumerState<_MapView> {
           ],
         );
       },
+    );
+    if (!embedded) {
+      return Layout(title: l.starMap, child: body);
+    }
+    return DesktopPane(
+      title: l.starMap,
+      search: Autocomplete<int>(
+        displayStringForOption: (id) => atlas.names[id]!,
+        optionsBuilder: (value) =>
+            value.text.trim().isEmpty ? const <int>[] : atlas.search(value.text),
+        onSelected: (id) => select(id, focus: true),
+        fieldViewBuilder: (context, controller, focus, submit) => TextField(
+          controller: controller,
+          focusNode: focus,
+          decoration: DesktopPane.decoration(context, l.starMapSearch),
+          onSubmitted: (_) => submit(),
+        ),
+      ),
+      child: body,
     );
   }
 

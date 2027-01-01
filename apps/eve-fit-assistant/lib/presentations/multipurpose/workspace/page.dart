@@ -2,6 +2,7 @@ import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/layout.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/pages/workspace/data_update_banner.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/workspace/catalog.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
@@ -70,19 +71,10 @@ class _WorkspaceState extends ConsumerState<MultipurposeWorkspacePage>
             controller: _search,
             onChanged: (_) => setState(() {}),
             style: tokens.body,
-            decoration: InputDecoration(
-              hintText: loc.workspaceSearch,
-              hintStyle: tokens.body.copyWith(color: tokens.secondaryText),
-              filled: true,
-              fillColor: tokens.panel,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _search.text.isEmpty ? null : clear,
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(EfaTokens.iconRadius),
-                borderSide: BorderSide(color: tokens.control),
-              ),
-              border: const OutlineInputBorder(),
-            ),
+            decoration: DesktopPane.decoration(
+              context,
+              loc.workspaceSearch,
+            ).copyWith(suffixIcon: _search.text.isEmpty ? null : clear),
           );
     return _Directory(
       title: loc.workspaceHome,
@@ -151,56 +143,47 @@ class _Directory extends StatelessWidget {
         ),
       );
     }
-    final heading = Semantics(header: true, child: Text(title, style: t.pageTitle));
-    return SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      child: Column(
-        children: [
-          if (search != null) const DataUpdateBanner(),
-          ConsoleContentFrame(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-                final split = width >= 2 * 290 * textScale.clamp(1, 3) + t.panelGap;
-                return Padding(
-                  padding: EdgeInsets.only(top: t.topInset, bottom: 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (split && search != null)
-                        Row(
-                          children: [
-                            Expanded(child: heading),
-                            SizedBox(width: 290, child: search),
-                          ],
-                        )
-                      else ...[
-                        heading,
-                        if (search != null) ...[const SizedBox(height: 14), search!],
+    return DesktopPane(
+      title: title,
+      search: search,
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Column(
+          children: [
+            if (search != null) const DataUpdateBanner(),
+            ConsoleContentFrame(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                  final split = width >= 2 * 290 * textScale.clamp(1, 3) + t.panelGap;
+                  return Padding(
+                    padding: EdgeInsets.only(top: t.topInset, bottom: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (groups.isEmpty)
+                          Text(context.l10n.workspaceNoResults, style: t.body)
+                        else
+                          Wrap(
+                            spacing: t.panelGap,
+                            runSpacing: t.panelGap,
+                            children: [
+                              for (final group in groups.entries)
+                                SizedBox(
+                                  width: split ? (width - t.panelGap) / 2 : width,
+                                  child: ConfigListPanel(_tiles(group)),
+                                ),
+                            ],
+                          ),
                       ],
-                      SizedBox(height: t.sectionGap),
-                      if (groups.isEmpty)
-                        Text(context.l10n.workspaceNoResults, style: t.body)
-                      else
-                        Wrap(
-                          spacing: t.panelGap,
-                          runSpacing: t.panelGap,
-                          children: [
-                            for (final group in groups.entries)
-                              SizedBox(
-                                width: split ? (width - t.panelGap) / 2 : width,
-                                child: ConfigListPanel(_tiles(group)),
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
-                );
-              },
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

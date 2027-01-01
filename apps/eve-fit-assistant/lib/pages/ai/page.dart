@@ -18,34 +18,39 @@ class AiPage extends ConsumerWidget {
   const AiPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Layout(
-    title: context.l10n.aiHubTitle,
-    child: AiFeatureGate(
-      child: ConfigListView(
-        children: [
-          const ConfigListTile.space(20),
-          ConfigListTile.item(
-            icon: const Icon(Icons.add_comment_outlined),
-            title: context.l10n.aiHubNewChatEntry,
-            onTap: () => unawaited(context.router.push(const ChatRoute())),
-          ),
-          ConfigListTile.item(
-            icon: const Icon(Icons.history),
-            title: context.l10n.chatHistoryPageTitle,
-            onTap: () => unawaited(context.router.push(const ChatHistoryRoute())),
-          ),
-          ConfigListTile.item(
-            icon: const Icon(Icons.rate_review_outlined),
-            title: context.l10n.reportTabAgent,
-            onTap: () => unawaited(context.router.push(ReportFeedbackRoute(initialTab: 2))),
-          ),
-          ConfigListTile.item(
-            icon: const Icon(Icons.settings_outlined),
-            title: context.l10n.aiChatSettingsTitle,
-            onTap: () => unawaited(context.router.push(const AiChatSettingsRoute())),
-          ),
-        ],
-      ),
+  Widget build(BuildContext context, WidgetRef ref) =>
+      Layout(title: context.l10n.aiHubTitle, child: const AiHub());
+}
+
+class AiHub extends StatelessWidget {
+  const AiHub({super.key});
+
+  @override
+  Widget build(BuildContext context) => AiFeatureGate(
+    child: ConfigListView(
+      children: [
+        const ConfigListTile.space(20),
+        ConfigListTile.item(
+          icon: const Icon(Icons.add_comment_outlined),
+          title: context.l10n.aiHubNewChatEntry,
+          onTap: () => unawaited(context.router.push(const ChatRoute())),
+        ),
+        ConfigListTile.item(
+          icon: const Icon(Icons.history),
+          title: context.l10n.chatHistoryPageTitle,
+          onTap: () => unawaited(context.router.push(const ChatHistoryRoute())),
+        ),
+        ConfigListTile.item(
+          icon: const Icon(Icons.rate_review_outlined),
+          title: context.l10n.reportTabAgent,
+          onTap: () => unawaited(context.router.push(ReportFeedbackRoute(initialTab: 2))),
+        ),
+        ConfigListTile.item(
+          icon: const Icon(Icons.settings_outlined),
+          title: context.l10n.aiChatSettingsTitle,
+          onTap: () => unawaited(context.router.push(const AiChatSettingsRoute())),
+        ),
+      ],
     ),
   );
 }

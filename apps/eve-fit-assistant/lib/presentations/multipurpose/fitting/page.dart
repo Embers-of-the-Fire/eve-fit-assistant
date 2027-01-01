@@ -8,6 +8,7 @@ import "package:eve_fit_assistant/features/fit_io/import_dialog.dart";
 import "package:eve_fit_assistant/pages/character/page.dart";
 import "package:eve_fit_assistant/pages/fit-list/page.dart";
 import "package:eve_fit_assistant/pages/router.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -53,7 +54,7 @@ class _FittingWorkspacePageState extends ConsumerState<FittingWorkspacePage> {
     final tokens = EfaTokens.of(context);
     const importIcon = Icon(Icons.file_download_outlined);
     if (tokens.wide) {
-      return Layout(
+      return DesktopPane(
         title: loc.frontPageTitleFitting,
         actions: [
           OutlinedButton.icon(
@@ -61,13 +62,11 @@ class _FittingWorkspacePageState extends ConsumerState<FittingWorkspacePage> {
             icon: importIcon,
             label: Text(loc.fitListActionImport),
           ),
-          const SizedBox(width: 12),
           FilledButton.icon(
             onPressed: _createFit,
             icon: const Icon(Icons.add),
             label: Text(loc.workspaceTabActionCreateFitName),
           ),
-          const SizedBox(width: 16),
         ],
         child: ConsoleContentFrame(
           padding: const EdgeInsets.symmetric(vertical: 24),

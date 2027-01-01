@@ -11,22 +11,28 @@ import "package:flutter/foundation.dart" show kIsWeb;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+/// Stable names for desktop links. Compact navigation uses the existing routes.
+enum WorkspaceTool {
+  fitting(FittingWorkspaceRoute()),
+  items(TypeDatabaseRoute()),
+  market(MarketCenterRoute()),
+  map(StarMapRoute()),
+  assistant(AiRoute());
+
+  const WorkspaceTool(this.route);
+  final PageRouteInfo<void> route;
+}
+
 class WorkspaceEntry {
-  const WorkspaceEntry(
-    this.title,
-    this.icon,
-    this.open, {
-    this.hint,
-    this.count = 0,
-    this.routeName,
-  });
+  const WorkspaceEntry(this.title, this.icon, this.open, {this.hint, this.count = 0, this.tool});
 
   final String title;
   final IconData icon;
   final VoidCallback open;
   final String? hint;
   final int count;
-  final String? routeName;
+  final WorkspaceTool? tool;
+  String? get routeName => tool?.route.routeName;
 }
 
 typedef WorkspaceGroups = Map<String, List<WorkspaceEntry>>;
@@ -35,33 +41,36 @@ typedef WorkspaceGroups = Map<String, List<WorkspaceEntry>>;
 WorkspaceGroups workspaceTools(
   BuildContext context,
   WidgetRef ref, {
-  ValueChanged<String>? onOpen,
+  ValueChanged<WorkspaceTool>? onOpen,
 }) {
   final loc = context.l10n;
-  WorkspaceEntry tool(String title, IconData icon, PageRouteInfo route, {required String hint}) =>
+  WorkspaceEntry tool(String title, IconData icon, WorkspaceTool target, {required String hint}) =>
       WorkspaceEntry(
         title,
         icon,
         () {
-          onOpen?.call(route.routeName);
-          unawaited(context.router.push(route));
+          if (onOpen != null) {
+            onOpen(target);
+          } else {
+            unawaited(context.router.push(target.route));
+          }
         },
         hint: hint,
-        routeName: route.routeName,
+        tool: target,
       );
   return {
     loc.workspaceShips: [
       tool(
         loc.frontPageTitleFitting,
         Icons.precision_manufacturing_outlined,
-        const FittingWorkspaceRoute(),
+        WorkspaceTool.fitting,
         hint: loc.workspaceFittingHint,
       ),
       if (NativeEngineAvailability.available)
         tool(
           loc.workspaceTabAiChatTitle,
           Icons.smart_toy_outlined,
-          const AiRoute(),
+          WorkspaceTool.assistant,
           hint: loc.workspaceAssistantHint,
         ),
     ],
@@ -70,7 +79,7 @@ WorkspaceGroups workspaceTools(
         tool(
           loc.marketCenter,
           Icons.storefront_outlined,
-          const MarketCenterRoute(),
+          WorkspaceTool.market,
           hint: loc.workspaceMarketHint,
         ),
       ],
@@ -78,11 +87,11 @@ WorkspaceGroups workspaceTools(
       tool(
         loc.workspaceTabTypeDatabaseTitle,
         Icons.inventory_2_outlined,
-        const TypeDatabaseRoute(),
+        WorkspaceTool.items,
         hint: loc.workspaceDatabaseHint,
       ),
       if (ref.watch(hasStarMapProvider))
-        tool(loc.starMap, Icons.hub_outlined, const StarMapRoute(), hint: loc.workspaceMapHint),
+        tool(loc.starMap, Icons.hub_outlined, WorkspaceTool.map, hint: loc.workspaceMapHint),
     ],
   };
 }

@@ -9,6 +9,7 @@ import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/features/market_price/models/market_server.dart";
 import "package:eve_fit_assistant/features/market_price/state/market_price_service.dart";
 import "package:eve_fit_assistant/features/market_price/ui/market_quote.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/browse.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/orders_page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/sidebar.dart";
@@ -113,20 +114,22 @@ class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
       searcher: LocalizationTypeSearcher.fromRef(ref).search,
       style: compact ? null : tokens.body,
       onResults: (hits) => setState(() => _searchHits = hits),
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: loc.typeSearchHint,
-        hintStyle: compact ? null : tokens.body.copyWith(color: tokens.secondaryText),
-        prefixIcon: const Icon(Icons.search),
-        filled: true,
-        fillColor: compact ? context.theme.colorScheme.surfaceContainerHigh : tokens.panel,
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        border: border,
-        enabledBorder: border,
-        focusedBorder: compact
-            ? border
-            : border.copyWith(borderSide: BorderSide(color: tokens.accent)),
-      ),
+      decoration: !compact && DestinationScope.maybeOf(context) != null
+          ? DesktopPane.decoration(context, loc.desktopMarketSearch)
+          : InputDecoration(
+              isDense: true,
+              hintText: loc.typeSearchHint,
+              hintStyle: compact ? null : tokens.body.copyWith(color: tokens.secondaryText),
+              prefixIcon: const Icon(Icons.search),
+              filled: true,
+              fillColor: compact ? context.theme.colorScheme.surfaceContainerHigh : tokens.panel,
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+              border: border,
+              enabledBorder: border,
+              focusedBorder: compact
+                  ? border
+                  : border.copyWith(borderSide: BorderSide(color: tokens.accent)),
+            ),
     );
   }
 
@@ -144,34 +147,42 @@ class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
   Widget build(BuildContext context) {
     final loc = context.l10n;
     final tokens = EfaTokens.of(context);
+    final scope = DestinationScope.maybeOf(context);
+    final embedded = scope != null && tokens.wide;
     final server = ref.watch(marketPriceServerProvider).asData?.value;
     final collection = ref.watch(repoCollectionProvider);
     final returnBehavior = ref.watch(
       appSettingServiceProvider.select((setting) => setting.typeListReturnBehavior),
     );
     if (server == null || collection == null) {
-      return Layout(
-        title: loc.marketCenter,
-        child: Center(child: Text(loc.priceDetailNoData)),
-      );
+      final child = Center(child: Text(loc.priceDetailNoData));
+      if (embedded) return DesktopPane(title: loc.marketCenter, child: child);
+      return Layout(title: loc.marketCenter, child: child);
     }
     final data = _dataFor(collection);
     final canPop =
+        scope?.active == false ||
         _searchHits != null ||
         returnBehavior == TypeListReturnBehavior.exit ||
         _history.length <= 1;
-    return Layout(
-      title: loc.marketCenter,
-      child: PopScope(
-        canPop: canPop,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop || canPop || _history.length <= 1) return;
-          setState(() => _history.removeLast());
-        },
-        child: tokens.wide
-            ? _buildWide(context, tokens, data, server)
-            : _buildCompact(context, tokens, data, server),
-      ),
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || canPop || _history.length <= 1) return;
+        setState(() => _history.removeLast());
+      },
+      child: embedded
+          ? DesktopPane(
+              title: loc.marketCenter,
+              search: _search(tokens),
+              child: _buildWide(context, tokens, data, server),
+            )
+          : Layout(
+              title: loc.marketCenter,
+              child: tokens.wide
+                  ? _buildWide(context, tokens, data, server)
+                  : _buildCompact(context, tokens, data, server),
+            ),
     );
   }
 
@@ -197,6 +208,7 @@ class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
     MarketBrowseData data,
     MarketServer server,
   ) {
+    final embedded = DestinationScope.maybeOf(context) != null;
     final detail = Card.outlined(
       key: const ValueKey("market-detail-panel"),
       margin: EdgeInsets.zero,
@@ -214,10 +226,9 @@ class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
         child: _browser(data, wide: true),
       ),
     );
-    return ConsoleContentFrame(
-      padding: EdgeInsets.only(top: tokens.topInset, bottom: tokens.sectionGap),
-      child: Column(
-        children: [
+    final content = Column(
+      children: [
+        if (!embedded)
           Row(
             children: [
               Expanded(child: _MarketPageTitle(marketGroupId: _selectedGroupId)),
@@ -225,39 +236,43 @@ class _MarketCenterState extends ConsumerState<MultipurposeMarketCenterPage> {
               SizedBox(width: 320, child: _search(tokens)),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: _MarketCaption(server: server),
-            ),
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: _MarketCaption(server: server),
           ),
-          SizedBox(height: tokens.sectionGap),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 280,
-                  child: KeyedSubtree(
-                    key: const ValueKey("market-sidebar"),
-                    child: MarketGroupSidebar(
-                      key: ObjectKey(data),
-                      data: data,
-                      selectedGroupId: _selectedGroupId,
-                      expandedGroups: Set.unmodifiable(_expandedGroups),
-                      onSelect: (id) => _selectGroup(id, descend: false),
-                      onExpansionChanged: _setGroupExpanded,
-                    ),
+        ),
+        SizedBox(height: tokens.sectionGap),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 280,
+                child: KeyedSubtree(
+                  key: const ValueKey("market-sidebar"),
+                  child: MarketGroupSidebar(
+                    key: ObjectKey(data),
+                    data: data,
+                    selectedGroupId: _selectedGroupId,
+                    expandedGroups: Set.unmodifiable(_expandedGroups),
+                    onSelect: (id) => _selectGroup(id, descend: false),
+                    onExpansionChanged: _setGroupExpanded,
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(child: detail),
-              ],
-            ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(child: detail),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+    if (embedded) return Padding(padding: const EdgeInsets.all(20), child: content);
+    return ConsoleContentFrame(
+      padding: EdgeInsets.only(top: tokens.topInset, bottom: tokens.sectionGap),
+      child: content,
     );
   }
 }

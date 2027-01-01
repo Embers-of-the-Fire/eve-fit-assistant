@@ -40,7 +40,7 @@ class DeveloperSettingsPage extends ConsumerWidget {
     final developerMode = ref.watch(developerModeProvider);
     if (!developerMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(context.router.replace(const FrontRoute()));
+        unawaited(context.router.replace(FrontRoute()));
       });
       return const SizedBox.shrink();
     }

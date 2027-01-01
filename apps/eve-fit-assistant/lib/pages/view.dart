@@ -46,7 +46,9 @@ Widget buildAttributeDetail(WidgetRef ref, AttributeDetailData data) =>
 /// pages mode-neutral; when workflows diverge, compose them in their own shell.
 @RoutePage()
 class FrontPage extends ConsumerWidget {
-  const FrontPage({super.key});
+  const FrontPage({@QueryParam("tool") this.tool, super.key});
+
+  final String? tool;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,7 +56,7 @@ class FrontPage extends ConsumerWidget {
     return AppReleaseUpdateGate(
       child: switch (presentation) {
         AppPresentation.legacy => const LegacyShell(),
-        AppPresentation.multipurpose => const MultipurposeShell(),
+        AppPresentation.multipurpose => MultipurposeShell(tool: tool),
       },
     );
   }
