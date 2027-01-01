@@ -26,7 +26,7 @@ class AccountPage extends ConsumerWidget {
       title: context.l10n.accountPageTitle,
       child: switch (identity) {
         AsyncData(:final value) =>
-          value == null ? const _SignedOutView() : _SignedInView(identity: value),
+          value == null ? const _SignedOutView() : SignedInAccount(identity: value),
         AsyncError() => const _SignedOutView(),
         _ => const Center(child: CircularProgressIndicator()),
       },
@@ -81,8 +81,8 @@ class _SignedOutView extends StatelessWidget {
   );
 }
 
-class _SignedInView extends ConsumerWidget {
-  const _SignedInView({required this.identity});
+class SignedInAccount extends ConsumerWidget {
+  const SignedInAccount({required this.identity, super.key});
 
   final PlatformIdentity identity;
 

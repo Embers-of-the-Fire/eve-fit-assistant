@@ -11,22 +11,24 @@ class CheckoutImpactWarningTile extends ConsumerWidget {
       title: Text(context.l10n.appSettingsPageCheckoutImpactWarningTitle),
       subtitle: Text(context.l10n.appSettingsPageCheckoutImpactWarningDescription),
       value: enabled,
-      onChanged: (value) async {
-        if (!value) {
-          final confirmed = await showConfirmDialog(
-            context,
-            title: context.l10n.checkoutImpactDisableConfirmTitle,
-            content: Text(context.l10n.checkoutImpactDisableConfirmDescription),
-          );
-          if (!confirmed || !context.mounted) {
-            return;
-          }
-        }
-
-        ref
-            .read(appSettingServiceProvider.notifier)
-            .update((setting) => setting.copyWith(showCheckoutImpactWarnings: value));
-      },
+      onChanged: (value) => unawaited(setCheckoutWarnings(context, ref, value: value)),
     );
   }
+}
+
+Future<void> setCheckoutWarnings(BuildContext context, WidgetRef ref, {required bool value}) async {
+  if (!value) {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: context.l10n.checkoutImpactDisableConfirmTitle,
+      content: Text(context.l10n.checkoutImpactDisableConfirmDescription),
+    );
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+  }
+
+  ref
+      .read(appSettingServiceProvider.notifier)
+      .update((setting) => setting.copyWith(showCheckoutImpactWarnings: value));
 }

@@ -485,6 +485,8 @@ void main() {
     expect(pages.page, allOf(greaterThan(0), lessThan(2)));
     await tester.pumpAndSettle();
     expect(pages.page, 2);
+    expect(find.text(loc.settingTileAppSettingsTitle), findsOneWidget);
+    expect(find.text(loc.settingsPreferences), findsNothing);
     await tester.tap(find.byIcon(Icons.dashboard_rounded));
     await tester.pumpAndSettle();
     expect(pages.page, 0);
@@ -707,20 +709,31 @@ void main() {
     expect(tester.getSize(rail).width, 92);
     await switchTo(Icons.settings_rounded);
     expect(tester.getSize(rail).width, 92);
-    expect(find.text(loc.settingTileAppSettingsTitle), findsOneWidget);
-    final general = tester.getTopLeft(find.text(loc.appSettingsPageSectionGeneral.toUpperCase()));
-    final about = tester.getTopLeft(find.text(loc.settingsAboutGroup.toUpperCase()));
-    expect(general.dy, about.dy);
-    expect(general.dx, lessThan(about.dx));
-    await tester.tap(find.text(loc.settingTileAppSettingsTitle));
+    expect(find.text(loc.settingsPreviewName), findsOneWidget);
+    expect(
+      tester.getCenter(find.text(loc.settingsPreferences)).dx,
+      lessThan(tester.getCenter(find.text(loc.settingsTextSize)).dx),
+    );
+    expect(find.text(loc.settingsColumns), findsNothing);
+    await tester.tap(find.text(loc.appSettingsPageFontScaleXL));
     await tester.pumpAndSettle();
-    expect(router.current.name, AppSettingsRoute.name);
-    expect(tester.getSize(rail).width, 92);
-    await tester.pageBack();
+    expect(container.read(appSettingServiceProvider).fontScale, 1.5);
+    await tester.tap(find.text(loc.appSettingsPageFontScaleM));
+    await tester.enterText(find.byType(TextField), loc.settingsColumns);
     await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.settingsColumns), findsOneWidget);
+    await tester.tap(find.text(loc.settingsData));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.settingsFrequency), findsOneWidget);
     expect(router.current.queryParams.optString("tool"), "settings");
-    await tester.tap(find.text(loc.settingTileAppSettingsTitle));
+    await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
+    expect(find.text(loc.checkoutImpactDisableConfirmTitle), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(container.read(appSettingServiceProvider).showCheckoutImpactWarnings, isTrue);
     await switchTo(Icons.hub_outlined);
     expect(find.textContaining("30000142"), findsOneWidget);
     select(AppPresentation.legacy);

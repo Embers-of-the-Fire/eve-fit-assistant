@@ -117,14 +117,38 @@ final storageChannelOverviewProvider = FutureProvider.family<_ChannelOverviewInf
 });
 
 @RoutePage(name: "StorageManagement")
-class StorageManagementPage extends ConsumerStatefulWidget {
+class StorageManagementPage extends StatelessWidget {
   const StorageManagementPage({super.key});
 
   @override
-  ConsumerState<StorageManagementPage> createState() => _StorageManagementPageState();
+  Widget build(BuildContext context) =>
+      Layout(title: context.l10n.storagePageTitle, child: const StorageManagementBody());
 }
 
-class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
+typedef StorageOperation = ({String? status, VoidCallback? run});
+
+typedef StorageControls = ({
+  Widget overview,
+  Widget? progress,
+  Widget? issues,
+  StorageOperation verify,
+  StorageOperation prune,
+  StorageOperation sync,
+  StorageOperation clear,
+});
+
+/// Both presentations use the same progress, operation lock and confirmation flow.
+class StorageManagementBody extends ConsumerStatefulWidget {
+  const StorageManagementBody({this.builder, this.overviewBuilder, super.key});
+
+  final Widget Function(StorageControls)? builder;
+  final Widget Function(StorageOverview, String, String)? overviewBuilder;
+
+  @override
+  ConsumerState<StorageManagementBody> createState() => _StorageManagementBodyState();
+}
+
+class _StorageManagementBodyState extends ConsumerState<StorageManagementBody> {
   IList<VerificationIssue>? _verifyResult;
   bool _verifyLoading = false;
   bool _pruneLoading = false;
@@ -148,86 +172,113 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
     final l10n = context.l10n;
     final active = ref.watch(currentActiveProvider);
     final channelName =
-        active?.channel ?? ref.read(appSettingServiceProvider).remoteContent.channel;
+        active?.channel ??
+        ref.watch<String>(appSettingServiceProvider.select((s) => s.remoteContent.channel));
 
-    return Layout(
-      title: l10n.storagePageTitle,
-      child: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(storageOverviewProvider);
-          await ref.read(batchDataUpdateControllerProvider.notifier).check();
-        },
-        child: ConfigListView(
-          children: [
-            // ── Overview ──────────────────────────────────────────────────────
-            ConfigListTile.title(l10n.storageOverviewTitle),
-            ConfigListTile.custom(
-              ref
-                  .watch(storageOverviewProvider)
-                  .when(
-                    data: (overview) => _buildOverviewCard(overview, channelName),
-                    loading: _buildOverviewLoading,
-                    error: (_, _) => _buildOverviewError(
-                      formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
-                    ),
-                  ),
-            ),
+    final overview = ref
+        .watch(storageOverviewProvider)
+        .when(
+          data: (overview) => _buildOverviewCard(overview, channelName),
+          loading: _buildOverviewLoading,
+          error: (_, _) => _buildOverviewError(
+            formatInlineError(Errors.unexpected(), locale: context.locale.languageCode),
+          ),
+        );
+    StorageOperation operation(String? status, VoidCallback run) =>
+        (status: status, run: _isOperationRunning ? null : run);
+    final verify = operation(
+      _verifyLoading
+          ? l10n.storageVerifyRunning
+          : switch (_verifyResult) {
+              null => null,
+              final issues when issues.isEmpty => l10n.storageVerifiedOk,
+              final issues => l10n.storageMissingFiles(count: issues.length),
+            },
+      _runVerify,
+    );
+    final prune = operation(
+      _pruneLoading
+          ? l10n.storagePruneRunning
+          : _pruneCount == null
+          ? null
+          : l10n.storagePrunedCount(count: _pruneCount!),
+      _runPrune,
+    );
+    final sync = operation(
+      _forceSyncLoading ? l10n.storageForceSyncRunning : _forceSyncResult,
+      () => unawaited(_runForceSync(channelName)),
+    );
+    final clear = operation(
+      _clearLoading ? l10n.storageClearAllRunning : null,
+      () => unawaited(_runClearAll()),
+    );
+    final progress = _isOperationRunning ? _buildOperationProgress() : null;
+    final issues = (_verifyResult?.isNotEmpty ?? false) ? _buildVerifyResults() : null;
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(storageOverviewProvider);
+        await ref.read(batchDataUpdateControllerProvider.notifier).check();
+      },
+      child:
+          widget.builder?.call((
+            overview: overview,
+            progress: progress,
+            issues: issues,
+            verify: verify,
+            prune: prune,
+            sync: sync,
+            clear: clear,
+          )) ??
+          ConfigListView(
+            children: [
+              // ── Overview ──────────────────────────────────────────────────────
+              ConfigListTile.title(l10n.storageOverviewTitle),
+              ConfigListTile.custom(overview),
 
-            // ── Data Management ───────────────────────────────────────────────
-            ConfigListTile.title(l10n.storageDataManagementTitle),
-            const ConfigListTile.custom(DataUpdateTile()),
-            ConfigListTile.item(
-              icon: const Icon(Icons.inventory_2_outlined),
-              title: l10n.storageDatasourceManagement,
-              subtitle: l10n.storageDatasourceManagementDesc,
-              onTap: () => unawaited(context.router.push(const CheckoutManagementRoute())),
-            ),
-
-            // ── Storage Operations ────────────────────────────────────────────
-            ConfigListTile.title(l10n.storageOperationsTitle),
-            if (_isOperationRunning) ConfigListTile.custom(_buildOperationProgress()),
-            ConfigListTile.item(
-              icon: Icon(Icons.verified_outlined, color: context.theme.colorScheme.primary),
-              title: l10n.storageVerifyButton,
-              subtitle: _verifyLoading
-                  ? l10n.storageVerifyRunning
-                  : _verifyResult != null
-                  ? _verifyResult!.isEmpty
-                        ? l10n.storageVerifiedOk
-                        : l10n.storageMissingFiles(count: _verifyResult!.length)
-                  : null,
-              onTap: _isOperationRunning ? null : _runVerify,
-            ),
-            if (_verifyResult?.isNotEmpty ?? false) ConfigListTile.custom(_buildVerifyResults()),
-            ConfigListTile.item(
-              icon: Icon(
-                Icons.cleaning_services_outlined,
-                color: context.theme.colorScheme.primary,
+              // ── Data Management ───────────────────────────────────────────────
+              ConfigListTile.title(l10n.storageDataManagementTitle),
+              const ConfigListTile.custom(DataUpdateTile()),
+              ConfigListTile.item(
+                icon: const Icon(Icons.inventory_2_outlined),
+                title: l10n.storageDatasourceManagement,
+                subtitle: l10n.storageDatasourceManagementDesc,
+                onTap: () => unawaited(context.router.push(const CheckoutManagementRoute())),
               ),
-              title: l10n.storagePruneButton,
-              subtitle: _pruneLoading
-                  ? l10n.storagePruneRunning
-                  : _pruneCount != null
-                  ? l10n.storagePrunedCount(count: _pruneCount!)
-                  : l10n.storageCacheInfoHint,
-              onTap: _isOperationRunning ? null : _runPrune,
-            ),
-            ConfigListTile.item(
-              icon: Icon(Icons.cloud_sync_outlined, color: context.theme.colorScheme.primary),
-              title: l10n.storageForceSyncButton,
-              subtitle: _forceSyncLoading ? l10n.storageForceSyncRunning : _forceSyncResult,
-              onTap: _isOperationRunning ? null : () => unawaited(_runForceSync(channelName)),
-            ),
-            ConfigListTile.item(
-              icon: Icon(Icons.delete_forever_outlined, color: context.theme.colorScheme.error),
-              title: l10n.storageClearAllButton,
-              subtitle: _clearLoading ? l10n.storageClearAllRunning : null,
-              onTap: _isOperationRunning ? null : () => unawaited(_runClearAll()),
-            ),
-            const ConfigListTile.space(24),
-          ],
-        ),
-      ),
+
+              // ── Storage Operations ────────────────────────────────────────────
+              ConfigListTile.title(l10n.storageOperationsTitle),
+              if (progress != null) ConfigListTile.custom(progress),
+              ConfigListTile.item(
+                icon: Icon(Icons.verified_outlined, color: context.theme.colorScheme.primary),
+                title: l10n.storageVerifyButton,
+                subtitle: verify.status,
+                onTap: verify.run,
+              ),
+              if (issues != null) ConfigListTile.custom(issues),
+              ConfigListTile.item(
+                icon: Icon(
+                  Icons.cleaning_services_outlined,
+                  color: context.theme.colorScheme.primary,
+                ),
+                title: l10n.storagePruneButton,
+                subtitle: prune.status ?? l10n.storageCacheInfoHint,
+                onTap: prune.run,
+              ),
+              ConfigListTile.item(
+                icon: Icon(Icons.cloud_sync_outlined, color: context.theme.colorScheme.primary),
+                title: l10n.storageForceSyncButton,
+                subtitle: sync.status,
+                onTap: sync.run,
+              ),
+              ConfigListTile.item(
+                icon: Icon(Icons.delete_forever_outlined, color: context.theme.colorScheme.error),
+                title: l10n.storageClearAllButton,
+                subtitle: clear.status,
+                onTap: clear.run,
+              ),
+              const ConfigListTile.space(24),
+            ],
+          ),
     );
   }
 
@@ -242,6 +293,9 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
         ? l10n.storageNeverSynced
         : "$channelName · ${_truncateHash(genHash)}";
     final lastUpdated = headMeta == null ? l10n.storageNeverSynced : headMeta.updatedAt;
+    if (widget.overviewBuilder case final builder?) {
+      return builder(overview, metadata, lastUpdated);
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -348,7 +402,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
   }
 
   void _updateProgress(int current, int total) {
-    if (total <= 0) return;
+    if (!mounted || total <= 0) return;
     final percent = (current * 100) ~/ total;
     if (percent == _lastProgressPercent) return;
     _lastProgressPercent = percent;
@@ -441,8 +495,8 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
     } catch (e) {
       _showOperationError(e);
     } finally {
-      _operationProgress.value = null;
       if (mounted) {
+        _operationProgress.value = null;
         setState(() {
           _verifyLoading = false;
           _isOperationRunning = false;
@@ -480,8 +534,9 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
     } catch (e) {
       _showOperationError(e);
     } finally {
-      _operationProgress.value = null;
       if (mounted) {
+        _operationProgress.value = null;
+        ref.invalidate(storageOverviewProvider);
         setState(() {
           _repairLoading = false;
           _isOperationRunning = false;
@@ -513,8 +568,9 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
     } catch (e) {
       _showOperationError(e);
     } finally {
-      _operationProgress.value = null;
       if (mounted) {
+        _operationProgress.value = null;
+        ref.invalidate(storageOverviewProvider);
         setState(() {
           _pruneLoading = false;
           _isOperationRunning = false;
@@ -547,8 +603,9 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
         context,
       ).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
     } finally {
-      _operationProgress.value = null;
       if (mounted) {
+        _operationProgress.value = null;
+        ref.invalidate(storageChannelOverviewProvider(channelName));
         setState(() {
           _forceSyncLoading = false;
           _isOperationRunning = false;

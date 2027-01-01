@@ -16,6 +16,7 @@ import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/fitting/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/orders_page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/market/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/settings/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/starmap/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/workspace/catalog.dart";
@@ -263,10 +264,7 @@ class _MultipurposeShellState extends ConsumerState<MultipurposeShell> {
         WorkspaceTool.assistant =>
           t.wide ? DesktopPane(title: loc.aiHubTitle, child: const AiHub()) : const AiPage(),
         null when id == "home" => workspace,
-        null when id == "settings" => DesktopPane(
-          title: loc.frontPageTitleSetting,
-          child: const SettingPage(),
-        ),
+        null when id == "settings" => const DesktopSettingsPage(),
         null => CommunityPage(unread: unread),
       };
     }

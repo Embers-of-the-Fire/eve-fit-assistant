@@ -1,5 +1,27 @@
 part of "page.dart";
 
+class PresentationSelector extends ConsumerWidget {
+  const PresentationSelector({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SegmentedButton<AppPresentation>(
+    segments: [
+      ButtonSegment(
+        value: AppPresentation.multipurpose,
+        label: Text(context.l10n.appSettingsPagePresentationMultipurpose),
+      ),
+      ButtonSegment(
+        value: AppPresentation.legacy,
+        label: Text(context.l10n.appSettingsPagePresentationLegacy),
+      ),
+    ],
+    selected: {ref.watch(appSettingServiceProvider.select((s) => s.presentation))},
+    onSelectionChanged: (values) => ref
+        .read(appSettingServiceProvider.notifier)
+        .update((old) => old.copyWith(presentation: values.single)),
+  );
+}
+
 class PresentationTile extends ConsumerWidget {
   const PresentationTile({super.key});
 

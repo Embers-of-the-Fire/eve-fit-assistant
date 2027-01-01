@@ -1,6 +1,6 @@
 part of "page.dart";
 
-const _scaleFactors = [0.8, 0.9, 1.0, 1.2, 1.5];
+const fontScaleFactors = [0.8, 0.9, 1.0, 1.2, 1.5];
 
 class FontScaleTile extends ConsumerStatefulWidget {
   const FontScaleTile({super.key});
@@ -42,8 +42,8 @@ class _FontScaleTileState extends ConsumerState<FontScaleTile> {
           const SizedBox(height: 8),
           Slider(
             value: _sliderPosition,
-            max: (_scaleFactors.length - 1).toDouble(),
-            divisions: _scaleFactors.length - 1,
+            max: (fontScaleFactors.length - 1).toDouble(),
+            divisions: fontScaleFactors.length - 1,
             onChanged: (value) {
               setState(() => _sliderPosition = value);
             },
@@ -51,7 +51,7 @@ class _FontScaleTileState extends ConsumerState<FontScaleTile> {
               final idx = value.round();
               ref
                   .read(appSettingServiceProvider.notifier)
-                  .update((old) => old.copyWith(fontScale: _scaleFactors[idx]));
+                  .update((old) => old.copyWith(fontScale: fontScaleFactors[idx]));
             },
           ),
           Padding(
@@ -59,8 +59,8 @@ class _FontScaleTileState extends ConsumerState<FontScaleTile> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: List.generate(
-                _scaleFactors.length,
-                (i) => Text(labels[i], textScaler: TextScaler.linear(_scaleFactors[i])),
+                fontScaleFactors.length,
+                (i) => Text(labels[i], textScaler: TextScaler.linear(fontScaleFactors[i])),
               ),
             ),
           ),
@@ -75,7 +75,7 @@ class _FontScaleTileState extends ConsumerState<FontScaleTile> {
   }
 
   double _positionForScale(double scale) {
-    final idx = _scaleFactors.indexOf(scale);
+    final idx = fontScaleFactors.indexOf(scale);
     return (idx >= 0 ? idx : 2).toDouble();
   }
 

@@ -31,8 +31,17 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:package_info_plus/package_info_plus.dart";
 
+typedef VersionRow = ({String label, String value, VoidCallback? onTap});
+typedef VersionDetails = ({
+  Widget release,
+  List<VersionRow> app,
+  List<VersionRow> data,
+  Widget? developer,
+});
+
 class MultipurposeVersionPage extends ConsumerStatefulWidget {
-  const MultipurposeVersionPage({super.key});
+  const MultipurposeVersionPage({this.builder, super.key});
+  final Widget Function(VersionDetails)? builder;
 
   @override
   ConsumerState<MultipurposeVersionPage> createState() => _MultipurposeVersionPageState();
@@ -66,116 +75,130 @@ class _MultipurposeVersionPageState extends ConsumerState<MultipurposeVersionPag
     // announcement feed read so it is never triggered there.
     final unreadCount = kIsWeb ? 0 : ref.watch(unreadAnnouncementCountProvider);
 
-    return Layout(
-      title: context.l10n.versionPageTitle,
-      child: FutureBuilder<PackageInfo>(
-        future: _packageInfoFuture,
-        builder: (context, snapshot) {
-          final info = snapshot.data;
-          final loading = info == null;
-          final l10n = context.l10n;
-          final appRows = <({String label, String value, VoidCallback? onTap})>[
-            (
-              label: l10n.versionPageAppVersion,
-              value: info?.version ?? l10n.loading,
-              onTap: () => _onVersionRowTapped(context),
-            ),
-            (
-              label: l10n.versionPageBuildNumber,
-              value: info?.buildNumber ?? l10n.loading,
-              onTap: null,
-            ),
-            (
-              label: l10n.versionPagePackageName,
-              value: info?.packageName ?? l10n.loading,
-              onTap: null,
-            ),
-          ];
-          final storageRows = <({String label, String value, VoidCallback? onTap})>[
-            (
-              label: l10n.versionPageSchemaVersion,
-              value: currentSchemaVersion.toString(),
-              onTap: null,
-            ),
-            (
-              label: l10n.versionPageRrsVersion,
-              value: kResourceResolutionSchemaVersion.toString(),
-              onTap: null,
-            ),
-            (
-              label: l10n.versionPageActiveData,
-              value: _activeCheckoutLabel(context, activeCheckout),
-              onTap: null,
-            ),
-            (label: l10n.versionPageChannel, value: appSetting.remoteContent.channel, onTap: null),
-            (
-              label: l10n.versionPageCadence,
-              value: switch (DataCadence.parse(appSetting.remoteContent.cadence)) {
-                DataCadence.immediate => l10n.appSettingsPageRemoteContentCadenceImmediate,
-                DataCadence.weekly => l10n.appSettingsPageRemoteContentCadenceWeekly,
-                DataCadence.monthly => l10n.appSettingsPageRemoteContentCadenceMonthly,
-              },
-              onTap: null,
-            ),
-          ];
+    final content = FutureBuilder<PackageInfo>(
+      future: _packageInfoFuture,
+      builder: (context, snapshot) {
+        final info = snapshot.data;
+        final loading = info == null;
+        final l10n = context.l10n;
+        final appRows = <VersionRow>[
+          (
+            label: l10n.versionPageAppVersion,
+            value: info?.version ?? l10n.loading,
+            onTap: () => _onVersionRowTapped(context),
+          ),
+          (
+            label: l10n.versionPageBuildNumber,
+            value: info?.buildNumber ?? l10n.loading,
+            onTap: null,
+          ),
+          (
+            label: l10n.versionPagePackageName,
+            value: info?.packageName ?? l10n.loading,
+            onTap: null,
+          ),
+        ];
+        final storageRows = <VersionRow>[
+          (
+            label: l10n.versionPageSchemaVersion,
+            value: currentSchemaVersion.toString(),
+            onTap: null,
+          ),
+          (
+            label: l10n.versionPageRrsVersion,
+            value: kResourceResolutionSchemaVersion.toString(),
+            onTap: null,
+          ),
+          (
+            label: l10n.versionPageActiveData,
+            value: _activeCheckoutLabel(context, activeCheckout),
+            onTap: null,
+          ),
+          (label: l10n.versionPageChannel, value: appSetting.remoteContent.channel, onTap: null),
+          (
+            label: l10n.versionPageCadence,
+            value: switch (DataCadence.parse(appSetting.remoteContent.cadence)) {
+              DataCadence.immediate => l10n.appSettingsPageRemoteContentCadenceImmediate,
+              DataCadence.weekly => l10n.appSettingsPageRemoteContentCadenceWeekly,
+              DataCadence.monthly => l10n.appSettingsPageRemoteContentCadenceMonthly,
+            },
+            onTap: null,
+          ),
+        ];
 
-          final tokens = EfaTokens.of(context);
-          final application = _InfoSection(
-            title: l10n.versionPageApplicationSection,
-            rows: appRows,
-          );
-          final data = _InfoSection(title: l10n.storageDataManagementTitle, rows: storageRows);
-          final support = _SupportPanel(unreadCount: unreadCount);
-          return SingleChildScrollView(
-            padding: EdgeInsets.only(top: tokens.wide ? tokens.topInset : 0, bottom: 24),
-            child: ConsoleContentFrame(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (tokens.wide) ...[
-                    Semantics(
-                      header: true,
-                      child: Text(l10n.versionPageTitle, style: tokens.pageTitle),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                  _ReleaseOverview(
-                    info: info,
-                    loading: loading,
-                    checking: _checking,
-                    checkError: _checkError,
-                    onCheck: _checkForUpdates,
+        if (widget.builder case final builder?) {
+          final identity = _AppIdentity(info: info, loading: loading);
+          final release = kIsWeb
+              ? identity
+              : _AppUpdateControl(
+                  checking: _checking,
+                  checkError: _checkError,
+                  onCheck: _checkForUpdates,
+                  identity: identity,
+                );
+          return builder((
+            release: release,
+            app: appRows,
+            data: storageRows,
+            developer: developerMode ? const _DeveloperPanel() : null,
+          ));
+        }
+        final tokens = EfaTokens.of(context);
+        final application = _InfoSection(title: l10n.versionPageApplicationSection, rows: appRows);
+        final data = _InfoSection(title: l10n.storageDataManagementTitle, rows: storageRows);
+        final support = _SupportPanel(unreadCount: unreadCount);
+        return SingleChildScrollView(
+          padding: EdgeInsets.only(top: tokens.wide ? tokens.topInset : 0, bottom: 24),
+          child: ConsoleContentFrame(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (tokens.wide) ...[
+                  Semantics(
+                    header: true,
+                    child: Text(l10n.versionPageTitle, style: tokens.pageTitle),
                   ),
-                  const SizedBox(height: 16),
-                  if (tokens.wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [application, const SizedBox(height: 16), support],
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(child: data),
-                      ],
-                    )
-                  else ...[
-                    application,
-                    const SizedBox(height: 18),
-                    data,
-                    const SizedBox(height: 18),
-                    support,
-                  ],
-                  if (developerMode) ...[const SizedBox(height: 16), const _DeveloperPanel()],
+                  const SizedBox(height: 24),
                 ],
-              ),
+                _ReleaseOverview(
+                  info: info,
+                  loading: loading,
+                  checking: _checking,
+                  checkError: _checkError,
+                  onCheck: _checkForUpdates,
+                ),
+                const SizedBox(height: 16),
+                if (tokens.wide)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [application, const SizedBox(height: 16), support],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(child: data),
+                    ],
+                  )
+                else ...[
+                  application,
+                  const SizedBox(height: 18),
+                  data,
+                  const SizedBox(height: 18),
+                  support,
+                ],
+                if (developerMode) ...[const SizedBox(height: 16), const _DeveloperPanel()],
+              ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
+    return widget.builder == null
+        ? Layout(title: context.l10n.versionPageTitle, child: content)
+        : content;
   }
 
   Future<void> _checkForUpdates() async {
@@ -340,7 +363,14 @@ class _AppIdentity extends StatelessWidget {
 }
 
 class _AppUpdateControl extends ConsumerWidget {
-  const _AppUpdateControl({required this.checking, required this.onCheck, this.checkError});
+  const _AppUpdateControl({
+    required this.checking,
+    required this.onCheck,
+    this.checkError,
+    this.identity,
+  });
+
+  final Widget? identity;
 
   final bool checking;
   final ErrorInfo? checkError;
@@ -413,6 +443,43 @@ class _AppUpdateControl extends ConsumerWidget {
       }
     }
 
+    if (identity case final app?) {
+      final button = FilledButton(
+        onPressed: busy && !available ? null : onPressed,
+        child: busy || hasError || available ? actionChild : Text(title),
+      );
+      return LayoutBuilder(
+        builder: (context, bounds) {
+          final stack = bounds.maxWidth < MediaQuery.textScalerOf(context).scale(540);
+          final control = Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: button,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (stack) ...[
+                app,
+                control,
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: app),
+                    control,
+                  ],
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                child: Text(
+                  subtitle,
+                  style: context.theme.textTheme.bodyMedium?.copyWith(color: statusColor),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
     return Material(
       color: available
           ? tokens.selected

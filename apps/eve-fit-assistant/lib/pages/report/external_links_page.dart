@@ -23,6 +23,19 @@ class ReportExternalLinksPage extends ConsumerWidget {
   static const _securityQQ = "3562377918";
   static const _qqOfficial = "1031146601";
 
+  static Future<void> openIssues(BuildContext context) =>
+      _openUrl(context, Uri.parse(_githubIssuesUrl));
+  static Future<void> openForm(BuildContext context) =>
+      _openUrl(context, Uri.parse(_tencentFormUrl));
+  static Future<void> emailSecurity(BuildContext context) => _openUrl(
+    context,
+    Uri(
+      scheme: "mailto",
+      path: _securityEmail,
+      queryParameters: {"subject": _securityEmailSubject},
+    ),
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => Layout(
     title: context.l10n.reportExternalChannelsTitle,
@@ -34,13 +47,13 @@ class ReportExternalLinksPage extends ConsumerWidget {
           icon: const Icon(Icons.bug_report_outlined),
           title: context.l10n.reportTileGitHub,
           subtitle: context.l10n.reportTileGitHubDescription,
-          onTap: () => _openUrl(context, Uri.parse(_githubIssuesUrl)),
+          onTap: () => openIssues(context),
         ),
         ConfigListTile.item(
           icon: const Icon(Icons.description_outlined),
           title: context.l10n.reportTileTencentForm,
           subtitle: context.l10n.reportTileTencentFormDescription,
-          onTap: () => _openUrl(context, Uri.parse(_tencentFormUrl)),
+          onTap: () => openForm(context),
         ),
         ConfigListTile.item(
           icon: const Icon(Icons.table_chart_outlined),
@@ -60,14 +73,7 @@ class ReportExternalLinksPage extends ConsumerWidget {
           icon: const Icon(Icons.email_outlined),
           title: context.l10n.reportTileSecurityEmail,
           subtitle: context.l10n.reportTileSecurityEmailDescription,
-          onTap: () => _openUrl(
-            context,
-            Uri(
-              scheme: "mailto",
-              path: _securityEmail,
-              queryParameters: {"subject": _securityEmailSubject},
-            ),
-          ),
+          onTap: () => emailSecurity(context),
         ),
         ConfigListTile.item(
           icon: const Icon(Icons.lock_outlined),
@@ -79,7 +85,7 @@ class ReportExternalLinksPage extends ConsumerWidget {
     ),
   );
 
-  Future<void> _openUrl(BuildContext context, Uri uri) async {
+  static Future<void> _openUrl(BuildContext context, Uri uri) async {
     try {
       final didLaunch = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!didLaunch && context.mounted) {

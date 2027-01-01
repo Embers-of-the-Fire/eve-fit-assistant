@@ -283,6 +283,8 @@ class DesktopPane extends StatefulWidget {
     required this.title,
     required this.child,
     this.search,
+    this.collection,
+    this.onAccount,
     this.actions = const [],
     super.key,
   });
@@ -290,6 +292,8 @@ class DesktopPane extends StatefulWidget {
   final String title;
   final Widget child;
   final Widget? search;
+  final Widget? collection;
+  final VoidCallback? onAccount;
   final List<Widget> actions;
 
   static InputDecoration decoration(BuildContext context, String hint) {
@@ -398,7 +402,8 @@ class _DesktopPaneState extends State<DesktopPane> {
               IconButton(
                 tooltip: context.l10n.accountPageTitle,
                 icon: const Icon(Icons.account_circle_outlined, size: 30),
-                onPressed: () => unawaited(context.router.push(const AccountRoute())),
+                onPressed:
+                    widget.onAccount ?? () => unawaited(context.router.push(const AccountRoute())),
               ),
               const SizedBox(width: 20),
             ],
@@ -407,30 +412,51 @@ class _DesktopPaneState extends State<DesktopPane> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.only(right: 16, bottom: 16),
-            child: Material(
-              color: theme.colorScheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(24),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.actions.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 12,
-                        runSpacing: 8,
-                        children: widget.actions,
-                      ),
-                    ),
-                  Expanded(child: widget.child),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.collection case final collection?) ...[
+                  _PaneSurface(child: collection),
+                  const SizedBox(width: 12),
                 ],
-              ),
+                Expanded(
+                  child: _PaneSurface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.actions.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                            child: Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 12,
+                              runSpacing: 8,
+                              children: widget.actions,
+                            ),
+                          ),
+                        Expanded(child: widget.child),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ],
     );
   }
+}
+
+class _PaneSurface extends StatelessWidget {
+  const _PaneSurface({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    borderRadius: BorderRadius.circular(24),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
 }
