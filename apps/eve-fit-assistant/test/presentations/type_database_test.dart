@@ -27,6 +27,7 @@ import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/pages/view.dart";
 import "package:eve_fit_assistant/presentations/legacy/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/legacy/type_database/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/page.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
@@ -542,7 +543,7 @@ void main() {
   testWidgets("wide tree expands categories and opens group items", (tester) async {
     await pumpPage(tester, const Size(1280, 900));
     expect(find.byKey(const ValueKey("type-database-sidebar")), findsOneWidget);
-    expect(find.byType(ConsolePanel), findsNWidgets(2));
+    expect(find.byKey(const ValueKey("type-database-wide-category-list")), findsOneWidget);
     expect(find.text("Item Database"), findsOneWidget);
     expect(find.byKey(const ValueKey("type-database-tree-group-25")), findsNothing);
 
@@ -561,6 +562,87 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets("tree ink covers the leading area while the chevron only expands", (tester) async {
+    await pumpPage(tester, const Size(1280, 900));
+    final toggle = find.byKey(const ValueKey("type-database-tree-toggle-6"));
+    final leading = tester.getCenter(toggle);
+    final category = find.byKey(const ValueKey("type-database-tree-category-6"));
+    final ink = find.descendant(of: category, matching: find.byType(InkWell)).first;
+    expect(tester.getRect(ink).left, tester.getRect(toggle).left);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-wide-category-list")), findsOneWidget);
+    final group = find.byKey(const ValueKey("type-database-tree-group-25"));
+    await tester.tapAt(Offset(leading.dx, tester.getCenter(group).dy));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-detail-type-587")), findsOneWidget);
+  });
+
+  testWidgets("desktop keeps results beside the ship and restores the browse tree on Back", (
+    tester,
+  ) async {
+    data.ships[587] = fit.Ship(typeId: 587, highSlots: 3, mediumSlots: 3, lowSlots: 4, rigSlots: 3);
+    collection = RepoCollectionService.decodeFromBytes(collectionBytes: data.writeToBuffer());
+    await pumpPage(
+      tester,
+      const Size(1440, 900),
+      home: const Scaffold(
+        body: DestinationScope(active: true, showBack: true, child: MultipurposeTypeDatabasePage()),
+      ),
+    );
+    final sidebar = find.byKey(const ValueKey("type-database-sidebar"));
+    final item = find.byKey(const ValueKey("type-database-detail-type-587"));
+    for (final id in [6, 7]) {
+      await tester.tap(find.byKey(ValueKey("type-database-tree-toggle-$id")));
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const ValueKey("type-database-wide-category-list")), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey("type-database-tree-group-25")));
+    await tester.pumpAndSettle();
+    expect(find.text("1 item"), findsOneWidget);
+    expect(find.text("High"), findsOneWidget);
+    expect(find.descendant(of: item, matching: find.text("4")), findsOneWidget);
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    expect(sidebar, findsNothing);
+    expect(find.byType(DesktopPane), findsOneWidget);
+    final back = find.ancestor(
+      of: find.text("Back to results"),
+      matching: find.bySubtype<TextButton>(),
+    );
+    expect(find.descendant(of: back, matching: find.byType(BackButtonIcon)), findsOneWidget);
+    final pane = tester.getRect(find.byType(MultipurposeItemDetailPage));
+    expect(tester.getRect(back).left, greaterThan(pane.left));
+    expect(tester.getRect(back).top, greaterThan(pane.top));
+    expect(
+      tester.getRect(item).right,
+      lessThan(tester.getRect(find.byType(MultipurposeItemDetailPage)).left),
+    );
+    expect(find.text("High"), findsNothing);
+    expect(find.text("Overview"), findsOneWidget);
+    expect(find.text("Lowest sell"), findsOneWidget);
+    expect(find.text("Maximum velocity"), findsNothing);
+    await tester.tap(find.text("Attributes"));
+    await tester.pumpAndSettle();
+    expect(find.text("Lowest sell"), findsNothing);
+    expect(find.text("Maximum velocity"), findsOneWidget);
+    await tester.tap(find.text("Skills"));
+    await tester.pumpAndSettle();
+    expect(find.text("Maximum velocity"), findsNothing);
+    tester.view.physicalSize = const Size(940, 700);
+    await tester.pumpAndSettle();
+    expect(item.hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(sidebar, findsOneWidget);
+    expect(find.byKey(const ValueKey("type-database-tree-group-46")), findsOneWidget);
+    expect(item.hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip("Collapse all"));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-tree-group-25")), findsNothing);
+    expect(item, findsOneWidget);
+  });
+
   testWidgets("reselecting the compact category returns to its groups", (tester) async {
     await pumpPage(tester, const Size(390, 844));
     await tester.tap(find.byKey(const ValueKey("type-database-compact-category-7")));
@@ -576,6 +658,37 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey("type-database-detail-group-46")), findsOneWidget);
+  });
+
+  testWidgets("an empty meta filter can be cleared without losing the group", (tester) async {
+    await pumpPage(tester, const Size(1440, 900));
+    await tester.tap(find.byKey(const ValueKey("type-database-tree-category-6")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey("type-database-tree-group-25")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, "Faction"));
+    await tester.pumpAndSettle();
+    expect(find.text("No matching items"), findsOneWidget);
+    expect(find.text("0 items"), findsOneWidget);
+    await tester.tap(find.text("Clear filters"));
+    await tester.pumpAndSettle();
+    expect(find.text("Rifter"), findsOneWidget);
+    expect(find.byKey(const ValueKey("type-database-breadcrumb-group")), findsOneWidget);
+  });
+
+  testWidgets("scaled Chinese detail can replace the results and return to them", (tester) async {
+    await pumpPage(tester, const Size(920, 650), textScale: 1.6, locale: const Locale("zh"));
+    await tester.tap(find.byKey(const ValueKey("type-database-tree-category-6")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey("type-database-tree-group-25")));
+    await tester.pumpAndSettle();
+    final item = find.byKey(const ValueKey("type-database-detail-type-587"));
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    expect(item, findsNothing);
+    await tester.tap(find.text("返回列表"));
+    await tester.pumpAndSettle();
+    expect(item.hitTestable(), findsOneWidget);
   });
 
   testWidgets("retained database query replaces stale hits after collection reload", (
@@ -701,7 +814,8 @@ void main() {
     await tester.enterText(find.byType(TextField), "localized");
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    final tree = find.byKey(const ValueKey("type-database-tree-group-46"));
+    final tree = find.byKey(const ValueKey("type-database-tree-category-7"));
+    expect(find.byKey(const ValueKey("type-database-tree-group-46")), findsNothing);
     final treeRect = tester.getRect(tree);
     final sortRect = tester.getRect(find.text("Default order"));
     final row = find.text("Long localized module 35");
@@ -719,6 +833,8 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.byType(MultipurposeItemDetailPage), findsOneWidget);
+    expect(find.byKey(const ValueKey("type-database-wide-flat-list")), findsOneWidget);
+    expect(tree, findsNothing);
     tester.view.physicalSize = const Size(360, 740);
     await tester.pumpAndSettle();
     await tester.pageBack();
@@ -729,6 +845,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tree, findsOneWidget);
     expect(row.hitTestable(), findsOneWidget);
+    await tester.enterText(find.byType(TextField), "");
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("type-database-tree-group-46")), findsOneWidget);
   });
 
   testWidgets("flat search keeps category scope after selecting a group", (tester) async {

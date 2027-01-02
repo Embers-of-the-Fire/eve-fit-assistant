@@ -91,6 +91,16 @@ Future<void> showItemDetailPage(
   ItemDetailFitReference? fitReference,
 }) {
   final origin = context.findAncestorWidgetOfExactType<Layout>()?.title;
+  recordItemOpen(context, typeId, origin: origin);
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) =>
+          ItemDetailPage(typeId: typeId, fitReference: fitReference, origin: origin),
+    ),
+  );
+}
+
+void recordItemOpen(BuildContext context, int typeId, {String? origin}) {
   final container = ProviderScope.containerOf(context);
   final type = container.read(repoCollectionProvider)?.getType(typeId);
   if (type != null) {
@@ -108,12 +118,6 @@ Future<void> showItemDetailPage(
       subtitle: origin,
     );
   }
-  return Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (context) =>
-          ItemDetailPage(typeId: typeId, fitReference: fitReference, origin: origin),
-    ),
-  );
 }
 
 Future<void> showAttributeDetailPage(
@@ -129,7 +133,15 @@ Future<void> showAttributeDetailPage(
 );
 
 class ItemDetailPage extends ConsumerWidget {
-  const ItemDetailPage({required this.typeId, super.key, this.fitReference, this.origin});
+  const ItemDetailPage({
+    required this.typeId,
+    super.key,
+    this.fitReference,
+    this.origin,
+    this.builder,
+  });
+
+  final Widget Function(ItemDetailData data)? builder;
 
   final int typeId;
   final ItemDetailFitReference? fitReference;
@@ -174,7 +186,7 @@ class ItemDetailPage extends ConsumerWidget {
     final attributes = _collectInspectableAttributes(context.l10n, ref, type, resolvedItem);
     final description = type.hasDescription() ? resolveLocalization(ref, type.description) : null;
 
-    return buildItemDetail(ref, (
+    final ItemDetailData data = (
       title: itemName,
       type: type,
       fitReference: fitReference,
@@ -184,7 +196,8 @@ class ItemDetailPage extends ConsumerWidget {
           ? null
           : _DynamicAttributeTabContent(dynamicEditor: dynamicEditor),
       spoolEditor: spoolEditor == null ? null : _SpoolTabContent(spoolEditor: spoolEditor),
-    ), origin: origin);
+    );
+    return builder?.call(data) ?? buildItemDetail(ref, data, origin: origin);
   }
 }
 

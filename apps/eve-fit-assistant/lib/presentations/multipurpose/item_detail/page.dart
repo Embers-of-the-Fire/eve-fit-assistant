@@ -20,9 +20,10 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 enum _View { overview, traits, attributes, skills, dynamic, spool, chain, calculation }
 
 class MultipurposeItemDetailPage extends ConsumerWidget {
-  const MultipurposeItemDetailPage(this.data, {this.origin, super.key});
+  const MultipurposeItemDetailPage(this.data, {this.origin, this.onBack, super.key});
   final ItemDetailData data;
   final String? origin;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,60 +75,130 @@ class MultipurposeItemDetailPage extends ConsumerWidget {
           ),
       ],
     ]);
+    final inspector = Inspector(
+      singlePane: onBack != null,
+      key: ValueKey(type.typeId),
+      overview: InspectorSection(_View.overview, l.inspectorOverview, overview),
+      perspectives: [
+        if (type.traitSections.isNotEmpty)
+          InspectorSection(
+            _View.traits,
+            l.itemDetailTraits,
+            _Sections([TraitCard(type: type, fitReference: data.fitReference)]),
+            icon: Icons.layers_outlined,
+          ),
+        if (data.attributes.isNotEmpty)
+          InspectorSection.sliver(
+            _View.attributes,
+            l.itemDetailTabAttributes,
+            _Attributes(data),
+            icon: Icons.bar_chart,
+          ),
+        if (type.requiredSkills.isNotEmpty)
+          InspectorSection(
+            _View.skills,
+            l.itemDetailTabSkills,
+            _Sections([ItemSkillTree(type: type, fitReference: data.fitReference)]),
+            icon: Icons.school_outlined,
+          ),
+        if (data.dynamicEditor case final editor?)
+          InspectorSection(
+            _View.dynamic,
+            l.itemDetailTabDynamic,
+            _Sections([editor]),
+            icon: Icons.tune,
+          ),
+        if (data.spoolEditor case final editor?)
+          InspectorSection(
+            _View.spool,
+            l.itemDetailTabSpool,
+            _Sections([editor]),
+            icon: Icons.speed,
+          ),
+      ],
+    );
     return ItemDetailStyle(
       section: _InfoSection.new,
       row: (label, value) => _Metric(label, value, dense: true),
-      child: ViewportWorkspace(
-        title: data.title,
-        returnLabel: origin != null && origin != data.title
-            ? Text(origin!)
-            : data.fitReference != null
-            ? Text(l.frontPageTitleFitting)
-            : null,
-        icon: icon,
-        supporting: Text(classification),
-        child: Inspector(
-          key: ValueKey(type.typeId),
-          overview: InspectorSection(_View.overview, l.inspectorOverview, overview),
-          perspectives: [
-            if (type.traitSections.isNotEmpty)
-              InspectorSection(
-                _View.traits,
-                l.itemDetailTraits,
-                _Sections([TraitCard(type: type, fitReference: data.fitReference)]),
-                icon: Icons.layers_outlined,
-              ),
-            if (data.attributes.isNotEmpty)
-              InspectorSection.sliver(
-                _View.attributes,
-                l.itemDetailTabAttributes,
-                _Attributes(data),
-                icon: Icons.bar_chart,
-              ),
-            if (type.requiredSkills.isNotEmpty)
-              InspectorSection(
-                _View.skills,
-                l.itemDetailTabSkills,
-                _Sections([ItemSkillTree(type: type, fitReference: data.fitReference)]),
-                icon: Icons.school_outlined,
-              ),
-            if (data.dynamicEditor case final editor?)
-              InspectorSection(
-                _View.dynamic,
-                l.itemDetailTabDynamic,
-                _Sections([editor]),
-                icon: Icons.tune,
-              ),
-            if (data.spoolEditor case final editor?)
-              InspectorSection(
-                _View.spool,
-                l.itemDetailTabSpool,
-                _Sections([editor]),
-                icon: Icons.speed,
-              ),
-          ],
-        ),
-      ),
+      child: onBack == null
+          ? ViewportWorkspace(
+              title: data.title,
+              returnLabel: origin != null && origin != data.title
+                  ? Text(origin!)
+                  : data.fitReference != null
+                  ? Text(l.frontPageTitleFitting)
+                  : null,
+              icon: icon,
+              supporting: Text(classification),
+              child: inspector,
+            )
+          : LayoutBuilder(
+              builder: (context, bounds) {
+                final theme = context.theme;
+                final short = bounds.maxHeight < 400 + MediaQuery.textScalerOf(context).scale(80);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 0),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Tooltip(
+                          message: MaterialLocalizations.of(context).backButtonTooltip,
+                          child: TextButton.icon(
+                            onPressed: onBack,
+                            icon: const BackButtonIcon(),
+                            label: Text(l.typeDatabaseBack),
+                          ),
+                        ),
+                      ),
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: bounds.maxHeight * .38),
+                      child: SingleChildScrollView(
+                        primary: false,
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                        child: Row(
+                          children: [
+                            if (!short) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: EveIcon(icon: type.icon, overlayIcon: meta?.icon, size: 64),
+                              ),
+                              const SizedBox(width: 16),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Semantics(
+                                    header: true,
+                                    child: Text(
+                                      data.title,
+                                      style: short
+                                          ? theme.textTheme.titleMedium
+                                          : theme.textTheme.headlineMedium,
+                                    ),
+                                  ),
+                                  if (!short)
+                                    Text(
+                                      classification,
+                                      style: theme.textTheme.bodyMedium?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(child: inspector),
+                  ],
+                );
+              },
+            ),
     );
   }
 }

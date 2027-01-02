@@ -13,6 +13,7 @@ class Explorer extends StatefulWidget {
     required this.results,
     this.scope,
     this.filters,
+    this.framed = true,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class Explorer extends StatefulWidget {
   final Widget? scope;
   final Widget controls;
   final Widget? filters;
+  final bool framed;
   final Widget results;
 
   @override
@@ -48,7 +50,12 @@ class _ExplorerState extends State<Explorer> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (short)
+            if (!widget.framed)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: constraints.maxHeight * .62),
+                child: SingleChildScrollView(primary: false, child: controls),
+              )
+            else if (short)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [controls, ?filters]),
@@ -64,7 +71,7 @@ class _ExplorerState extends State<Explorer> {
         );
       },
     );
-    if (!t.wide) return region;
+    if (!t.wide || !widget.framed) return region;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

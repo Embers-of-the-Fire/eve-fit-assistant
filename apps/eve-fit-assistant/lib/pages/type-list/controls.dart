@@ -125,27 +125,29 @@ class TypeDatabaseSortControls extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      MenuAnchor(
-        builder: (context, controller, _) => _menuAnchorButton(
-          context: context,
-          controller: controller,
-          icon: Icons.sort,
-          bordered: bordered,
-          label: Text(
-            typeDatabaseSortKeyLabel(context, sortKey),
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-          ),
-        ),
-        menuChildren: [
-          for (final key in [null, ...TypeSortKey.values])
-            MenuItemButton(
-              key: ValueKey("type-database-sort-$key"),
-              onPressed: () => onSortKeySelected(key),
-              leadingIcon: _menuCheckIcon(sortKey == key),
-              child: Text(typeDatabaseSortKeyLabel(context, key)),
+      Flexible(
+        child: MenuAnchor(
+          builder: (context, controller, _) => _menuAnchorButton(
+            context: context,
+            controller: controller,
+            icon: Icons.sort,
+            bordered: bordered,
+            label: Text(
+              typeDatabaseSortKeyLabel(context, sortKey),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
             ),
-        ],
+          ),
+          menuChildren: [
+            for (final key in [null, ...TypeSortKey.values])
+              MenuItemButton(
+                key: ValueKey("type-database-sort-$key"),
+                onPressed: () => onSortKeySelected(key),
+                leadingIcon: _menuCheckIcon(sortKey == key),
+                child: Text(typeDatabaseSortKeyLabel(context, key)),
+              ),
+          ],
+        ),
       ),
       if (sortKey != null)
         IconButton(

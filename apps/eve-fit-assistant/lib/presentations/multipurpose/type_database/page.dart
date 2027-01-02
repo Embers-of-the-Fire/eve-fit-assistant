@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:efa_proto/types.pb.dart" as pb;
 import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/explorer.dart";
 import "package:eve_fit_assistant/components/layout.dart";
@@ -13,6 +14,7 @@ import "package:eve_fit_assistant/pages/item-detail/page.dart";
 import "package:eve_fit_assistant/pages/type-list/controls.dart";
 import "package:eve_fit_assistant/pages/type-list/type_database_controller.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/item_detail/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/browse_data.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/rows.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/type_database/sidebar.dart";
@@ -22,6 +24,7 @@ import "package:eve_fit_assistant/storage/repo/localization_db.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/material.dart";
+import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 class MultipurposeTypeDatabasePage extends ConsumerStatefulWidget {
@@ -35,11 +38,16 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
   late final TypeDatabaseController _controller;
   final _searchController = TextEditingController();
   final _searchKey = GlobalKey();
+  final _explorerKey = GlobalKey();
+  final _detailKey = GlobalKey();
+  int? _itemId;
+  FocusNode? _returnFocus;
   var _compactBrowserKey = UniqueKey();
   final _expandedCategories = <int>{};
   int? _selectedGroupId;
   RepoCollectionService? _dataCollection;
   TypeDatabaseBrowseData? _data;
+  List<pb.Type>? _flatResults;
 
   @override
   void initState() {
@@ -52,7 +60,21 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
   }
 
   void _onControllerChanged() {
-    if (mounted) setState(() {});
+    _flatResults = null;
+    if (mounted) setState(() => _itemId = null);
+  }
+
+  void _inspect(int id) {
+    recordItemOpen(context, id, origin: context.l10n.typeDatabaseTitle);
+    _returnFocus = FocusManager.instance.primaryFocus;
+    setState(() => _itemId = id);
+  }
+
+  void _back() {
+    setState(() => _itemId = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _returnFocus?.context != null) _returnFocus?.requestFocus();
+    });
   }
 
   @override
@@ -68,6 +90,7 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
     final cached = _data;
     if (cached != null && identical(_dataCollection, collection)) return cached;
     final data = TypeDatabaseBrowseData(collection);
+    _flatResults = null;
     _dataCollection = collection;
     _data = data;
     return data;
@@ -135,64 +158,68 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
     );
   }
 
-  Widget _metaFilters(EfaTokens tokens) {
-    final bar = MetaFilterBar(
-      filter: _controller.metaFilter,
-      onChanged: _controller.setMetaFilter,
-      preferChips: true,
-    );
-    if (!tokens.wide) return bar;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: tokens.border)),
-      ),
-      child: Theme(
-        data: context.theme.copyWith(
-          chipTheme: context.theme.chipTheme.copyWith(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(EfaTokens.controlRadius),
-            ),
-          ),
-        ),
-        child: bar,
-      ),
-    );
-  }
+  Widget _metaFilters() => MetaFilterBar(
+    filter: _controller.metaFilter,
+    onChanged: _controller.setMetaFilter,
+    preferChips: true,
+  );
 
   Widget _buildEmpty({required bool wide}) {
-    final tokens = EfaTokens.of(context);
+    final theme = context.theme;
+    if (wide) {
+      return Center(
+        child: SingleChildScrollView(
+          primary: false,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.search_off, color: theme.colorScheme.onSurfaceVariant, size: 32),
+              const SizedBox(height: 12),
+              Text(
+                context.l10n.typeSearchNoResults,
+                style: theme.textTheme.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              if (!_controller.metaFilter.isAll)
+                TextButton(
+                  onPressed: () => _controller.setMetaFilter(_controller.metaFilter.toggleAll()),
+                  child: Text(context.l10n.typeDatabaseClearFilters),
+                ),
+              if (_controller.categoryId != null)
+                TextButton(
+                  onPressed: () => _selectCategory(null),
+                  child: Text(context.l10n.typeDatabaseCategoryAll),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Text(
           context.l10n.typeSearchNoResults,
-          style: wide
-              ? tokens.support
-              : context.theme.textTheme.titleMedium?.copyWith(
-                  color: context.theme.colorScheme.onSurfaceVariant,
-                ),
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: context.theme.colorScheme.onSurfaceVariant,
+          ),
           textAlign: TextAlign.center,
         ),
       ),
     );
   }
 
-  Widget _buildFlatMode(RepoCollectionService collection, {required bool wide}) {
+  Widget _compactFlat(RepoCollectionService collection) {
     if (_controller.awaitingSortNames) return const SelectListSkeleton();
-    final types = _controller.sortedTypes(collection);
-    if (types.isEmpty) return _buildEmpty(wide: wide);
+    final types = _flatResults ??= _controller.sortedTypes(collection);
+    if (types.isEmpty) return _buildEmpty(wide: false);
     return ExplorerList(
-      key: ValueKey(wide ? "type-database-wide-flat-list" : "type-database-compact-flat-list"),
-      padding: EdgeInsets.only(bottom: wide ? 0 : 24),
+      key: const ValueKey("type-database-compact-flat-list"),
+      padding: const EdgeInsets.only(bottom: 24),
       itemCount: types.length,
       itemBuilder: (context, index) {
         final type = types[index];
-        if (wide) {
-          return TypeDatabaseTypeRow(
-            key: ValueKey("type-database-detail-type-${type.typeId}"),
-            typeId: type.typeId,
-          );
-        }
         return TypeDatabaseCompactTypeTile(
           key: ValueKey("type-database-compact-type-${type.typeId}"),
           typeId: type.typeId,
@@ -202,7 +229,7 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
   }
 
   Widget _buildCompactBrowse(BuildContext context, RepoCollectionService collection) {
-    if (_controller.isFlatMode) return _buildFlatMode(collection, wide: false);
+    if (_controller.isFlatMode) return _compactFlat(collection);
     final categoryId = _controller.categoryId;
     if (categoryId == null) {
       final data = _dataFor(collection);
@@ -246,18 +273,21 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
     );
   }
 
-  Widget _buildWideBrowse(TypeDatabaseBrowseData data) {
-    if (_controller.isFlatMode) return _buildFlatMode(data.collection, wide: true);
-    final groupId = _selectedGroupId;
-    if (groupId != null) {
-      final types = data.types(groupId).where(_controller.metaFilter.passes).toList();
+  Widget _buildWideBrowse(TypeDatabaseBrowseData data, List<pb.Type>? types) {
+    if (_controller.awaitingSortNames) return const SelectListSkeleton();
+    if (types != null) {
       if (types.isEmpty) return _buildEmpty(wide: true);
       return ExplorerList(
-        key: const ValueKey("type-database-wide-type-list"),
+        key: ValueKey(
+          _controller.isFlatMode ? "type-database-wide-flat-list" : "type-database-wide-type-list",
+        ),
         itemCount: types.length,
         itemBuilder: (context, index) => TypeDatabaseTypeRow(
           key: ValueKey("type-database-detail-type-${types[index].typeId}"),
           typeId: types[index].typeId,
+          categoryId: _controller.categoryId,
+          onTap: () => _inspect(types[index].typeId),
+          selected: _itemId == types[index].typeId,
         ),
       );
     }
@@ -269,6 +299,7 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
         itemBuilder: (context, index) => TypeDatabaseCategoryRow(
           key: ValueKey("type-database-detail-category-${data.categories[index].categoryId}"),
           categoryId: data.categories[index].categoryId,
+          groupCount: data.groups(data.categories[index].categoryId).length,
           onTap: () => _selectCategory(data.categories[index].categoryId),
         ),
       );
@@ -281,15 +312,16 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
       itemBuilder: (context, index) => TypeDatabaseGroupRow(
         key: ValueKey("type-database-detail-group-${groups[index].groupId}"),
         groupId: groups[index].groupId,
+        count: data.count(groups[index].groupId),
         onTap: () => _selectGroup(groups[index].groupId),
       ),
     );
   }
 
-  Widget _breadcrumbs() {
+  Widget _breadcrumbs(int? count) {
     final categoryId = _controller.categoryId;
     final groupId = _controller.isFlatMode ? null : _selectedGroupId;
-    final tokens = EfaTokens.of(context);
+    final theme = context.theme;
     Widget link({required Widget label, required bool current, Key? key, VoidCallback? onTap}) =>
         InkWell(
           key: key,
@@ -298,10 +330,9 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
           child: Padding(
             padding: const EdgeInsets.all(4),
             child: DefaultTextStyle(
-              style: tokens.support.copyWith(
-                color: current ? tokens.primaryText : tokens.secondaryText,
-                fontWeight: current ? FontWeight.w600 : FontWeight.w400,
-              ),
+              style: current
+                  ? theme.textTheme.titleLarge!
+                  : theme.textTheme.labelLarge!.copyWith(color: theme.colorScheme.primary),
               child: label,
             ),
           ),
@@ -310,13 +341,15 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          link(
-            label: Text(context.l10n.typeDatabaseCategoryAll),
-            current: categoryId == null,
-            onTap: categoryId == null ? null : () => _selectCategory(null),
-          ),
-          if (categoryId != null) ...[
-            Icon(Icons.chevron_right, size: 16, color: tokens.control),
+          if (_itemId != null)
+            TypeDatabaseCategorySelector(
+              collection: _dataCollection!,
+              categoryId: categoryId,
+              onChanged: _selectCategory,
+            )
+          else if (categoryId == null)
+            link(label: Text(context.l10n.typeDatabaseCategoryAll), current: true),
+          if (categoryId != null && _itemId == null) ...[
             link(
               label: CategoryNameText(categoryId: categoryId),
               current: groupId == null,
@@ -324,62 +357,89 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
             ),
           ],
           if (groupId != null) ...[
-            Icon(Icons.chevron_right, size: 16, color: tokens.control),
+            const Icon(Icons.chevron_right, size: 18),
             link(
               key: const ValueKey("type-database-breadcrumb-group"),
               label: GroupNameText(groupId: groupId),
               current: true,
             ),
           ],
-          if (_controller.searchHits != null) ...[
-            Icon(Icons.chevron_right, size: 16, color: tokens.control),
-            Text(context.l10n.typeDatabaseSearchResults, style: tokens.support),
-          ],
+          if (count != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: Text(
+                    context.l10n.typeDatabaseCount(count: count),
+                    style: theme.textTheme.labelMedium,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _wideToolbar() {
-    final tokens = EfaTokens.of(context);
+  Widget _wideToolbar(int? count) {
     final sort = TypeDatabaseSortControls(
       sortKey: _controller.sortKey,
       direction: _controller.direction,
       onSortKeySelected: _controller.setSortKey,
       onDirectionToggle: _controller.toggleSortDirection,
-      bordered: true,
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: tokens.border)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (!constraints.hasBoundedWidth) {
-              return Row(spacing: 16, children: [_breadcrumbs(), sort]);
-            }
-            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-            if (constraints.maxWidth < 470 * scale.clamp(1, 3)) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _breadcrumbs(),
-                  Align(alignment: Alignment.centerRight, child: sort),
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: _breadcrumbs()),
-                const SizedBox(width: 16),
-                sort,
-              ],
-            );
-          },
-        ),
-      ),
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final narrow = bounds.maxWidth < 530 * scale;
+        final filters = count != null || !_controller.metaFilter.isAll;
+        final path = _breadcrumbs(count);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: narrow
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        path,
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (filters)
+                              SizedBox(
+                                width: (bounds.maxWidth - 32).clamp(0, 136 * scale).toDouble(),
+                                child: MetaFilterBar(
+                                  menu: true,
+                                  filter: _controller.metaFilter,
+                                  onChanged: _controller.setMetaFilter,
+                                ),
+                              ),
+                            sort,
+                          ],
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: path),
+                        sort,
+                      ],
+                    ),
+            ),
+            if (!narrow && filters) _metaFilters(),
+            if (count != null && count > 0)
+              TypeDatabaseTypeRow.heading(categoryId: _controller.categoryId),
+          ],
+        );
+      },
     );
   }
 
@@ -412,7 +472,8 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
     );
     final collection = ref.watch(repoCollectionProvider);
     final tokens = EfaTokens.of(context);
-    final embedded = tokens.wide && DestinationScope.maybeOf(context) != null;
+    final destination = DestinationScope.maybeOf(context);
+    final embedded = tokens.wide && destination != null;
     if (collection == null) {
       final child = collectionLoading ? const SelectListSkeleton() : const SizedBox.shrink();
       if (embedded) return DesktopPane(title: context.l10n.typeDatabaseTitle, child: child);
@@ -421,7 +482,24 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
     _controller.ensureSortNameResolution();
     final data = _dataFor(collection);
     final group = _controller.isFlatMode ? null : _selectedGroupId;
+    final types = !tokens.wide || _controller.awaitingSortNames
+        ? null
+        : _controller.isFlatMode
+        ? (_flatResults ??= _controller.sortedTypes(collection))
+        : group == null
+        ? null
+        : data.types(group).where(_controller.metaFilter.passes).toList();
+    final id = _itemId;
+    final detail = id == null || collection.getType(id) == null
+        ? null
+        : ItemDetailPage(
+            key: _detailKey,
+            typeId: id,
+            builder: (data) => MultipurposeItemDetailPage(data, key: ValueKey(id), onBack: _back),
+          );
     final explorer = Explorer(
+      key: _explorerKey,
+      framed: !tokens.wide,
       collection: (
         _controller.categoryId,
         group,
@@ -430,34 +508,87 @@ class _MultipurposeTypeDatabasePageState extends ConsumerState<MultipurposeTypeD
         _controller.direction,
         _controller.metaFilter,
       ),
-      scope: TypeDatabaseTreeSidebar(
-        key: ObjectKey(data),
-        data: data,
-        selectedCategoryId: _controller.categoryId,
-        selectedGroupId: group,
-        expandedCategories: Set.unmodifiable(_expandedCategories),
-        onCategorySelect: _selectCategory,
-        onGroupSelect: _selectGroup,
-        onExpansionChanged: _setCategoryExpanded,
-      ),
-      controls: tokens.wide ? _wideToolbar() : _compactToolbar(collection),
-      filters: _metaFilters(tokens),
+      controls: tokens.wide ? _wideToolbar(types?.length) : _compactToolbar(collection),
+      filters: tokens.wide ? null : _metaFilters(),
       results: tokens.wide
-          ? _buildWideBrowse(data)
+          ? _buildWideBrowse(data, types)
           : Builder(builder: (context) => _buildCompactBrowse(context, collection)),
     );
-    if (embedded) {
-      return DesktopPane(
-        title: context.l10n.typeDatabaseTitle,
-        search: _search(tokens),
-        child: Padding(padding: const EdgeInsets.all(20), child: explorer),
-      );
-    }
-    return ViewportWorkspace(
+    final sidebar = TypeDatabaseTreeSidebar(
+      key: ObjectKey(data),
+      data: data,
+      flat: _controller.isFlatMode,
+      onCollapse: () => setState(_expandedCategories.clear),
+      selectedCategoryId: _controller.categoryId,
+      selectedGroupId: group,
+      expandedCategories: Set.unmodifiable(_expandedCategories),
+      onCategorySelect: _selectCategory,
+      onGroupSelect: _selectGroup,
+      onExpansionChanged: _setCategoryExpanded,
+    );
+    Widget frame(Widget child) => ViewportWorkspace(
       title: context.l10n.typeDatabaseTitle,
       returnLabel: Text(context.l10n.workspaceHome),
       toolbar: _search(tokens),
-      child: explorer,
+      child: child,
+    );
+    Widget layout(BuildContext context, BoxConstraints bounds) {
+      final width = bounds.maxWidth - (embedded ? 16 : 0);
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final split = width >= 720 * scale;
+      final left = detail == null ? sidebar : explorer;
+      final leftWidth = detail == null
+          ? (width * .27).clamp(250.0, 340.0)
+          : (width * .36).clamp(320.0, 440.0);
+      final leading = detail != null && !split ? null : SizedBox(width: leftWidth, child: left);
+      final body = detail == null
+          ? explorer
+          : split
+          ? detail
+          : IndexedStack(index: 1, sizing: StackFit.expand, children: [explorer, detail]);
+      if (embedded) {
+        return DesktopPane(
+          title: context.l10n.typeDatabaseTitle,
+          search: _search(tokens),
+          collection: leading,
+          child: body,
+        );
+      }
+      Widget pane(Widget child) => Material(
+        color: context.theme.colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      );
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (leading != null) ...[pane(leading), const SizedBox(width: 12)],
+          Expanded(child: pane(body)),
+        ],
+      );
+    }
+
+    final wide = LayoutBuilder(builder: layout);
+    final canPop = detail == null || destination?.active == false;
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !canPop) _back();
+      },
+      child: CallbackShortcuts(
+        bindings: {if (!canPop) const SingleActivator(LogicalKeyboardKey.escape): _back},
+        child: tokens.wide
+            ? (embedded ? wide : frame(wide))
+            : IndexedStack(
+                sizing: StackFit.expand,
+                index: detail == null ? 0 : 1,
+                children: [
+                  frame(explorer),
+                  if (detail != null) Material(child: detail),
+                ],
+              ),
+      ),
     );
   }
 }

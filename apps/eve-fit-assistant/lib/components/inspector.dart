@@ -18,11 +18,20 @@ class InspectorSection {
 }
 
 class Inspector extends StatefulWidget {
-  const Inspector({required this.perspectives, this.overview, this.initialView, super.key});
+  const Inspector({
+    required this.perspectives,
+    this.overview,
+    this.initialView,
+    this.singlePane = false,
+    super.key,
+  });
 
   final InspectorSection? overview;
   final List<InspectorSection> perspectives;
   final Object? initialView;
+
+  /// Show the overview and perspectives as peers beside a collection.
+  final bool singlePane;
 
   @override
   State<Inspector> createState() => _InspectorState();
@@ -155,6 +164,10 @@ class _InspectorState extends State<Inspector> {
     final views = widget.perspectives;
     final all = [?overview, ...views];
     if (all.isEmpty) return const SizedBox.shrink();
+    if (widget.singlePane) {
+      _selected ??= all.first.id;
+      return all.length == 1 ? _body(all.first) : _switcher(all, _selected!);
+    }
     final active = views.where((view) => view.id == _examination).firstOrNull ?? views.firstOrNull;
     _examination = active?.id;
     if (!all.any((view) => view.id == _selected)) {
@@ -218,7 +231,7 @@ class _InspectorState extends State<Inspector> {
       builder: (context, constraints) {
         final theme = Theme.of(context);
         final tabStyle = t.wide ? t.rowTitle : theme.textTheme.titleSmall;
-        final showIcons = t.wide && views.any((view) => view.icon != null);
+        final showIcons = t.wide && !widget.singlePane && views.any((view) => view.icon != null);
         final labelWidths = <Object, double>{};
         var railWidth = EfaTokens.perspectiveRailWidth;
         var railHeight = 0.0;
@@ -236,11 +249,12 @@ class _InspectorState extends State<Inspector> {
           painter.dispose();
         }
         final tabWidth = constraints.maxWidth / views.length;
-        final scrollableTabs = views.any(
-          (view) => (labelWidths[view.id] ?? 0) + (showIcons ? 28 : 0) + 48 > tabWidth,
-        );
+        final scrollableTabs =
+            widget.singlePane ||
+            views.any((view) => (labelWidths[view.id] ?? 0) + (showIcons ? 28 : 0) + 48 > tabWidth);
         // Reserve enough space for two comparable values and a leading icon.
         final rail =
+            !widget.singlePane &&
             t.wide &&
             constraints.maxWidth >= railWidth + 37 * scaler.scale(14) &&
             constraints.maxHeight >= railHeight;

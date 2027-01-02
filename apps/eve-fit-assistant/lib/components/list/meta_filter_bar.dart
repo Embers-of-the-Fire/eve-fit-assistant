@@ -9,6 +9,7 @@ class MetaFilterBar extends StatelessWidget {
     required this.filter,
     required this.onChanged,
     this.preferChips = false,
+    this.menu = false,
     super.key,
   });
 
@@ -17,6 +18,7 @@ class MetaFilterBar extends StatelessWidget {
 
   /// Uses the horizontally scrolling chip layout even at one-column sizes.
   final bool preferChips;
+  final bool menu;
 
   String _bucketLabel(BuildContext context, MetaFilterBucket bucket) => switch (bucket) {
     MetaFilterBucket.techTree => context.l10n.itemMetaFilterTechTree,
@@ -79,7 +81,7 @@ class MetaFilterBar extends StatelessWidget {
 
   Widget _buildDropdown(BuildContext context) => Container(
     width: double.infinity,
-    padding: const .symmetric(horizontal: 16, vertical: 4),
+    padding: EdgeInsets.symmetric(horizontal: menu ? 0 : 16, vertical: 4),
     alignment: Alignment.centerLeft,
     child: PopupMenuButton<void>(
       itemBuilder: (context) => [
@@ -101,27 +103,37 @@ class MetaFilterBar extends StatelessWidget {
             ),
           ),
       ],
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.filter_list, size: 18),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              _summary(context),
-              style: context.theme.textTheme.bodySmall,
-              overflow: TextOverflow.ellipsis,
+      child: Container(
+        constraints: menu ? const BoxConstraints(minHeight: 40) : null,
+        padding: menu ? const EdgeInsets.symmetric(horizontal: 10) : null,
+        decoration: menu
+            ? BoxDecoration(
+                color: context.theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(24),
+              )
+            : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.filter_list, size: 18),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                _summary(context),
+                style: context.theme.textTheme.bodySmall,
+                overflow: menu ? TextOverflow.visible : TextOverflow.ellipsis,
+              ),
             ),
-          ),
-          const Icon(Icons.arrow_drop_down, size: 18),
-        ],
+            const Icon(Icons.arrow_drop_down, size: 18),
+          ],
+        ),
       ),
     ),
   );
 
   @override
   Widget build(BuildContext context) =>
-      preferChips || screenColumnTarget(context) != ScreenColumnTarget.one
+      !menu && (preferChips || screenColumnTarget(context) != ScreenColumnTarget.one)
       ? _buildChips(context)
       : _buildDropdown(context);
 }

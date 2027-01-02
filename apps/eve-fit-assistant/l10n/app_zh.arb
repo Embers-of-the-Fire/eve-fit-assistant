@@ -528,6 +528,23 @@
   "typeSearchClear": "清除搜索",
   "workspaceTabTypeDatabaseTitle": "物品数据库",
   "typeDatabaseTitle": "物品数据库",
+  "typeDatabaseBack": "返回列表",
+  "typeDatabaseCollapse": "全部折叠",
+  "typeDatabaseMeta": "衍生组",
+  "typeDatabaseClearFilters": "清除筛选",
+  "typeDatabaseItem": "物品",
+  "typeDatabaseHigh": "高槽",
+  "typeDatabaseMid": "中槽",
+  "typeDatabaseLow": "低槽",
+  "typeDatabaseRig": "改装件",
+  "typeDatabaseCount": "{count} 件物品",
+  "typeDatabaseGroups": "{count} 个分组",
+  "@typeDatabaseGroups": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "@typeDatabaseCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
   "typeDatabaseCategories": "分类",
   "typeDatabaseSearchResults": "搜索结果",
   "typeDatabaseCategoryAll": "全部分类",

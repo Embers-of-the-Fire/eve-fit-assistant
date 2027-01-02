@@ -25,7 +25,23 @@ class TypeDatabaseBrowseData {
 
   List<pb_groups.Group> groups(int categoryId) => groupsByCategory[categoryId] ?? const [];
 
-  List<pb_types.Type> types(int groupId) =>
-      collection.getAllTypes().where((type) => type.groupId == groupId).toList()
-        ..sort(compareTypesByMeta);
+  late final _types = _indexTypes();
+  final _sorted = <int>{};
+
+  Map<int, List<pb_types.Type>> _indexTypes() {
+    final result = <int, List<pb_types.Type>>{};
+    for (final type in collection.getAllTypes()) {
+      (result[type.groupId] ??= []).add(type);
+    }
+    return result;
+  }
+
+  int count(int groupId) => _types[groupId]?.length ?? 0;
+
+  List<pb_types.Type> types(int groupId) {
+    final items = _types[groupId];
+    if (items == null) return const [];
+    if (_sorted.add(groupId)) items.sort(compareTypesByMeta);
+    return items;
+  }
 }
