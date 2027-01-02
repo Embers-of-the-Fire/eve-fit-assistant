@@ -13,14 +13,19 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 /// Stable names for desktop links. Compact navigation uses the existing routes.
 enum WorkspaceTool {
-  fitting(FittingWorkspaceRoute()),
-  items(TypeDatabaseRoute()),
-  market(MarketCenterRoute()),
-  map(StarMapRoute()),
-  assistant(AiRoute());
+  fitting,
+  items,
+  market,
+  map,
+  assistant;
 
-  const WorkspaceTool(this.route);
-  final PageRouteInfo<void> route;
+  PageRouteInfo<void> get route => switch (this) {
+    fitting => const FittingWorkspaceRoute(),
+    items => const TypeDatabaseRoute(),
+    market => const MarketCenterRoute(),
+    map => StarMapRoute(),
+    assistant => const AiRoute(),
+  };
 }
 
 class WorkspaceEntry {

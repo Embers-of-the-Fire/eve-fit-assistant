@@ -283,6 +283,7 @@ class DesktopPane extends StatefulWidget {
     required this.title,
     required this.child,
     this.search,
+    this.scope,
     this.collection,
     this.onAccount,
     this.actions = const [],
@@ -292,6 +293,7 @@ class DesktopPane extends StatefulWidget {
   final String title;
   final Widget child;
   final Widget? search;
+  final Widget? scope;
   final Widget? collection;
   final VoidCallback? onAccount;
   final List<Widget> actions;
@@ -415,6 +417,10 @@ class _DesktopPaneState extends State<DesktopPane> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.scope case final scope?) ...[
+                  _PaneSurface(child: scope),
+                  const SizedBox(width: 12),
+                ],
                 if (widget.collection case final collection?) ...[
                   _PaneSurface(child: collection),
                   const SizedBox(width: 12),

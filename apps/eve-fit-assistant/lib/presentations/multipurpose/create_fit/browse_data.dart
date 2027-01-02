@@ -2,11 +2,12 @@ import "package:efa_constant/eve.dart" show EveConstCategoryId, EveConstMarketGr
 import "package:eve_fit_assistant/components/list/eve_select_list.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
-import "package:eve_fit_assistant/utils/type_sort.dart";
 
 /// The ship hierarchy used by both the drill-down selector and wide explorer.
 class ShipBrowseData {
-  ShipBrowseData(this.collection, this.variant);
+  ShipBrowseData(this.collection, this.variant) {
+    _index();
+  }
 
   final RepoCollectionService collection;
   final TypeListDisplayVariant variant;
@@ -22,42 +23,49 @@ class ShipBrowseData {
 
   EveSelectListRoot get root => rootFor(variant);
 
-  /// Return the same visible children as the original ship select list.
-  List<EveSelectListRoot> children(EveSelectListRoot node) =>
-      _rawChildren(node).where(_hasSelectableDescendant).toList();
+  final _children = <EveSelectListRoot, List<EveSelectListRoot>>{};
+  final _ships = <EveSelectListRoot, Set<int>>{};
+  final _parents = <int, EveSelectListRoot>{};
 
-  List<EveSelectListRoot> _rawChildren(EveSelectListRoot node) => node.when(
-    category: (categoryId) {
-      final groups =
-          collection.getAllGroups().where((group) => group.categoryId == categoryId).toList()
-            ..sort((left, right) => left.groupId.compareTo(right.groupId));
-      return [for (final group in groups) EveSelectListRoot.group(groupId: group.groupId)];
-    },
-    group: (groupId) {
-      final types = collection.getAllTypes().where((type) => type.groupId == groupId).toList()
-        ..sort(compareTypesByMeta);
-      return [for (final type in types) EveSelectListRoot.type(typeId: type.typeId)];
-    },
-    marketGroup: (marketGroupId) {
-      final group = collection.getMarketGroup(marketGroupId);
-      if (group == null) return const [];
-      final types = group.types.map(collection.getType).nonNulls.toList()..sort(compareTypesByMeta);
-      return [
-        for (final id in group.groups) EveSelectListRoot.marketGroup(marketGroupId: id),
-        for (final type in types) EveSelectListRoot.type(typeId: type.typeId),
-      ];
-    },
-    type: (_) => const [],
-  );
+  // A market group can contain both ships and subgroups. Build counts and
+  // inclusive result sets once per checkout, independent of tree expansion.
+  void _index() {
+    if (variant == TypeListDisplayVariant.category) {
+      for (final type in collection.getAllTypes()) {
+        if (collection.getGroup(type.groupId)?.categoryId != EveConstCategoryId.ship) continue;
+        final node = EveSelectListRoot.group(groupId: type.groupId);
+        (_ships[node] ??= {}).add(type.typeId);
+        _parents[type.typeId] = node;
+      }
+      _children[root] = _ships.keys.toList();
+      _ships[root] = _parents.keys.toSet();
+      return;
+    }
+    Set<int> visit(int id) {
+      final node = EveSelectListRoot.marketGroup(marketGroupId: id);
+      final group = collection.getMarketGroup(id);
+      if (group == null || _ships.containsKey(node)) return {};
+      final ids = _ships[node] = <int>{};
+      for (final child in group.groups) {
+        final descendants = visit(child);
+        if (descendants.isEmpty) continue;
+        (_children[node] ??= []).add(EveSelectListRoot.marketGroup(marketGroupId: child));
+        ids.addAll(descendants);
+      }
+      for (final type in group.types) {
+        if (collection.getType(type) == null) continue;
+        ids.add(type);
+        _parents[type] = node;
+      }
+      return ids;
+    }
 
-  bool _hasSelectableDescendant(EveSelectListRoot node, [Set<EveSelectListRoot>? ancestors]) {
-    if (node is EveSelectListRootType) return true;
-    final visited = ancestors ?? <EveSelectListRoot>{};
-    if (!visited.add(node)) return false;
-    final result = _rawChildren(node).any((child) => _hasSelectableDescendant(child, visited));
-    visited.remove(node);
-    return result;
+    visit(EveConstMarketGroupId.ship);
   }
+
+  List<EveSelectListRoot> children(EveSelectListRoot node) => _children[node] ?? const [];
+  Set<int> ships(EveSelectListRoot node) => _ships[node] ?? const {};
+  EveSelectListRoot? parent(int id) => _parents[id];
 
   /// Resolve a node's ancestry from the configured root, rejecting other trees and cycles.
   List<EveSelectListRoot>? pathTo(EveSelectListRoot node) {
@@ -88,29 +96,6 @@ class ShipBrowseData {
       currentId = group != null && group.hasParentGroupId() ? group.parentGroupId : null;
     }
     return null;
-  }
-
-  /// Keep global search results inside the configured root, as in [EveSelectList].
-  List<int> search(Iterable<int> hits) => hits.where(_isInRootScope).toList();
-
-  bool _isInRootScope(int typeId) {
-    final type = collection.getType(typeId);
-    if (type == null) return false;
-    return root.when(
-      category: (categoryId) => collection.getGroup(type.groupId)?.categoryId == categoryId,
-      group: (groupId) => type.groupId == groupId,
-      marketGroup: (marketGroupId) {
-        if (!type.hasMarketGroupId()) return false;
-        int? current = type.marketGroupId;
-        final visited = <int>{};
-        while (current != null && current != marketGroupId && visited.add(current)) {
-          final group = collection.getMarketGroup(current);
-          current = group != null && group.hasParentGroupId() ? group.parentGroupId : null;
-        }
-        return current == marketGroupId;
-      },
-      type: (rootTypeId) => typeId == rootTypeId,
-    );
   }
 }
 

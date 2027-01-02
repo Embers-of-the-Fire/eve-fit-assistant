@@ -106,56 +106,7 @@ class _FitListTile extends ConsumerWidget {
       context,
     ).format(DateTime.fromMillisecondsSinceEpoch(metadata.lastModified).toLocal());
 
-    // The platform share action is only offered to signed-in accounts holding
-    // the post:create permission (fail-closed while the ACL resolves).
-    final canShare = ref.watch(fitShareEligibilityProvider);
-
-    final startActions = <TileAction>[
-      TileAction(
-        onPressed: (_) => _duplicate(context, ref),
-        backgroundColor: Colors.grey.shade200,
-        foregroundColor: Colors.black,
-        icon: Icons.copy,
-        label: context.l10n.copy,
-      ),
-      TileAction(
-        onPressed: (_) => showFitExportDialog(context, fitId: metadata.fitId),
-        backgroundColor: context.theme.colorScheme.secondaryContainer,
-        foregroundColor: context.theme.colorScheme.onSecondaryContainer,
-        icon: Icons.ios_share_outlined,
-        label: context.l10n.fitListActionExport,
-      ),
-      if (canShare)
-        TileAction(
-          onPressed: (_) => showFitShareDialog(context, fitId: metadata.fitId),
-          backgroundColor: context.theme.colorScheme.tertiaryContainer,
-          foregroundColor: context.theme.colorScheme.onTertiaryContainer,
-          icon: Icons.share_outlined,
-          label: context.l10n.fitListActionShare,
-        ),
-    ];
-    final endActions = <TileAction>[
-      TileAction(
-        onPressed: (_) async {
-          // Deletion stays behind a confirmation step so swipe gestures do
-          // not remove local fit files by accident.
-          final result = await showConfirmDialog(
-            context,
-            title: context.l10n.fitCreationPageDialogDeleteFitTitle,
-            content: Text(
-              context.l10n.fitCreationPageDialogDeleteFitContent(fitName: metadata.name),
-            ),
-          );
-          if (!result) return;
-          await ref.read(fitManagerProvider.notifier).deleteFit(metadata.fitId);
-        },
-        backgroundColor: context.theme.colorScheme.error,
-        foregroundColor: context.theme.colorScheme.onError,
-        icon: Icons.delete_forever,
-        label: context.l10n.delete,
-        group: "destructive",
-      ),
-    ];
+    final (startActions, endActions) = FitTileActions(metadata).build(context, ref);
 
     return Slidable(
       key: ValueKey(metadata.fitId),
@@ -211,6 +162,67 @@ class _FitListTile extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Commands shared by fit collections and the selected hull's related fits.
+class FitTileActions {
+  const FitTileActions(this.metadata);
+  final FitMetadata metadata;
+
+  (List<TileAction>, List<TileAction>) build(BuildContext context, WidgetRef ref) {
+    // The platform share action is only offered to signed-in accounts holding
+    // the post:create permission (fail-closed while the ACL resolves).
+    final canShare = ref.watch(fitShareEligibilityProvider);
+
+    final startActions = <TileAction>[
+      TileAction(
+        onPressed: (_) => _duplicate(context, ref),
+        backgroundColor: Colors.grey.shade200,
+        foregroundColor: Colors.black,
+        icon: Icons.copy,
+        label: context.l10n.copy,
+      ),
+      TileAction(
+        onPressed: (_) => showFitExportDialog(context, fitId: metadata.fitId),
+        backgroundColor: context.theme.colorScheme.secondaryContainer,
+        foregroundColor: context.theme.colorScheme.onSecondaryContainer,
+        icon: Icons.ios_share_outlined,
+        label: context.l10n.fitListActionExport,
+      ),
+      if (canShare)
+        TileAction(
+          onPressed: (_) => showFitShareDialog(context, fitId: metadata.fitId),
+          backgroundColor: context.theme.colorScheme.tertiaryContainer,
+          foregroundColor: context.theme.colorScheme.onTertiaryContainer,
+          icon: Icons.share_outlined,
+          label: context.l10n.fitListActionShare,
+        ),
+    ];
+    final endActions = <TileAction>[
+      TileAction(
+        onPressed: (_) async {
+          // Deletion stays behind a confirmation step so swipe gestures do
+          // not remove local fit files by accident.
+          final result = await showConfirmDialog(
+            context,
+            title: context.l10n.fitCreationPageDialogDeleteFitTitle,
+            content: Text(
+              context.l10n.fitCreationPageDialogDeleteFitContent(fitName: metadata.name),
+            ),
+          );
+          if (!result) return;
+          await ref.read(fitManagerProvider.notifier).deleteFit(metadata.fitId);
+        },
+        backgroundColor: context.theme.colorScheme.error,
+        foregroundColor: context.theme.colorScheme.onError,
+        icon: Icons.delete_forever,
+        label: context.l10n.delete,
+        group: "destructive",
+      ),
+    ];
+
+    return (startActions, endActions);
   }
 
   Future<void> _duplicate(BuildContext context, WidgetRef ref) async {

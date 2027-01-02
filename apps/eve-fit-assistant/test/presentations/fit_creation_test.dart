@@ -12,16 +12,18 @@ import "package:efa_proto/market_groups.pb.dart";
 import "package:efa_proto/meta_groups.pb.dart";
 import "package:efa_proto/types.pb.dart" as pb;
 import "package:efa_proto/utils.pb.dart";
-import "package:eve_fit_assistant/components/efa_tokens.dart";
 import "package:eve_fit_assistant/components/list/config_list.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
 import "package:eve_fit_assistant/config/logger.dart";
 import "package:eve_fit_assistant/config/paths.dart";
 import "package:eve_fit_assistant/config/type_list.dart";
 import "package:eve_fit_assistant/data/l10n/app_localizations.dart";
+import "package:eve_fit_assistant/features/announcements/repository/repository.dart";
+import "package:eve_fit_assistant/features/fit_io/share_operation.dart";
 import "package:eve_fit_assistant/pages/router.dart";
 import "package:eve_fit_assistant/presentations/legacy/create_fit/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/create_fit/page.dart";
+import "package:eve_fit_assistant/presentations/multipurpose/desktop.dart";
 import "package:eve_fit_assistant/storage/fit/manager.dart";
 import "package:eve_fit_assistant/storage/fit/schema.dart";
 import "package:eve_fit_assistant/storage/repo/collection.dart";
@@ -63,9 +65,7 @@ class _FakeLocalizationDbService extends Fake implements LocalizationDbService {
   @override
   Future<Map<int, String>> searchNames(String query, String locale, {int? limit = 20}) async {
     final normalized = query.trim().toLowerCase();
-    final hits = _names.entries.where((entry) {
-      return entry.value.toLowerCase().contains(normalized);
-    });
+    final hits = _names.entries.where((entry) => entry.value.toLowerCase().contains(normalized));
     return {for (final entry in limit == null ? hits : hits.take(limit)) entry.key: entry.value};
   }
 
@@ -187,6 +187,8 @@ void main() {
     FitRegistry? fitRegistry,
     FitManager? fitManager,
     AppRouter? router,
+    Locale locale = const Locale("en"),
+    double textScale = 1,
   }) async {
     tester.view
       ..devicePixelRatio = 1
@@ -199,18 +201,24 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          unreadAnnouncementCountProvider.overrideWithValue(0),
+          fitShareEligibilityProvider.overrideWithValue(false),
           appSettingServiceProvider.overrideWith(() => _TestAppSettingService(initial)),
           repoCollectionProvider.overrideWithValue(collection),
           localizationDbServiceProvider.overrideWith((_) async => localization),
           dataReadinessProvider.overrideWithValue(const DataReadinessState.idle()),
-          if (fitRegistry != null) fitRegistryManagerProvider.overrideWithValue(fitRegistry),
+          fitRegistryManagerProvider.overrideWithValue(fitRegistry ?? FitRegistry(fits: IMap())),
           if (fitManager != null) fitManagerProvider.overrideWith(() => fitManager),
         ],
         child: router == null
             ? MaterialApp(
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
                 supportedLocales: AppLocalizations.supportedLocales,
-                locale: const Locale("en"),
+                locale: locale,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: child!,
+                ),
                 home: home,
               )
             : MaterialApp.router(
@@ -224,34 +232,80 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets("original list shows all market branches and honors the display setting", (
+  Finder row(int id) => find.byKey(ValueKey("fit-creation-type-$id"));
+  Finder group(int id) => find.byKey(ValueKey("fit-creation-tree-market-group-$id"));
+  Finder getSearch() => find.byType(TextField).first;
+
+  testWidgets("large Chinese text keeps the tree and ship reachable on a short desktop", (
     tester,
   ) async {
-    await pumpPage(tester, const Size(1280, 800));
-    expect(find.byKey(const ValueKey("fit-creation-market-group-5")), findsOneWidget);
-    expect(find.byKey(const ValueKey("fit-creation-market-group-6")), findsOneWidget);
-    expect(find.text("Frigates"), findsNWidgets(2));
-    expect(find.text("Destroyers"), findsNWidgets(2));
-    expect(find.byKey(const ValueKey("fit-creation-type-608")), findsOneWidget);
-    expect(find.text("Amarr Shuttle"), findsOneWidget);
-    expect(find.byKey(const ValueKey("fit-creation-sidebar")), findsOneWidget);
-    expect(find.byType(ConsolePanel), findsNWidgets(2));
-    for (final key in [
-      const ValueKey("fit-creation-market-group-5"),
-      const ValueKey("fit-creation-type-608"),
-    ]) {
-      final row = find.byKey(key);
-      final decoration =
-          tester
-                  .widget<DecoratedBox>(
-                    find.descendant(of: row, matching: find.byType(DecoratedBox)).first,
-                  )
-                  .decoration
-              as BoxDecoration;
-      final border = decoration.border as Border?;
-      expect(border?.bottom.color, EfaTokens.of(tester.element(row)).border);
-    }
+    const locale = Locale("zh");
+    final loc = lookupAppLocalizations(locale);
+    await pumpPage(tester, const Size(960, 540), locale: locale, textScale: 1.5);
+    await tester.tap(find.byTooltip(loc.shipGroups));
+    await tester.pumpAndSettle();
+    await tester.tap(group(5));
+    await tester.pumpAndSettle();
+    await tester.tap(row(587));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(row(587), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets("tree animates expansion and collapse without changing the selected group", (
+    tester,
+  ) async {
+    await pumpPage(tester, const Size(1440, 900));
+    final toggle = find.byKey(const ValueKey("fit-creation-tree-toggle-market-group-5"));
+    double nextGroupY() => tester.getTopLeft(group(6)).dy;
+    final closed = nextGroupY();
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    final opening = nextGroupY();
+    await tester.pumpAndSettle();
+    final opened = nextGroupY();
+    expect(opening, greaterThan(closed));
+    expect(opening, lessThan(opened));
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    expect(nextGroupY(), inExclusiveRange(closed, opened));
+    await tester.pumpAndSettle();
+    expect(group(7), findsNothing);
+    expect(row(597), findsOneWidget);
+    expect(nextGroupY(), closed);
+  });
 
+  testWidgets("tree scopes include descendant ships and honor the display setting", (tester) async {
+    await pumpPage(tester, const Size(1280, 800));
+    expect(group(5), findsOneWidget);
+    expect(group(6), findsOneWidget);
+    expect(group(7), findsNothing);
+    for (final id in [587, 597, 608, 609]) {
+      expect(row(id), findsOneWidget);
+    }
+    expect(find.byType(ConsolePanel), findsNothing);
+    await tester.tap(group(5));
+    await tester.pumpAndSettle();
+    expect(group(7), findsOneWidget);
+    expect(row(587), findsOneWidget);
+    expect(row(609), findsOneWidget);
+    expect(row(608), findsNothing);
+    await tester.tap(find.byTooltip("Collapse all"));
+    await tester.pumpAndSettle();
+    expect(group(7), findsNothing);
+    expect(row(609), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-toggle-market-group-5")));
+    await tester.pumpAndSettle();
+    await tester.tap(group(7));
+    await tester.pumpAndSettle();
+    expect(row(587), findsNothing);
+    expect(row(609), findsOneWidget);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(MultipurposeFitCreationPage)),
       listen: false,
@@ -262,7 +316,7 @@ void main() {
 
     select(TypeListDisplayVariant.category);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("fit-creation-group-25")), findsOneWidget);
+    expect(find.byKey(const ValueKey("fit-creation-tree-group-25")), findsOneWidget);
     expect(find.byType(MarketGroupListTile), findsNothing);
 
     tester.view.physicalSize = const Size(390, 844);
@@ -277,10 +331,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("original drilldown opens naming and returns to the same list on both layouts", (
-    tester,
-  ) async {
-    for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+  testWidgets("compact drills down while desktop keeps naming beside the list", (tester) async {
+    for (final size in [const Size(390, 844), const Size(1440, 900)]) {
       final router = AppRouter();
       addTearDown(router.dispose);
       router.routeInfoProvider(
@@ -293,19 +345,25 @@ void main() {
         fitRegistry: FitRegistry(fits: IMap()),
       );
       final wide = size.width >= 900;
-      final group = wide
-          ? find.byKey(const ValueKey("fit-creation-market-group-5"))
-          : find.byType(MarketGroupListTile).first;
+      final scope = wide ? group(5) : find.byType(MarketGroupListTile).first;
       final rifter = wide
           ? find.byKey(const ValueKey("fit-creation-type-587"))
           : find.byType(TypeListTile);
-      await tester.tap(group);
+      await tester.tap(scope);
       await tester.pumpAndSettle();
       expect(rifter, findsOneWidget);
       expect(find.text("Rifter"), findsOneWidget);
 
       await tester.tap(rifter);
       await tester.pumpAndSettle();
+      if (wide) {
+        expect(router.current.name, FitCreationRoute.name);
+        expect(find.byType(DesktopNavigation), findsOneWidget);
+        expect(find.text("Rifter"), findsNWidgets(2));
+        expect(find.byType(TextFormField), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+        continue;
+      }
       expect(router.current.name, FitCreationDetailsRoute.name);
       expect(find.byType(MultipurposeFitCreationDetailsPage), findsOneWidget);
       expect(find.byType(TextFormField), findsOneWidget);
@@ -337,7 +395,26 @@ void main() {
     expect(find.byType(MultipurposeFitCreationDetailsPage), findsOneWidget);
     expect(find.text("Rifter"), findsOneWidget);
     expect(tester.widget<TextFormField>(find.byType(TextFormField)).controller?.text, "New Fit 1");
+    await tester.enterText(find.byType(TextFormField), "Linked draft");
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopNavigation), findsOneWidget);
+    expect(tester.widget<ListTile>(row(587)).selected, isTrue);
+    expect(row(597), findsNothing);
+    expect(find.text("Linked draft"), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("unavailable desktop links never create a fit on a different hull", (tester) async {
+    await pumpPage(
+      tester,
+      const Size(1440, 900),
+      home: const MultipurposeFitCreationDetailsPage(shipId: 999),
+    );
+    expect(find.byType(TextFormField), findsNothing);
+    await tester.tap(row(587));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsOneWidget);
   });
 
   testWidgets("compact drilldown keeps the selected sidebar branch visible on wide", (
@@ -354,65 +431,70 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsOneWidget);
-    expect(find.text("Maller"), findsOneWidget);
+    expect(row(609), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("wide sidebar activation expands and selects like the item database", (tester) async {
-    await pumpPage(tester, const Size(1280, 800));
-    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsNothing);
-    expect(find.text("Amarr Shuttle"), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-5")));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsOneWidget);
-    expect(find.text("Rifter"), findsOneWidget);
-    expect(find.text("Amarr Shuttle"), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-5")));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsNothing);
-    expect(find.text("Rifter"), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-5")));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-7")));
-    await tester.pumpAndSettle();
-    expect(find.text("Maller"), findsOneWidget);
-    expect(find.text("Amarr Shuttle"), findsNothing);
-
-    tester.view.physicalSize = const Size(390, 844);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("fit-creation-sidebar")), findsNothing);
-    expect(find.text("Maller"), findsOneWidget);
-
-    tester.view.physicalSize = const Size(1280, 800);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("fit-creation-sidebar")), findsOneWidget);
-    expect(find.text("Maller"), findsOneWidget);
-
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(MultipurposeFitCreationPage)),
-      listen: false,
+  testWidgets("fit search, empty state, sorting and drafts survive a narrow split", (tester) async {
+    const fit = FitMetadata(
+      fitId: "saved",
+      shipTypeId: 587,
+      name: "Patrol",
+      lastModified: 0,
+      description: "",
+      checkoutRef: CheckoutRef(checkoutId: "test", serverId: "test"),
     );
-    container
-        .read(appSettingServiceProvider.notifier)
-        .update(
-          (setting) =>
-              setting.copyWith(shipSelectListDisplayVariant: TypeListDisplayVariant.category),
-        );
+    await pumpPage(
+      tester,
+      const Size(1440, 900),
+      fitRegistry: FitRegistry(fits: IMap(const {"saved": fit})),
+    );
+    await tester.tap(row(587));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey("fit-creation-tree-group-25")), findsOneWidget);
-    expect(find.byKey(const ValueKey("fit-creation-tree-market-group-7")), findsNothing);
-    expect(find.text("Maller"), findsNothing);
-    expect(find.byKey(const ValueKey("fit-creation-group-25")), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-group-25")));
+    await tester.enterText(find.byType(TextFormField), "Draft");
+    await tester.tap(row(597));
     await tester.pumpAndSettle();
-    expect(find.text("Rifter"), findsOneWidget);
-    expect(find.text("Maller"), findsOneWidget);
+    expect(find.text("Draft"), findsNothing);
+    await tester.tap(row(587));
+    await tester.pumpAndSettle();
+    expect(row(597), findsOneWidget);
+    expect(find.text("Draft"), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    final loc = lookupAppLocalizations(const Locale("en"));
+    expect(find.text(loc.copy), findsOneWidget);
+    expect(find.text(loc.fitListActionExport), findsOneWidget);
+    expect(find.text(loc.fitListActionShare), findsNothing);
+    await tester.tap(find.text(loc.delete));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.fitCreationPageDialogDeleteFitTitle), findsOneWidget);
+    await tester.tap(find.text(loc.cancel));
+    await tester.pumpAndSettle();
+    await tester.enterText(getSearch(), "patrol");
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("fit-creation-search-type-587")), findsOneWidget);
+    await tester.enterText(getSearch(), "absent");
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.typeSearchNoResults), findsOneWidget);
+    await tester.tap(find.byTooltip(loc.typeSearchClear));
+    await tester.pumpAndSettle();
+    expect(row(597), findsOneWidget);
+    await tester.tap(row(587));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.sort));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row(587)).dy, lessThan(tester.getTopLeft(row(608)).dy));
+    tester.view.physicalSize = const Size(1024, 768);
+    await tester.pumpAndSettle();
+    expect(find.text("Draft"), findsOneWidget);
+    await tester.tap(find.byTooltip("Ship groups"));
+    await tester.pumpAndSettle();
+    await tester.tap(group(5));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(row(597), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -430,9 +512,13 @@ void main() {
       router: router,
       fitRegistry: FitRegistry(fits: IMap()),
     );
-    await tester.tap(find.byKey(const ValueKey("fit-creation-tree-market-group-5")));
+    if (group(5).evaluate().isEmpty) {
+      await tester.tap(find.byTooltip("Ship groups"));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(group(5));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), "Rifter");
+    await tester.enterText(getSearch(), "Rifter");
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey("fit-creation-search-type-587")), findsOneWidget);
@@ -441,7 +527,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, "Rifter");
+    expect(tester.widget<TextField>(getSearch()).controller?.text, "Rifter");
     expect(find.byType(TypeListTile), findsOneWidget);
     expect(
       find.descendant(of: find.byType(TypeListTile), matching: find.text("Rifter")),
@@ -456,13 +542,13 @@ void main() {
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, "Rifter");
+    expect(tester.widget<TextField>(getSearch()).controller?.text, "Rifter");
     expect(find.byKey(const ValueKey("fit-creation-search-type-587")), findsOneWidget);
 
     await tester.tap(find.byTooltip("Clear search"));
     await tester.pumpAndSettle();
-    expect(find.text("Rifter"), findsOneWidget);
-    expect(find.byKey(const ValueKey("fit-creation-market-group-7")), findsOneWidget);
+    expect(row(587), findsOneWidget);
+    expect(row(609), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -490,7 +576,7 @@ void main() {
       tester,
       const Size(390, 844),
       home: const MultipurposeFitCreationDetailsPage(shipId: 587),
-      fitRegistry: FitRegistry(fits: IMap({"existing": existing})),
+      fitRegistry: FitRegistry(fits: IMap(const {"existing": existing})),
     );
     expect(find.text("Rifter / Scout"), findsOneWidget);
     expect(find.text("Existing fits"), findsOneWidget);
@@ -504,18 +590,10 @@ void main() {
 
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpAndSettle();
-    expect(find.byType(ConsolePanel), findsOneWidget);
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.text("Create New Fit")),
-      findsOneWidget,
-    );
-    expect(find.descendant(of: find.byType(AppBar), matching: find.text("Rifter")), findsNothing);
-    expect(find.text("Frigates"), findsNothing);
-
-    final pageTitle = find.widgetWithText(Tooltip, "Create New Fit");
-    final panel = find.byType(ConsolePanel);
-    expect(tester.getTopLeft(pageTitle).dx, tester.getTopLeft(panel).dx);
-    expect(tester.getSize(panel).width, EfaTokens.contentMaxWidth);
+    expect(find.byType(DesktopPane), findsOneWidget);
+    expect(find.text("Related fits"), findsOneWidget);
+    expect(row(587), findsOneWidget);
+    expect(tester.widget<TextFormField>(find.byType(TextFormField)).controller?.text, isEmpty);
     expect(tester.takeException(), isNull);
   });
 
@@ -532,7 +610,7 @@ void main() {
       tester,
       const Size(390, 844),
       home: const MultipurposeFitCreationDetailsPage(shipId: 587),
-      fitRegistry: FitRegistry(fits: IMap({"existing": existing})),
+      fitRegistry: FitRegistry(fits: IMap(const {"existing": existing})),
     );
 
     expect(tester.widget<TextFormField>(find.byType(TextFormField)).controller?.text, "New Fit 3");
@@ -559,7 +637,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(openInPlatformButton().onPressed, isNotNull);
-    expect(find.text(formatInlineError(Errors.fitCreateFailed(), locale: "en")), findsOneWidget);
+    expect(find.text(formatInlineError(Errors.fitCreateFailed())), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

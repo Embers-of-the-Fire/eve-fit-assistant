@@ -34,6 +34,7 @@ import "package:eve_fit_assistant/presentations/multipurpose/shell.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/starmap/page.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/workspace/catalog.dart";
 import "package:eve_fit_assistant/storage/setting/setting.dart";
+import "package:eve_fit_assistant/storage/workspace/models.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -99,14 +100,14 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(
       path: "/workspace/create-fit",
-      page: FitCreationRoute.page,
+      page: _desktop(FitCreationRoute.page, tool: WorkspaceTool.fitting),
       meta: const {
         DeepLinkMeta.key: DeepLinkMeta(title: "Create fit", usage: "create a new fit for a ship"),
       },
     ),
     AutoRoute(
       path: "/workspace/create-fit/:shipId",
-      page: FitCreationDetailsRoute.page,
+      page: _desktop(FitCreationDetailsRoute.page, tool: WorkspaceTool.fitting),
       usesPathAsKey: true,
     ),
     AutoRoute(

@@ -1,215 +1,244 @@
 import "dart:async";
 
 import "package:animated_tree_view/animated_tree_view.dart";
-import "package:eve_fit_assistant/components/efa_tokens.dart";
-import "package:eve_fit_assistant/components/icon/eve_icon.dart";
 import "package:eve_fit_assistant/components/list/eve_list_tile.dart";
 import "package:eve_fit_assistant/components/list/eve_select_list.dart";
 import "package:eve_fit_assistant/presentations/multipurpose/create_fit/browse_data.dart";
 import "package:eve_fit_assistant/utils/context.dart";
 import "package:flutter/foundation.dart" show setEquals;
 import "package:flutter/material.dart";
+import "package:flutter/services.dart";
+
+Widget shipGroupLabel(BuildContext context, EveSelectListRoot node) => switch (node) {
+  EveSelectListRootMarketGroup(:final marketGroupId) => MarketGroupNameText(
+    marketGroupId: marketGroupId,
+  ),
+  EveSelectListRootGroup(:final groupId) => GroupNameText(groupId: groupId),
+  _ => Text(context.l10n.shipAll),
+};
 
 class ShipTreeSidebar extends StatefulWidget {
   const ShipTreeSidebar({
     required this.data,
-    required this.selectedNode,
-    required this.expandedNodes,
+    required this.selected,
+    required this.expanded,
     required this.onSelect,
-    required this.onExpansionChanged,
+    required this.onToggle,
+    required this.onCollapse,
     super.key,
   });
-
   final ShipBrowseData data;
-  final EveSelectListRoot selectedNode;
-  final Set<EveSelectListRoot> expandedNodes;
+  final EveSelectListRoot? selected;
+  final Set<EveSelectListRoot> expanded;
   final ValueChanged<EveSelectListRoot> onSelect;
-  final void Function(EveSelectListRoot node, {required bool expanded}) onExpansionChanged;
+  final ValueChanged<EveSelectListRoot> onToggle;
+  final VoidCallback onCollapse;
 
   @override
   State<ShipTreeSidebar> createState() => _ShipTreeSidebarState();
 }
 
+typedef _ShipNode = TreeNode<EveSelectListRoot>;
+
 class _ShipTreeSidebarState extends State<ShipTreeSidebar> {
-  late final TreeNode<EveSelectListRoot> _root;
-  final _nodes = <TreeNode<EveSelectListRoot>>[];
-  final _nodesByData = <EveSelectListRoot, TreeNode<EveSelectListRoot>>{};
-  TreeViewController<EveSelectListRoot, TreeNode<EveSelectListRoot>>? _controller;
+  final _root = _ShipNode.root();
+  final _nodes = <EveSelectListRoot, _ShipNode>{};
+  TreeViewController<EveSelectListRoot, _ShipNode>? _controller;
 
   @override
   void initState() {
     super.initState();
-    _root = TreeNode<EveSelectListRoot>.root(data: widget.data.root);
-    _nodes.add(_root);
-    for (final node in widget.data.children(widget.data.root)) {
-      if (node is! EveSelectListRootType) _root.add(_node(node));
+    // "All ships" selects the root scope without collapsing the whole forest.
+    _root.add(_makeNode(widget.data.root));
+    for (final child in widget.data.children(widget.data.root)) {
+      _root.add(_makeNode(child));
     }
   }
 
-  TreeNode<EveSelectListRoot> _node(EveSelectListRoot data) {
-    final node = TreeNode<EveSelectListRoot>(key: shipBrowseNodeKey(data), data: data);
-    _nodes.add(node);
-    _nodesByData[data] = node;
-    node.expansionNotifier.addListener(() {
-      widget.onExpansionChanged(data, expanded: node.isExpanded);
-    });
-    for (final child in widget.data.children(data)) {
-      if (child is! EveSelectListRootType) node.add(_node(child));
+  _ShipNode _makeNode(EveSelectListRoot scope) {
+    final node = _ShipNode(key: shipBrowseNodeKey(scope), data: scope);
+    _nodes[scope] = node;
+    if (scope != widget.data.root) {
+      for (final child in widget.data.children(scope)) {
+        node.add(_makeNode(child));
+      }
     }
     return node;
   }
 
-  void _onTreeReady(TreeViewController<EveSelectListRoot, TreeNode<EveSelectListRoot>> controller) {
-    _controller = controller;
-    _syncExpansion(scrollToSelection: true);
-  }
-
-  void _syncExpansion({required bool scrollToSelection}) {
-    final controller = _controller;
-    if (controller == null) return;
-    final nodes = _nodesByData.values
-        .where((node) => widget.expandedNodes.contains(node.data) && !node.isExpanded)
-        .toList();
-    for (final node in nodes..sort((left, right) => left.level.compareTo(right.level))) {
-      controller.expandNode(node);
-    }
-    final selected = _nodesByData[widget.selectedNode];
-    if (scrollToSelection && selected != null) unawaited(controller.scrollToItem(selected));
-  }
-
-  @override
-  void didUpdateWidget(covariant ShipTreeSidebar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final selectionChanged = oldWidget.selectedNode != widget.selectedNode;
-    if (!selectionChanged && setEquals(oldWidget.expandedNodes, widget.expandedNodes)) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncExpansion(scrollToSelection: selectionChanged);
-    });
-  }
-
   @override
   void dispose() {
-    for (final node in _nodes) {
+    for (final node in [_root, ..._nodes.values]) {
       node.expansionNotifier.dispose();
       node.listenableData.dispose();
       node.dispose();
     }
-    _nodes.clear();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = EfaTokens.of(context);
-    return Column(
-      key: const ValueKey("fit-creation-sidebar"),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: tokens.border)),
-          ),
-          child: Padding(
-            padding: tokens.panelPadding.copyWith(bottom: 12),
-            child: Semantics(
-              header: true,
-              child: Text(
-                context.l10n.fitCreationPageShips.toUpperCase(),
-                style: tokens.groupLabel,
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: TreeView.simpleTyped<EveSelectListRoot, TreeNode<EveSelectListRoot>>(
-            tree: _root,
-            showRootNode: false,
-            focusToNewNode: false,
-            padding: const EdgeInsets.only(top: 6, bottom: 12),
-            indentation: Indentation(width: 12, style: IndentStyle.none, color: tokens.border),
-            animation: MediaQuery.disableAnimationsOf(context)
-                ? const AlwaysStoppedAnimation<double>(1)
-                : null,
-            expansionIndicatorBuilder: (context, node) => ChevronIndicator.rightDown(
-              key: ValueKey(
-                "fit-creation-tree-toggle-${shipBrowseNodeKey(node.data! as EveSelectListRoot)}",
-              ),
-              tree: node,
-              alignment: Alignment.topLeft,
-              padding: const EdgeInsets.all(8),
-              color: tokens.secondaryText,
-            ),
-            onTreeReady: _onTreeReady,
-            onItemTap: (node) => widget.onSelect(node.data!),
-            builder: (context, node) => _ShipTreeNode(
-              data: widget.data,
-              node: node.data!,
-              selected: node.data == widget.selectedNode,
-            ),
-          ),
-        ),
-      ],
-    );
+  void didUpdateWidget(ShipTreeSidebar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changed = oldWidget.selected != widget.selected;
+    if (!changed && setEquals(oldWidget.expanded, widget.expanded)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _sync(reveal: changed);
+    });
   }
-}
 
-class _ShipTreeNode extends StatelessWidget {
-  const _ShipTreeNode({required this.data, required this.node, required this.selected});
+  // Only the selector changes expansion preferences. The package removes all
+  // descendants when collapsing, so restore visible branches parent first.
+  void _sync({required bool reveal}) {
+    final controller = _controller;
+    if (controller == null) return;
+    _ShipNode? visibleSelection;
+    void visit(EveSelectListRoot scope) {
+      for (final child in widget.data.children(scope)) {
+        final node = _nodes[child]!;
+        if (child == widget.selected) visibleSelection = node;
+        if (!widget.expanded.contains(child)) {
+          if (node.isExpanded) controller.collapseNode(node);
+          continue;
+        }
+        if (node.isLeaf) continue;
+        if (!node.isExpanded) controller.expandNode(node);
+        visit(child);
+      }
+    }
 
-  final ShipBrowseData data;
-  final EveSelectListRoot node;
-  final bool selected;
+    visit(widget.data.root);
+    final selected = visibleSelection;
+    if (reveal && selected != null) {
+      unawaited(controller.scrollToItem(selected));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = EfaTokens.of(context);
-    final foreground = selected ? tokens.accent : tokens.primaryText;
-    final icon = node.when(
-      category: (id) => data.collection.getCategory(id)?.icon,
-      group: (id) => data.collection.getGroup(id)?.icon,
-      marketGroup: (id) => data.collection.getMarketGroup(id)?.icon,
-      type: (_) => null,
-    );
-    if (icon == null) return const SizedBox.shrink();
-    return Semantics(
-      key: ValueKey("fit-creation-tree-${shipBrowseNodeKey(node)}"),
-      button: true,
-      selected: selected,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: selected ? tokens.selected : null),
-        child: Padding(
-          padding: const EdgeInsets.only(left: 28, right: 10, top: 9, bottom: 9),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: EveIcon(
-                  icon: icon,
-                  acceptGraphic: false,
-                  size: 18,
-                  fallbackIcon: Icon(Icons.list, size: 18, color: foreground),
+    final ShipTreeSidebar(:data, :selected, :expanded, :onSelect, :onToggle, :onCollapse) = widget;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    Widget row(EveSelectListRoot node) {
+      final root = node == data.root;
+      final branch = !root && data.children(node).isNotEmpty;
+      final open = expanded.contains(node);
+      final active = node == selected;
+      final key = shipBrowseNodeKey(node);
+      final radius = BorderRadius.circular(13);
+      return Padding(
+        key: ValueKey(node),
+        padding: EdgeInsets.only(bottom: root ? 8 : 0),
+        child: CallbackShortcuts(
+          bindings: {
+            if (branch)
+              SingleActivator(
+                open ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight,
+              ): () =>
+                  onToggle(node),
+          },
+          child: Material(
+            color: active ? colors.secondaryContainer : Colors.transparent,
+            borderRadius: radius,
+            child: InkWell(
+              key: ValueKey("fit-creation-tree-$key"),
+              borderRadius: radius,
+              onTap: () => onSelect(node),
+              child: Semantics(
+                selected: active,
+                expanded: branch ? open : null,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Row(
+                    children: [
+                      if (root)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 10),
+                          child: Icon(Icons.handyman_outlined, size: 20),
+                        )
+                      else if (branch)
+                        IconButton(
+                          key: ValueKey("fit-creation-tree-toggle-$key"),
+                          tooltip: open
+                              ? MaterialLocalizations.of(context).expandedIconTapHint
+                              : MaterialLocalizations.of(context).collapsedIconTapHint,
+                          onPressed: () => onToggle(node),
+                          icon: AnimatedRotation(
+                            turns: open ? 0.25 : 0,
+                            duration: reducedMotion ? Duration.zero : kThemeAnimationDuration,
+                            child: const Icon(Icons.chevron_right, size: 20),
+                          ),
+                          constraints: const BoxConstraints.tightFor(width: 40, height: 44),
+                        )
+                      else
+                        const SizedBox(width: 22),
+                      Expanded(
+                        child: DefaultTextStyle(
+                          style: theme.textTheme.titleSmall!.copyWith(
+                            color: active ? colors.onSecondaryContainer : colors.onSurface,
+                            fontWeight: branch || root ? FontWeight.w500 : FontWeight.w400,
+                          ),
+                          child: root ? Text(context.l10n.shipAll) : shipGroupLabel(context, node),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text("${data.ships(node).length}", style: theme.textTheme.bodySmall),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: DefaultTextStyle(
-                  style: tokens.body.copyWith(
-                    color: foreground,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                  child: node.when(
-                    category: (id) => CategoryNameText(categoryId: id),
-                    group: (id) => GroupNameText(groupId: id),
-                    marketGroup: (id) => MarketGroupNameText(marketGroupId: id),
-                    type: (id) => TypeNameText(typeId: id),
-                  ),
-                ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      key: const ValueKey("fit-creation-sidebar"),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 12, 12),
+          child: Row(
+            children: [
+              Expanded(child: Text(context.l10n.shipGroups, style: theme.textTheme.titleLarge)),
+              IconButton(
+                tooltip: context.l10n.shipCollapseAll,
+                onPressed: onCollapse,
+                icon: const Icon(Icons.unfold_less),
               ),
             ],
           ),
         ),
-      ),
+        Expanded(
+          child: TreeView.simpleTyped<EveSelectListRoot, _ShipNode>(
+            tree: _root,
+            showRootNode: false,
+            focusToNewNode: false,
+            primary: false,
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+            indentation: Indentation(
+              width: 16,
+              style: IndentStyle.none,
+              color: colors.outlineVariant,
+            ),
+            animation: reducedMotion ? const AlwaysStoppedAnimation<double>(1) : null,
+            expansionIndicatorBuilder: (_, node) => NoExpansionIndicator(tree: node),
+            // The package also toggles a branch when its indentation is tapped
+            // outside the row's InkWell. Keep that gesture in the selector.
+            onItemTap: (node) {
+              if (!node.isLeaf) onToggle(node.data!);
+            },
+            onTreeReady: (controller) {
+              if (!mounted) return;
+              _controller = controller;
+              _sync(reveal: true);
+            },
+            builder: (_, node) => row(node.data!),
+          ),
+        ),
+      ],
     );
   }
 }

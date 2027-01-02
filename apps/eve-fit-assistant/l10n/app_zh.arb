@@ -670,6 +670,23 @@
   "@@@_FIT_CREATION_PAGE": {},
   "fitCreationPageTitle": "创建新配置",
   "fitCreationPageShips": "舰船",
+  "shipGroups": "舰船分组",
+  "shipCollapseAll": "全部折叠",
+  "shipAll": "全部舰船",
+  "shipSearch": "搜索配置和舰船",
+  "shipSearchScope": "在全部舰船中搜索",
+  "shipFitCount": "{count} 个配置",
+  "@shipFitCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shipViewHull": "查看舰船",
+  "shipNewFit": "新建配置",
+  "shipRelatedFits": "相关配置",
+  "shipNoFits": "此舰船暂无已保存的配置。",
   "fitCreationPageFitName": "配置名称",
   "fitCreationPageExistingFits": "已有配置",
   "fitCreationPageDialogHint": "新配置 {count}",
